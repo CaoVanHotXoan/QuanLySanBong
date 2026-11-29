@@ -203,7 +203,7 @@ export interface DichVuCSDL {
   don_gia: number;
   don_vi_tinh?: string;
   ton_kho?: number;
-  hinh_anh?: string;
+  hinh_anh?: string | null;
 }
 
 // Cấu hình URL Backend & Socket.IO
@@ -1789,6 +1789,16 @@ export default function ManagementSystem() {
 
     socket.on('slots_updated', (updatedSlots: string[]) => {
       setLockedSlots(updatedSlots || []);
+    });
+
+    socket.on('service_updated', () => {
+      fetchDichVu();
+    });
+
+    socket.on('data_updated', () => {
+      fetchLichSan(formattedDateISO, sanBongList);
+      fetchHistory();
+      fetchDichVu();
     });
 
     socket.on('booking_updated', (data?: any) => {

@@ -198,7 +198,9 @@ CREATE TABLE Dich_Vu (
     id INT IDENTITY(1,1) PRIMARY KEY,
     ten_dich_vu NVARCHAR(100) NOT NULL,
     don_gia DECIMAL(10, 2) NOT NULL,
-    ton_kho INT DEFAULT 0
+    don_vi_tinh NVARCHAR(20) DEFAULT N'Chai',
+    ton_kho INT DEFAULT 0,
+    hinh_anh NVARCHAR(500) NULL
 );
 GO
 
@@ -536,13 +538,11 @@ GO
 -- 5.6. Dữ liệu Dịch vụ & Hàng hóa kho
 IF NOT EXISTS (SELECT 1 FROM Dich_Vu)
 BEGIN
-    INSERT INTO Dich_Vu (ten_dich_vu, don_gia, ton_kho) VALUES
-    (N'Nước suối Aquafina 500ml', 10000.00, 200),
-    (N'Nước khoáng Revive Chanh Muối', 15000.00, 150),
-    (N'Nước tăng lực Redbull Thái', 20000.00, 100),
-    (N'Áo tập Bib phân đội (Thuê/Trận)', 30000.00, 50),
-    (N'Bóng thi đấu FIFA Molten (Thuê/Trận)', 50000.00, 20),
-    (N'Thuê trọng tài bắt chính (Trận)', 150000.00, 10);
+    INSERT INTO Dich_Vu (ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh) VALUES
+    (N'Nước khoáng Aquafina 500ml', 10000.00, N'Chai', 178, 'https://res.cloudinary.com/hpa8esqe/image/upload/v1795926505/quanlysanbong/vfjbonxaf36tlwsktpxb.png'),
+    (N'Nước tăng lực Revive Chanh Muối', 15000.00, N'Chai', 146, 'https://res.cloudinary.com/hpa8esqe/image/upload/v1795926555/quanlysanbong/dkjggjalsenza4hknpea.jpg'),
+    (N'Nước ngọt Coca-Cola', 10000.00, N'Chai', 100, 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=300&q=80'),
+    (N'Áo & Quần đá bóng', 50000.00, N'Bộ', 49, 'https://res.cloudinary.com/hpa8esqe/image/upload/v1795928031/quanlysanbong/ztxalagjsbu89pk4y8zy.jpg');
 END;
 GO
 

@@ -556,8 +556,9 @@ BEGIN
             id, 
             ten_dich_vu, 
             don_gia, 
-            N'Chai' AS don_vi_tinh, 
-            ton_kho
+            ISNULL(don_vi_tinh, N'Chai') AS don_vi_tinh, 
+            ton_kho,
+            hinh_anh
         FROM Dich_Vu
         ORDER BY id ASC;
     END TRY
@@ -571,21 +572,23 @@ CREATE OR ALTER PROCEDURE sp_ThemDichVuMoi
     @ten_dich_vu NVARCHAR(100),
     @don_gia DECIMAL(10, 2),
     @don_vi_tinh NVARCHAR(20) = NULL,
-    @ton_kho INT = 0
+    @ton_kho INT = 0,
+    @hinh_anh NVARCHAR(500) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
-INSERT INTO Dich_Vu (ten_dich_vu, don_gia, ton_kho)
-        VALUES (@ten_dich_vu, @don_gia, @ton_kho);
+        INSERT INTO Dich_Vu (ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh)
+        VALUES (@ten_dich_vu, @don_gia, ISNULL(@don_vi_tinh, N'Chai'), @ton_kho, @hinh_anh);
 
         SELECT 
             id, 
             ten_dich_vu, 
             don_gia, 
-            ISNULL(@don_vi_tinh, N'Chai') AS don_vi_tinh, 
-            ton_kho
+            don_vi_tinh, 
+            ton_kho,
+            hinh_anh
         FROM Dich_Vu
         WHERE id = SCOPE_IDENTITY();
         COMMIT TRANSACTION;
@@ -603,13 +606,14 @@ CREATE OR ALTER PROCEDURE sp_SuaDichVu
     @ten_dich_vu NVARCHAR(100),
     @don_gia DECIMAL(10, 2),
     @don_vi_tinh NVARCHAR(20) = NULL,
-    @ton_kho INT
+    @ton_kho INT,
+    @hinh_anh NVARCHAR(500) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
-IF NOT EXISTS (SELECT 1 FROM Dich_Vu WHERE id = @id)
+        IF NOT EXISTS (SELECT 1 FROM Dich_Vu WHERE id = @id)
         BEGIN
             ;THROW 50035, N'Dịch vụ không tồn tại.', 1;
         END;
@@ -617,15 +621,18 @@ IF NOT EXISTS (SELECT 1 FROM Dich_Vu WHERE id = @id)
         UPDATE Dich_Vu
         SET ten_dich_vu = @ten_dich_vu,
             don_gia = @don_gia,
-            ton_kho = @ton_kho
+            don_vi_tinh = ISNULL(@don_vi_tinh, don_vi_tinh),
+            ton_kho = @ton_kho,
+            hinh_anh = @hinh_anh
         WHERE id = @id;
 
         SELECT 
             id, 
             ten_dich_vu, 
             don_gia, 
-            ISNULL(@don_vi_tinh, N'Chai') AS don_vi_tinh, 
-            ton_kho
+            don_vi_tinh, 
+            ton_kho,
+            hinh_anh
         FROM Dich_Vu
         WHERE id = @id;
         COMMIT TRANSACTION;

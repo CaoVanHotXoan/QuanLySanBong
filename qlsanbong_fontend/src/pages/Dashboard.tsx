@@ -257,6 +257,7 @@ export interface DichVu {
   don_gia: number;
   don_vi_tinh: string;
   ton_kho: number;
+  hinh_anh?: string | null;
 }
 
 // 7. Phieu_Nhap_Kho
@@ -892,6 +893,7 @@ export default function AdminDashboard() {
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
   const [isUploadingLoaiSanIcon, setIsUploadingLoaiSanIcon] = useState<boolean>(false);
+  const [isUploadingServiceImage, setIsUploadingServiceImage] = useState<boolean>(false);
 
   useEffect(() => {
     if (toastMessage) {
@@ -1172,6 +1174,24 @@ export default function AdminDashboard() {
 
     socket.on('payment_success', () => {
       loadAllDataFromBackend();
+    });
+
+    socket.on('service_updated', (payload?: any) => {
+      if (payload?.data && payload.action === 'update') {
+        setServiceList((prev) => prev.map((s) => (s.id === payload.data.id ? { ...s, ...payload.data } : s)));
+      } else if (payload?.data && payload.action === 'create') {
+        setServiceList((prev) => {
+          const exists = prev.some(s => s.id === payload.data.id);
+          return exists ? prev.map(s => s.id === payload.data.id ? payload.data : s) : [...prev, payload.data];
+        });
+      } else if (payload?.id && payload.action === 'delete') {
+        setServiceList((prev) => prev.filter(s => s.id !== payload.id));
+      }
+      loadAllDataFromBackend(false);
+    });
+
+    socket.on('data_updated', () => {
+      loadAllDataFromBackend(false);
     });
 
     return () => {
@@ -2695,7 +2715,7 @@ export default function AdminDashboard() {
   // 4. Thêm/Sửa Dịch Vụ (Dich_Vu)
   const handleSaveService = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { id, ten_dich_vu, don_gia, don_vi_tinh, tao_phieu_nhap, so_luong_nhap, gia_nhap, ngay_nhap } = serviceModal.data;
+    const { id, ten_dich_vu, don_gia, don_vi_tinh, tao_phieu_nhap, so_luong_nhap, gia_nhap, ngay_nhap, hinh_anh } = serviceModal.data;
     const finalDonViTinh = don_vi_tinh?.trim() || 'Chai';
     if (!ten_dich_vu || !don_gia) {
       setToastMessage({ type: 'error', message: 'Vui lòng điền đầy đủ tên dịch vụ và đơn giá bán!' });
@@ -2714,12 +2734,27 @@ export default function AdminDashboard() {
             ten_dich_vu: ten_dich_vu.trim(),
             don_gia: Number(don_gia),
             don_vi_tinh: finalDonViTinh,
-            ton_kho: 0
+            ton_kho: 0,
+            hinh_anh: hinh_anh?.trim() || null
           })
         });
         const data = await res.json();
         if (data.success) {
-          const newId = data.data?.id || data.data?.ma_dich_vu;
+          const newId = Number(data.data?.id || data.data?.ma_dich_vu || (serviceList.length ? Math.max(...serviceList.map(s => s.id)) + 1 : 1));
+          const newHinhAnh = data.data?.hinh_anh !== undefined ? data.data.hinh_anh : (hinh_anh?.trim() || null);
+          const newDvItem: DichVu = {
+            id: newId,
+            ten_dich_vu: ten_dich_vu.trim(),
+            don_gia: Number(don_gia),
+            don_vi_tinh: finalDonViTinh,
+            ton_kho: finalTonKho,
+            hinh_anh: newHinhAnh
+          };
+          setServiceList((prev) => {
+            const exists = prev.some(s => s.id === newId);
+            return exists ? prev.map(s => s.id === newId ? newDvItem : s) : [...prev, newDvItem];
+          });
+
           if (shouldCreatePhieuNhap && newId) {
             try {
               await fetch(`${API_BASE}/dich-vu/nhap-kho`, {
@@ -2741,8 +2776,8 @@ export default function AdminDashboard() {
               ? `✅ Đã thêm dịch vụ [${ten_dich_vu}] và tạo phiếu nhập kho (${so_luong_nhap} ${finalDonViTinh})!`
               : `✅ Đã thêm dịch vụ [${ten_dich_vu}] thành công!`
           });
-          loadAllDataFromBackend();
           setServiceModal({ isOpen: false, mode: 'ADD', data: { don_vi_tinh: 'Chai', ton_kho: 0 } });
+          loadAllDataFromBackend(false);
           return;
         }
       } else {
@@ -2753,14 +2788,26 @@ export default function AdminDashboard() {
             ten_dich_vu: ten_dich_vu.trim(),
             don_gia: Number(don_gia),
             don_vi_tinh: finalDonViTinh,
-            ton_kho: Number(serviceModal.data.ton_kho || 0)
+            ton_kho: Number(serviceModal.data.ton_kho || 0),
+            hinh_anh: hinh_anh?.trim() || null
           })
         });
         const data = await res.json();
         if (data.success) {
+          const updatedHinhAnh = data.data?.hinh_anh !== undefined ? data.data.hinh_anh : (hinh_anh?.trim() || null);
+          const updatedDonViTinh = data.data?.don_vi_tinh || finalDonViTinh;
+          const updatedDvItem: DichVu = {
+            id: Number(id),
+            ten_dich_vu: ten_dich_vu.trim(),
+            don_gia: Number(don_gia),
+            don_vi_tinh: updatedDonViTinh,
+            ton_kho: Number(serviceModal.data.ton_kho || 0),
+            hinh_anh: updatedHinhAnh
+          };
+          setServiceList((prev) => prev.map((s) => (s.id === Number(id) ? { ...s, ...updatedDvItem } : s)));
           setToastMessage({ type: 'success', message: `✅ Đã cập nhật dịch vụ [${ten_dich_vu}]!` });
-          loadAllDataFromBackend();
           setServiceModal({ isOpen: false, mode: 'ADD', data: { don_vi_tinh: 'Chai', ton_kho: 0 } });
+          loadAllDataFromBackend(false);
           return;
         }
       }
@@ -2769,7 +2816,7 @@ export default function AdminDashboard() {
     // Fallback local update nếu chưa kết nối API
     if (serviceModal.mode === 'ADD') {
       const newId = Math.max(...serviceList.map((s) => s.id), 0) + 1;
-      setServiceList([...serviceList, { id: newId, ten_dich_vu: ten_dich_vu.trim(), don_gia: Number(don_gia), don_vi_tinh: finalDonViTinh, ton_kho: finalTonKho }]);
+      setServiceList([...serviceList, { id: newId, ten_dich_vu: ten_dich_vu.trim(), don_gia: Number(don_gia), don_vi_tinh: finalDonViTinh, ton_kho: finalTonKho, hinh_anh: hinh_anh?.trim() }]);
       if (shouldCreatePhieuNhap) {
         const newPhieu: PhieuNhapKho = {
           id: Math.max(...inventoryList.map((p) => p.id), 0) + 1,
@@ -2787,7 +2834,7 @@ export default function AdminDashboard() {
         setToastMessage({ type: 'success', message: `✅ Đã thêm dịch vụ [${ten_dich_vu}]!` });
       }
     } else {
-      setServiceList(serviceList.map((s) => (s.id === id ? { ...s, ten_dich_vu: ten_dich_vu.trim(), don_gia: Number(don_gia), don_vi_tinh: finalDonViTinh, ton_kho: Number(serviceModal.data.ton_kho || 0) } : s)));
+      setServiceList(serviceList.map((s) => (s.id === id ? { ...s, ten_dich_vu: ten_dich_vu.trim(), don_gia: Number(don_gia), don_vi_tinh: finalDonViTinh, ton_kho: Number(serviceModal.data.ton_kho || 0), hinh_anh: hinh_anh?.trim() || null } : s)));
       setToastMessage({ type: 'success', message: `✅ Đã cập nhật dịch vụ [${ten_dich_vu}]!` });
     }
     setServiceModal({ isOpen: false, mode: 'ADD', data: { don_vi_tinh: 'Chai', ton_kho: 0 } });
@@ -6278,6 +6325,7 @@ export default function AdminDashboard() {
                       data: {
                         don_vi_tinh: 'Chai',
                         ton_kho: 0,
+                        hinh_anh: '',
                         tao_phieu_nhap: true,
                         so_luong_nhap: 50,
                         gia_nhap: 10000,
@@ -6293,6 +6341,7 @@ export default function AdminDashboard() {
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-[#070d1e] text-emerald-300' : 'bg-slate-100 text-[#0f172a]'}`}>
+                        <th className="p-4 w-20 text-center">HÌNH ẢNH</th>
                         <th className="p-4">TÊN DỊCH VỤ / SẢN PHẨM</th>
                         <th className="p-4">ĐƠN VỊ TÍNH</th>
                         <th className="p-4">ĐƠN GIÁ BÁN</th>
@@ -6302,7 +6351,24 @@ export default function AdminDashboard() {
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-emerald-900/30">
                       {pagedData.items.map((s) => (
-                        <tr key={s.id}>
+                        <tr key={s.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="p-4 text-center">
+                            <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 mx-auto shadow-sm flex items-center justify-center bg-slate-100 dark:bg-slate-800">
+                              {s.hinh_anh ? (
+                                <img
+                                  src={s.hinh_anh}
+                                  alt={s.ten_dich_vu}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLImageElement).onerror = null;
+                                    (e.currentTarget as HTMLImageElement).src = 'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=200&q=80';
+                                  }}
+                                />
+                              ) : (
+                                <Coffee className="w-5 h-5 text-slate-400 opacity-60" />
+                              )}
+                            </div>
+                          </td>
                           <td className="p-4 font-black text-sm text-slate-900 dark:text-white">{s.ten_dich_vu}</td>
                           <td className="p-4 font-bold">{s.don_vi_tinh}</td>
                           <td className="p-4 font-black text-emerald-700">{Number(s.don_gia).toLocaleString('vi-VN')} đ</td>
@@ -9468,6 +9534,120 @@ export default function AdminDashboard() {
                   className={`w-full p-2.5 rounded-xl border font-bold ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                 />
               </div>
+
+              {/* HÌNH ẢNH DỊCH VỤ / SẢN PHẨM */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-black uppercase text-[11px]">Hình Ảnh Sản Phẩm / Dịch Vụ</label>
+                  <label className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-all ${
+                    isUploadingServiceImage ? 'opacity-50 pointer-events-none' : 'hover:scale-105 active:scale-95'
+                  } ${isDarkMode ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/60 hover:bg-emerald-900/60' : 'bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100'}`}>
+                    <span>{isUploadingServiceImage ? '⏳ Đang tải lên Cloudinary...' : '☁️ Tải ảnh lên'}</span>
+                    <input
+                      type="file"
+                      accept=".png,.webp,.jpg,.jpeg,.svg"
+                      className="hidden"
+                      disabled={isUploadingServiceImage}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 5 * 1024 * 1024) {
+                          setToastMessage({ type: 'error', message: 'Kích thước file tối đa là 5MB!' });
+                          return;
+                        }
+                        setIsUploadingServiceImage(true);
+                        try {
+                          const formData = new FormData();
+                          formData.append('image', file);
+                          const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') || '' : '';
+                          const res = await fetch(`${API_BASE}/upload`, {
+                            method: 'POST',
+                            headers: { Authorization: `Bearer ${token}` },
+                            body: formData,
+                          });
+                          const data = await res.json();
+                          if (data.success && data.url) {
+                            setServiceModal((prev) => ({
+                              ...prev,
+                              data: { ...prev.data, hinh_anh: data.url },
+                            }));
+                            setToastMessage({ type: 'success', message: '☁️ Đã tải ảnh lên Cloudinary thành công!' });
+                          } else {
+                            setToastMessage({ type: 'error', message: data.message || 'Lỗi tải ảnh lên Cloudinary' });
+                          }
+                        } catch (err: any) {
+                          setToastMessage({ type: 'error', message: err.message || 'Lỗi kết nối upload Cloudinary' });
+                        } finally {
+                          setIsUploadingServiceImage(false);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={serviceModal.data.hinh_anh || ''}
+                    onChange={(e) => setServiceModal({ ...serviceModal, data: { ...serviceModal.data, hinh_anh: e.target.value } })}
+                    onBlur={async (e) => {
+                      const url = e.target.value.trim();
+                      if (url && (url.startsWith('http://') || url.startsWith('https://')) && !url.includes('cloudinary.com')) {
+                        setIsUploadingServiceImage(true);
+                        try {
+                          const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') || '' : '';
+                          const res = await fetch(`${API_BASE}/upload`, {
+                            method: 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${token}`
+                            },
+                            body: JSON.stringify({ url })
+                          });
+                          const data = await res.json();
+                          if (data.success && data.url) {
+                            setServiceModal((prev) => ({
+                              ...prev,
+                              data: { ...prev.data, hinh_anh: data.url }
+                            }));
+                            setToastMessage({ type: 'success', message: '☁️ Đã lưu ảnh từ link lên Cloudinary thành công!' });
+                          }
+                        } catch (err) {
+                          console.warn('Lỗi auto upload link sang Cloudinary:', err);
+                        } finally {
+                          setIsUploadingServiceImage(false);
+                        }
+                      }
+                    }}
+                    placeholder="Dán link ảnh (https://...) hoặc tải ảnh từ máy tính"
+                    className={`flex-1 p-2.5 rounded-xl border font-bold ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                  />
+                  {serviceModal.data.hinh_anh ? (
+                    <div className="relative group shrink-0">
+                      <img
+                        src={serviceModal.data.hinh_anh}
+                        alt="Preview"
+                        className="w-10 h-10 object-cover rounded-xl border border-slate-300 dark:border-slate-700 shadow-sm"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).onerror = null;
+                          (e.currentTarget as HTMLImageElement).src = 'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=200&q=80';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setServiceModal({ ...serviceModal, data: { ...serviceModal.data, hinh_anh: '' } })}
+                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center text-[10px] font-black cursor-pointer shadow hover:bg-rose-600"
+                        title="Xóa ảnh"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 opacity-40 ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-100 border-slate-300'}`}>
+                      <ImageIcon className="w-5 h-5 text-slate-400" />
+                    </div>
+                  )}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-black uppercase mb-1">Đơn Giá Bán (VNĐ) *</label>
@@ -9482,7 +9662,25 @@ export default function AdminDashboard() {
                   />
                 </div>
                 <div>
-                  <label className="block font-black uppercase mb-1">Đơn Vị Tính *</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-black uppercase text-[11px]">Đơn Vị Tính *</label>
+                    <div className="flex items-center gap-1">
+                      {['Chai', 'Lon', 'Bộ', 'Đôi', 'Gói'].map((unit) => (
+                        <button
+                          key={unit}
+                          type="button"
+                          onClick={() => setServiceModal({ ...serviceModal, data: { ...serviceModal.data, don_vi_tinh: unit } })}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-all cursor-pointer ${
+                            serviceModal.data.don_vi_tinh === unit
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-500'
+                          }`}
+                        >
+                          {unit}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <input
                     type="text"
                     required

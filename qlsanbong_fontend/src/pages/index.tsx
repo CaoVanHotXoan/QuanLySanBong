@@ -154,6 +154,7 @@ interface DichVu {
   don_gia: number;
   don_vi_tinh: string;
   ton_kho: number;
+  hinh_anh?: string | null;
 }
 
 /**
@@ -484,8 +485,8 @@ export default function HomePage() {
   const [myLockedSlotIds, setMyLockedSlotIds] = useState<string[]>([]);
   const myLockedSlotId = myLockedSlotIds[0] || null;
 
-  // Trạng thái thu gọn thanh giỏ hàng nổi để xem trọn vẹn màn hình lịch sân không bị che
-  const [isCartBarCollapsed, setIsCartBarCollapsed] = useState(false);
+  // Trạng thái thu gọn thanh giỏ hàng nổi để xem trọn vẹn màn hình lịch sân không bị che (mặc định thu gọn)
+  const [isCartBarCollapsed, setIsCartBarCollapsed] = useState(true);
 
   // Chuyển đổi Giao diện Sáng / Tối (Đồng bộ thời gian thực toàn hệ thống)
   const { isDarkMode, setIsDarkMode, toggleTheme } = useAppTheme(true);
@@ -876,7 +877,7 @@ export default function HomePage() {
       setCartCourts([]);
       setMyLockedSlotIds([]);
       setHoldSecondsLeft(600);
-      setIsCartBarCollapsed(false);
+      setIsCartBarCollapsed(true);
       setIsMultiBookingModalOpen(false);
       setMultiBookingStep('CART');
       setMultiPayOSData(null);
@@ -1434,6 +1435,17 @@ export default function HomePage() {
 
     // Lắng nghe sự kiện cập nhật đơn đặt từ POS hoặc các client khác
     socket.on('booking_updated', () => {
+      fetchLichSan(filterNgayDa, sanBongList);
+      fetchDichVu();
+    });
+
+    // Lắng nghe cập nhật dịch vụ từ Admin Dashboard theo thời gian thực (Real-time)
+    socket.on('service_updated', () => {
+      console.log('⚡ [Real-time] Dịch vụ đã được cập nhật từ Admin');
+      fetchDichVu();
+    });
+
+    socket.on('data_updated', () => {
       fetchLichSan(filterNgayDa, sanBongList);
       fetchDichVu();
     });
@@ -2127,7 +2139,7 @@ export default function HomePage() {
     setMyLockedSlotIds([]);
     setCartCourts([]);
     setHoldSecondsLeft(600);
-    setIsCartBarCollapsed(false);
+    setIsCartBarCollapsed(true);
     setMultiBookingStep('CART');
     setBookingForm((p) => ({ ...p, dich_vu_chon: {}, ghi_chu: '' }));
     setAppliedVoucher(null);
@@ -2723,7 +2735,7 @@ export default function HomePage() {
     setCartCourts([]);
     setMyLockedSlotIds([]);
     setHoldSecondsLeft(600);
-    setIsCartBarCollapsed(false);
+    setIsCartBarCollapsed(true);
 
     // 3. Đóng và reset toàn bộ các Modal đặt sân & thanh toán
     setIsMultiBookingModalOpen(false);
@@ -3706,14 +3718,34 @@ export default function HomePage() {
                                 }`}
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${
+                                  <div className={`w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0 border ${
                                     isSelected
-                                      ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                                      ? 'border-emerald-500 shadow-sm ring-1 ring-emerald-400/50'
                                       : isDarkMode
-                                      ? 'bg-slate-900 text-emerald-400 border border-slate-800'
-                                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      ? 'border-slate-800 bg-slate-900'
+                                      : 'border-slate-200 bg-slate-100'
                                   }`}>
-                                    {courtInitial}
+                                    {san.hinh_anh ? (
+                                      <img
+                                        src={san.hinh_anh}
+                                        alt={san.ten_san}
+                                        className="w-full h-full object-cover"
+                                        onError={(e) => {
+                                          // Fallback nếu ảnh tải lỗi
+                                          (e.target as HTMLElement).style.display = 'none';
+                                        }}
+                                      />
+                                    ) : (
+                                      <div className={`w-full h-full flex items-center justify-center font-black text-xs ${
+                                        isSelected
+                                          ? 'bg-emerald-500 text-slate-950'
+                                          : isDarkMode
+                                          ? 'text-emerald-400'
+                                          : 'text-emerald-700'
+                                      }`}>
+                                        {courtInitial}
+                                      </div>
+                                    )}
                                   </div>
                                   <div className="min-w-0">
                                     <div className="text-xs font-black truncate">
@@ -3825,7 +3857,7 @@ export default function HomePage() {
                 <div
                   ref={calendarScrollRef}
                   className={`flex-1 min-h-0 overflow-auto relative ${
-                    cartCourts.length > 0 ? 'pb-44 sm:pb-36' : 'pb-2'
+                    cartCourts.length > 0 ? 'pb-20 sm:pb-24' : 'pb-2'
                   }`}
                 >
                   {isLoadingData ? (
@@ -3847,15 +3879,15 @@ export default function HomePage() {
                   ) : (
                     /* GIAO DIỆN DÒNG THỜI GIAN DỌC CHUẨN GOOGLE CALENDAR (TIMELINE VIEW) */
                     /* ========================================================================= */
-                    <div className={`min-w-max border border-slate-200 dark:border-slate-800 shadow-sm ${
+                    <div className={`min-w-max border-x border-b border-t-0 border-slate-200 dark:border-slate-800 shadow-sm ${
                       isDarkMode ? 'bg-slate-900/40' : 'bg-white'
                     }`}>
                       {/* HÀNG HEADER CỘT: GÓC TRÁI (GMT+7) & CÁC CỘT SÂN (CỐ ĐỊNH KHI CUỘN) */}
-                      <div className={`flex border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-xs ${
+                      <div className={`flex border-y border-slate-200 dark:border-slate-800 sticky -top-px z-30 shadow-xs ${
                         isDarkMode ? 'bg-slate-900' : 'bg-slate-50'
                       }`}>
                         {/* Ô GÓC TRÁI TRÊN CÙNG (GIAO ĐIỂM STICKY TOP & LEFT) */}
-                        <div className={`sticky left-0 z-40 w-16 sm:w-20 shrink-0 p-1.5 sm:p-2 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-[11px] font-bold select-none ${
+                        <div className={`sticky left-0 z-40 w-20 sm:w-24 shrink-0 pl-3 pr-2 py-1.5 sm:py-2 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-[11px] font-bold select-none ${
                           isDarkMode ? 'bg-slate-950 text-slate-400' : 'bg-slate-100 text-slate-600'
                         }`}>
                           <span>GMT+7</span>
@@ -3866,7 +3898,7 @@ export default function HomePage() {
                             <div
                               key={`header_${san.id}`}
                               className={`flex-1 min-w-[145px] sm:min-w-[185px] py-2 px-1.5 text-center border-r border-slate-200/80 dark:border-slate-800/80 last:border-r-0 transition-colors ${
-                                isDarkMode ? 'bg-slate-900/90 text-white' : 'bg-slate-50/95 text-slate-900'
+                                isDarkMode ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-900'
                               }`}
                             >
                               <button
@@ -3907,7 +3939,7 @@ export default function HomePage() {
                               className="absolute left-0 right-0 z-20 pointer-events-none flex items-center"
                               style={{ top: `${calendarLineTopPx}px` }}
                             >
-                              <div className="sticky left-0 z-30 w-16 sm:w-20 shrink-0 flex items-center justify-end pr-1">
+                              <div className="sticky left-0 z-30 w-20 sm:w-24 shrink-0 flex items-center justify-end pr-1">
                                 <div className="flex items-center gap-1 -translate-y-1/2">
                                   <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-black bg-red-500 text-white shadow-md shadow-red-500/50">
                                     {String(Math.floor(currentTimeMinutes / 60)).padStart(2, '0')}:{String(currentTimeMinutes % 60).padStart(2, '0')}
@@ -3928,11 +3960,11 @@ export default function HomePage() {
                               {/* CỘT THỜI GIAN BÊN TRÁI (STICKY LEFT CHUẨN GOOGLE CALENDAR) */}
                               <div
                                 style={{ height: `${CALENDAR_ROW_HEIGHT}px` }}
-                                className={`sticky left-0 z-10 w-16 sm:w-20 shrink-0 px-2 text-right border-r border-slate-200/80 dark:border-slate-800/80 font-mono select-none flex items-center justify-end shadow-xs ${
+                                className={`sticky left-0 z-10 w-20 sm:w-24 shrink-0 pl-3 pr-2 text-right border-r border-slate-200/80 dark:border-slate-800/80 font-mono select-none flex items-center justify-end shadow-xs ${
                                   isDarkMode ? 'bg-slate-950/95' : 'bg-slate-50/95'
                                 }`}
                               >
-                                <div className="flex items-center gap-1.5 pr-1">
+                                <div className="flex items-center gap-1.5 pr-0.5">
                                   <span className={`font-mono font-black text-xs ${
                                     isDarkMode ? 'text-blue-400' : 'text-blue-600'
                                   }`}>
@@ -4266,119 +4298,42 @@ export default function HomePage() {
       </main>
 
       {/* =====================================================================
-          FLOATING BAR: THANH GIỎ SÂN NỔI Ở ĐÁY MÀN HÌNH (MULTI-BOOKING)
-          - Có nút Thu Gọn / Mở Rộng giúp khách thoải mái lướt xem các khung giờ không bị che khuất
+          FLOATING BAR: THANH GIỎ SÂN NỔI Ở ĐÁY MÀN HÌNH (DẠNG THU GỌN CAPSULE)
+          Luôn hiển thị dạng thu gọn nhỏ gọn tinh tế, không chiếm diện tích màn hình
           ===================================================================== */}
       {cartCourts.length > 0 && !isMultiBookingModalOpen && !selectedSlot && (
-        isCartBarCollapsed ? (
-          /* Dạng thu gọn siêu nhỏ gọn góc phải màn hình - Dynamic Island Capsule */
-          <div className="fixed bottom-4 right-3 sm:right-6 z-[400] p-2.5 sm:p-3 rounded-2xl border shadow-2xl backdrop-blur-2xl flex items-center gap-3 bg-slate-950/95 border-emerald-500/60 text-white ring-2 ring-emerald-500/25 shadow-emerald-950/60 animate-in slide-in-from-bottom duration-200">
-            <div className="relative">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 flex items-center justify-center font-black shadow-md shrink-0">
-                <ShoppingCart className="w-4 h-4 stroke-[2.5]" />
-              </div>
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center ring-2 ring-slate-950">
-                {cartCourts.length}
-              </span>
+        <div className="fixed bottom-4 right-3 sm:right-6 z-[400] p-2.5 sm:p-3 rounded-2xl border shadow-2xl backdrop-blur-2xl flex items-center gap-3 bg-slate-950/95 border-emerald-500/60 text-white ring-2 ring-emerald-500/25 shadow-emerald-950/60 animate-in slide-in-from-bottom duration-200">
+          <div className="relative">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 flex items-center justify-center font-black shadow-md shrink-0">
+              <ShoppingCart className="w-4 h-4 stroke-[2.5]" />
             </div>
-            <div className="text-xs">
-              <p className="font-black text-amber-300">
-                {cartCourts.length} sân thi đấu
-              </p>
-              <p className="font-mono text-emerald-400 font-black">{tongTienSanCart.toLocaleString('vi-VN')} đ</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setBookingForm((p) => ({
-                  ...p,
-                  ho_ten: currentUser?.ho_ten || p.ho_ten || '',
-                  so_dien_thoai: currentUser?.so_dien_thoai || p.so_dien_thoai || '',
-                }));
-                setMultiBookingStep('CART');
-                setIsMultiBookingModalOpen(true);
-              }}
-              className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 hover:from-emerald-400 hover:to-teal-300 shadow-lg shadow-emerald-500/30 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-            >
-              <span>Xem Giỏ</span>
-              <ArrowRight className="w-3.5 h-3.5 stroke-[3]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsCartBarCollapsed(false)}
-              title="Mở rộng thanh giỏ hàng"
-              className="p-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white transition-all cursor-pointer"
-            >
-              <ChevronUp className="w-4 h-4 stroke-[2.5]" />
-            </button>
+            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center ring-2 ring-slate-950">
+              {cartCourts.length}
+            </span>
           </div>
-        ) : (
-          /* Dạng đầy đủ cao cấp - Glassmorphism Athletic Bar */
-          <div className="fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-[400] w-[95%] max-w-4xl p-3 sm:p-4 rounded-3xl border shadow-2xl backdrop-blur-2xl flex flex-col sm:flex-row items-center justify-between gap-3 animate-in slide-in-from-bottom duration-300 bg-slate-950/95 border-emerald-500/50 text-white ring-2 ring-emerald-500/20 shadow-emerald-950/60">
-            <div className="flex items-center gap-3 sm:gap-3.5 w-full sm:w-auto">
-              <div className="relative">
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-400 to-emerald-500 text-slate-950 flex items-center justify-center font-black shadow-lg shadow-emerald-500/30 shrink-0">
-                  <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
-                </div>
-                <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-xs font-black flex items-center justify-center ring-2 ring-slate-950">
-                  {cartCourts.length}
-                </span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <p className="text-sm sm:text-base font-black text-white truncate">
-                    Đang chọn <span className="text-amber-400">{cartCourts.length} sân thi đấu</span>
-                  </p>
-                  <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-mono font-bold animate-pulse">
-                    <Clock className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Giữ chỗ: {formatCountdown(holdSecondsLeft)}</span>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-300 mt-1">
-                  Tổng tiền sân:{' '}
-                  <span className="font-mono font-black text-emerald-400 text-sm sm:text-base">
-                    {tongTienSanCart.toLocaleString('vi-VN')} đ
-                  </span>
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
-              <button
-                type="button"
-                onClick={() => setIsCartBarCollapsed(true)}
-                title="Thu gọn thanh giỏ hàng để dễ xem lịch sân"
-                className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-700 transition-all cursor-pointer flex items-center gap-1.5"
-              >
-                <ChevronDown className="w-4 h-4 stroke-[2.5]" />
-                <span>Thu gọn</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleClearCart}
-                className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-all cursor-pointer"
-              >
-                Xóa tất cả
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setBookingForm((p) => ({
-                    ...p,
-                    ho_ten: currentUser?.ho_ten || p.ho_ten || '',
-                    so_dien_thoai: currentUser?.so_dien_thoai || p.so_dien_thoai || '',
-                  }));
-                  setMultiBookingStep('CART');
-                  setIsMultiBookingModalOpen(true);
-                }}
-                className="flex-1 sm:flex-initial px-5 sm:px-6 py-2.5 sm:py-3 rounded-2xl text-xs sm:text-sm font-black bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 shadow-xl shadow-emerald-500/40 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all"
-              >
-                <span>Xem Giỏ Sân & Đặt Ngay</span>
-                <ArrowRight className="w-4 h-4 stroke-[3]" />
-              </button>
-            </div>
+          <div className="text-xs">
+            <p className="font-black text-amber-300">
+              {cartCourts.length} sân thi đấu
+            </p>
+            <p className="font-mono text-emerald-400 font-black">{tongTienSanCart.toLocaleString('vi-VN')} đ</p>
           </div>
-        )
+          <button
+            type="button"
+            onClick={() => {
+              setBookingForm((p) => ({
+                ...p,
+                ho_ten: currentUser?.ho_ten || p.ho_ten || '',
+                so_dien_thoai: currentUser?.so_dien_thoai || p.so_dien_thoai || '',
+              }));
+              setMultiBookingStep('CART');
+              setIsMultiBookingModalOpen(true);
+            }}
+            className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 hover:from-emerald-400 hover:to-teal-300 shadow-lg shadow-emerald-500/30 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+          >
+            <span>Xem Giỏ</span>
+            <ArrowRight className="w-3.5 h-3.5 stroke-[3]" />
+          </button>
+        </div>
       )}
 
       {/* =====================================================================
@@ -4389,7 +4344,7 @@ export default function HomePage() {
           <div className={`relative w-full ${multiBookingStep === 'QR' ? 'max-w-lg md:max-w-4xl lg:max-w-5xl' : 'max-w-4xl lg:max-w-5xl'} max-h-[84vh] sm:max-h-[82vh] flex flex-col border rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200 ${
             isDarkMode ? 'bg-slate-900 border-amber-600/50' : 'bg-white border-amber-400'
           }`}>
-            {/* Header Modal: Bước 1 (Giỏ Sân), Bước 2 (Dịch vụ đi kèm) hoặc Bước 3 (Thanh Toán VietQR) */}
+            {/* Header Modal: Bước 1 (Giỏ Hàng), Bước 2 (Dịch vụ) hoặc Bước 3 (Thanh Toán VietQR) */}
             {multiBookingStep === 'CART' ? (
               <div className={`px-4 py-2.5 sm:px-6 sm:py-3 border-b flex items-center justify-between shrink-0 ${
                 isDarkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-amber-50/70 border-slate-200'
@@ -4400,7 +4355,7 @@ export default function HomePage() {
                   </div>
                   <div>
                     <h2 className={`text-sm sm:text-base font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                      Giỏ Sân Đặt
+                      Giỏ Hàng
                     </h2>
                   </div>
                 </div>
@@ -4444,7 +4399,7 @@ export default function HomePage() {
                   </button>
                   <div>
                     <h2 className={`text-sm sm:text-base font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                      Dịch vụ đi kèm
+                      Dịch vụ
                     </h2>
                   </div>
                 </div>
@@ -4486,12 +4441,9 @@ export default function HomePage() {
                   >
                     <ArrowLeft className="w-4 h-4 stroke-[2.5]" />
                   </button>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center font-black shadow-md">
-                    <FileText className="w-4 h-4 stroke-[2.5]" />
-                  </div>
                   <div>
                     <h2 className={`text-sm sm:text-base font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                      Xác Nhận Đơn Đặt & Ưu Đãi
+                      Xác Nhận
                     </h2>
                   </div>
                 </div>
@@ -4595,13 +4547,13 @@ export default function HomePage() {
             <div className="p-3.5 sm:p-5 overflow-y-auto space-y-3.5 sm:space-y-4 flex-1">
               {multiBookingStep === 'CART' && (
                 <>
-                  {/* 1. Danh sách các sân thi đấu (VIP Match Ticket Design) */}
+                  {/* 1. Danh sách các sân (VIP Match Ticket Design) */}
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <h3 className={`text-xs font-black uppercase tracking-wider ${
                         isDarkMode ? 'text-slate-400' : 'text-slate-700 font-extrabold'
                       }`}>
-                        1. Danh sách sân thi đấu ({cartCourts.length})
+                        1. Danh sách sân ({cartCourts.length})
                       </h3>
                       <button
                         type="button"
@@ -4722,187 +4674,60 @@ export default function HomePage() {
                       ))}
                     </div>
                   </div>
-
-                  {/* 2. Lựa chọn hình thức thanh toán cọc / toàn phần (Comparison Cards) */}
-                  <div>
-                    <h3 className={`text-xs font-black uppercase tracking-wider mb-2 ${
-                      isDarkMode ? 'text-slate-400' : 'text-slate-700 font-extrabold'
-                    }`}>
-                      2. Lựa chọn hình thức thanh toán
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Thẻ 1: Đặt cọc 30% */}
-                      <div
-                        onClick={() => setBookingForm((p) => ({ ...p, loai_thanh_toan: 'DAT_COC' }))}
-                        className={`p-3 sm:p-3.5 rounded-2xl border cursor-pointer transition-all relative ${
-                          bookingForm.loai_thanh_toan === 'DAT_COC'
-                            ? isDarkMode
-                              ? 'border-emerald-500 bg-emerald-950/30 ring-2 ring-emerald-400 shadow-md shadow-emerald-950/40'
-                              : 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500 shadow-sm'
-                            : isDarkMode
-                              ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
-                              : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${
-                              bookingForm.loai_thanh_toan === 'DAT_COC'
-                                ? 'border-emerald-500 bg-emerald-500 text-slate-950'
-                                : 'border-slate-400'
-                            }`}>
-                              {bookingForm.loai_thanh_toan === 'DAT_COC' && <Check className="w-3 h-3 stroke-[3]" />}
-                            </div>
-                            <span className={`text-xs sm:text-sm font-black ${
-                              bookingForm.loai_thanh_toan === 'DAT_COC'
-                                ? isDarkMode ? 'text-emerald-400' : 'text-emerald-800 font-black'
-                                : isDarkMode ? 'text-slate-200' : 'text-slate-800 font-bold'
-                            }`}>
-                              Đặt cọc 30% giữ chỗ
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-500 dark:text-amber-400 border border-amber-500/30">
-                            Tiết kiệm ban đầu
-                          </span>
-                        </div>
-
-                        <div className="mt-1.5 flex items-baseline justify-between">
-                          <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
-                            Số tiền cọc ngay:
-                          </span>
-                          <span className="text-base sm:text-lg font-mono font-black text-emerald-600 dark:text-emerald-400">
-                            {tienCocCart.toLocaleString('vi-VN')} đ
-                          </span>
-                        </div>
-
-                        <p className={`text-[10px] sm:text-[11px] mt-1 leading-snug ${
-                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                        }`}>
-                          Thanh toán trước 30% để hệ thống khóa sân. Số tiền còn lại thanh toán tại quầy khi nhận sân.
-                        </p>
-                      </div>
-
-                      {/* Thẻ 2: Thanh toán 100% */}
-                      <div
-                        onClick={() => setBookingForm((p) => ({ ...p, loai_thanh_toan: 'TRA_HET' }))}
-                        className={`p-3 sm:p-3.5 rounded-2xl border cursor-pointer transition-all relative ${
-                          bookingForm.loai_thanh_toan === 'TRA_HET'
-                            ? isDarkMode
-                              ? 'border-emerald-500 bg-emerald-950/30 ring-2 ring-emerald-400 shadow-md shadow-emerald-950/40'
-                              : 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500 shadow-sm'
-                            : isDarkMode
-                              ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
-                              : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${
-                              bookingForm.loai_thanh_toan === 'TRA_HET'
-                                ? 'border-emerald-500 bg-emerald-500 text-slate-950'
-                                : 'border-slate-400'
-                            }`}>
-                              {bookingForm.loai_thanh_toan === 'TRA_HET' && <Check className="w-3 h-3 stroke-[3]" />}
-                            </div>
-                            <span className={`text-xs sm:text-sm font-black ${
-                              bookingForm.loai_thanh_toan === 'TRA_HET'
-                                ? isDarkMode ? 'text-emerald-400' : 'text-emerald-800 font-black'
-                                : isDarkMode ? 'text-slate-200' : 'text-slate-800 font-bold'
-                            }`}>
-                              Thanh toán 100% toàn phần
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30">
-                            Thảnh thơi đá ngay
-                          </span>
-                        </div>
-
-                        <div className="mt-1.5 flex items-baseline justify-between">
-                          <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
-                            Tổng tiền trọn gói:
-                          </span>
-                          <span className="text-base sm:text-lg font-mono font-black text-emerald-600 dark:text-emerald-400">
-                            {tongTienSanCart.toLocaleString('vi-VN')} đ
-                          </span>
-                        </div>
-
-                        <p className={`text-[10px] sm:text-[11px] mt-1 leading-snug ${
-                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                        }`}>
-                          Thanh toán toàn bộ tiền sân và dịch vụ.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
                 </>
               )}
 
               {multiBookingStep === 'SERVICES' && (
-                /* Thân Modal: BƯỚC 2 - DỊCH VỤ ĐI KÈM */
-                <div className="space-y-4">
-                  {/* Banner tổng tiền dịch vụ */}
-                  <div className={`p-3.5 sm:p-4 rounded-2xl border flex items-center justify-between ${
-                    isDarkMode ? 'bg-slate-950/70 border-slate-800' : 'bg-emerald-50/60 border-emerald-200'
-                  }`}>
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-500 flex items-center justify-center font-bold">
-                        <Coffee className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <p className={`text-xs font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-800'}`}>
-                          Nước giải khát & Dịch vụ đi kèm
-                        </p>
-                        <p className="text-[11px] text-slate-400">
-                          Chuẩn bị sẵn sàng khi bạn và đồng đội ra sân
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className={`text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-500 font-semibold'}`}>
-                        Tiền dịch vụ:
-                      </span>
-                      <strong className="text-emerald-600 dark:text-emerald-400 font-mono text-base font-black">
-                        {tongTienDichVuCart.toLocaleString('vi-VN')} đ
-                      </strong>
-                    </div>
-                  </div>
-
-                  {/* Lưới sản phẩm dịch vụ - NO bán chạy / gợi ý */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-3.5">
+                /* Thân Modal: BƯỚC 2 - DỊCH VỤ */
+                <div className="space-y-3">
+                  {/* Danh sách dịch vụ dạng list dọc thanh lịch */}
+                  <div className="space-y-2.5">
                     {dichVuList.map((dv) => {
                       const qty = bookingForm.dich_vu_chon[dv.id] || 0;
                       return (
                         <div
                           key={dv.id}
-                          className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-all ${
+                          className={`p-3 sm:p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
                             qty > 0
                               ? isDarkMode
-                                ? 'border-emerald-500/70 bg-emerald-950/25 ring-2 ring-emerald-500/30 shadow-md shadow-emerald-950/30'
-                                : 'border-emerald-500 bg-emerald-50/80 ring-2 ring-emerald-400 shadow-sm'
+                                ? 'border-emerald-500/70 bg-emerald-950/25 ring-1 ring-emerald-500/30 shadow-md shadow-emerald-950/30'
+                                : 'border-emerald-500 bg-emerald-50/80 ring-1 ring-emerald-400 shadow-sm'
                               : isDarkMode
                                 ? 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
                                 : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
                           }`}
                         >
-                          <div>
-                            <div className="w-8 h-8 rounded-lg bg-slate-500/10 text-emerald-500 flex items-center justify-center mb-2 font-bold">
-                              {dv.ten_dich_vu.toLowerCase().includes('áo') || dv.ten_dich_vu.toLowerCase().includes('quần') ? (
-                                <Shirt className="w-4 h-4" />
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden flex items-center justify-center font-bold shrink-0 border ${
+                              isDarkMode ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-slate-50'
+                            }`}>
+                              {dv.hinh_anh ? (
+                                <img
+                                  src={dv.hinh_anh}
+                                  alt={dv.ten_dich_vu}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLImageElement).onerror = null;
+                                    (e.currentTarget as HTMLImageElement).src = 'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=200&q=80';
+                                  }}
+                                />
+                              ) : dv.ten_dich_vu.toLowerCase().includes('áo') || dv.ten_dich_vu.toLowerCase().includes('quần') ? (
+                                <Shirt className="w-5 h-5 text-emerald-500" />
                               ) : (
-                                <Coffee className="w-4 h-4" />
+                                <Coffee className="w-5 h-5 text-emerald-500" />
                               )}
                             </div>
-                            <p className={`text-xs font-black line-clamp-1 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                              {dv.ten_dich_vu}
-                            </p>
-                            <p className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                              {dv.don_gia.toLocaleString('vi-VN')} đ
-                            </p>
+                            <div className="min-w-0">
+                              <p className={`text-xs sm:text-sm font-black truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {dv.ten_dich_vu}
+                              </p>
+                              <p className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                                {dv.don_gia.toLocaleString('vi-VN')} đ
+                              </p>
+                            </div>
                           </div>
 
-                          <div className={`flex items-center justify-between mt-3 pt-2.5 border-t ${
-                            isDarkMode ? 'border-slate-800' : 'border-slate-200'
-                          }`}>
+                          <div className="flex items-center gap-2.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => {
@@ -4917,7 +4742,7 @@ export default function HomePage() {
                                 }
                               }}
                               disabled={qty === 0}
-                              className={`w-7 h-7 rounded-xl flex items-center justify-center font-black text-sm transition-all ${
+                              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center font-black text-sm transition-all ${
                                 qty === 0
                                   ? isDarkMode ? 'bg-slate-900 text-slate-600 cursor-not-allowed opacity-40' : 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-40'
                                   : isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-white cursor-pointer active:scale-90' : 'bg-slate-200 hover:bg-slate-300 text-slate-800 cursor-pointer active:scale-90'
@@ -4925,7 +4750,7 @@ export default function HomePage() {
                             >
                               -
                             </button>
-                            <span className={`font-mono text-xs font-black ${
+                            <span className={`w-5 text-center font-mono text-xs sm:text-sm font-black ${
                               qty > 0 ? (isDarkMode ? 'text-emerald-400 font-extrabold' : 'text-emerald-700 font-extrabold') : (isDarkMode ? 'text-slate-500' : 'text-slate-400')
                             }`}>
                               {qty}
@@ -4941,7 +4766,7 @@ export default function HomePage() {
                                   },
                                 }));
                               }}
-                              className={`w-7 h-7 rounded-xl flex items-center justify-center font-black text-sm cursor-pointer active:scale-90 transition-all ${
+                              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center font-black text-sm cursor-pointer active:scale-90 transition-all ${
                                 isDarkMode ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black' : 'bg-emerald-600 hover:bg-emerald-500 text-white font-black'
                               }`}
                             >
@@ -4958,15 +4783,15 @@ export default function HomePage() {
               {multiBookingStep === 'CONFIRM' && (
                 /* Thân Modal: BƯỚC 3 - XÁC NHẬN ĐƠN ĐẶT SÂN & VOUCHER ƯU ĐÃI */
                 <div className="space-y-4">
-                  {/* 1. TẤT CẢ CÁC ĐƠN SÂN THI ĐẤU ĐÃ CHỌN */}
-                  <div className={`p-4 rounded-2xl border ${
+                  {/* 1. TẤT CẢ CÁC ĐƠN SÂN ĐÃ CHỌN */}
+                  <div className={`p-3.5 sm:p-4 rounded-2xl border ${
                     isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
                   }`}>
-                    <div className="flex items-center justify-between mb-3">
-                      <h3 className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                    <div className="flex items-center justify-between mb-2.5">
+                      <h3 className={`text-xs font-black flex items-center gap-1.5 ${
                         isDarkMode ? 'text-slate-300' : 'text-slate-700'
                       }`}>
-                        <span>🏟️ Danh sách sân thi đấu ({cartCourts.length} sân)</span>
+                        <span>🏟️ Danh Sách Sân ({cartCourts.length})</span>
                       </h3>
                       <button
                         type="button"
@@ -4982,29 +4807,24 @@ export default function HomePage() {
                       {cartCourts.map((item, idx) => (
                         <div
                           key={idx}
-                          className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+                          className={`p-2.5 sm:p-3 rounded-xl border flex items-center justify-between gap-2.5 text-xs ${
                             isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <span className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center font-black text-[11px] shrink-0">
                               {idx + 1}
                             </span>
-                            <div>
-                              <div className="flex items-center gap-1.5 font-black">
-                                <span className={isDarkMode ? 'text-white' : 'text-slate-900'}>{item.san.ten_san}</span>
-                                {item.san.ten_loai && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-500">
-                                    {item.san.ten_loai}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-slate-400 mt-0.5">
-                                📅 {formatDateDMY(item.ngay_da)} • ⏰ {item.slot.start} - {item.gioKetThuc} ({item.durationMin}p)
+                            <div className="min-w-0">
+                              <h4 className={`font-black text-xs sm:text-sm truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {item.san.ten_san}
+                              </h4>
+                              <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                                {formatDateDMY(item.ngay_da)} • {item.slot.start} - {item.gioKetThuc}
                               </p>
                             </div>
                           </div>
-                          <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm shrink-0">
+                          <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm shrink-0">
                             {item.giaTien.toLocaleString('vi-VN')} đ
                           </span>
                         </div>
@@ -5046,9 +4866,22 @@ export default function HomePage() {
                                   isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
                                 }`}
                               >
-                                <div className="flex items-center gap-2">
-                                  <span className={isDarkMode ? 'text-slate-200' : 'text-slate-800 font-bold'}>{dv.ten_dich_vu}</span>
-                                  <span className="text-slate-400">x{qty}</span>
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {dv.hinh_anh ? (
+                                    <img
+                                      src={dv.hinh_anh}
+                                      alt={dv.ten_dich_vu}
+                                      className="w-5 h-5 rounded-md object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                                      onError={(e) => {
+                                        (e.currentTarget as HTMLImageElement).onerror = null;
+                                        (e.currentTarget as HTMLImageElement).src = 'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=100&q=80';
+                                      }}
+                                    />
+                                  ) : (
+                                    <span className="text-emerald-500">🥤</span>
+                                  )}
+                                  <span className={`truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800 font-bold'}`}>{dv.ten_dich_vu}</span>
+                                  <span className="text-slate-400 shrink-0">x{qty}</span>
                                 </div>
                                 <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                                   {(dv.don_gia * qty).toLocaleString('vi-VN')} đ
@@ -5064,36 +4897,110 @@ export default function HomePage() {
                     )}
                   </div>
 
-                  {/* 3. HÌNH THỨC THANH TOÁN */}
-                  <div className={`p-3.5 rounded-2xl border flex items-center justify-between ${
-                    isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
-                  }`}>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-base">💳</span>
-                      <div>
-                        <span className={`text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-500 font-medium'}`}>
-                          Hình thức thanh toán:
-                        </span>
-                        <span className="font-bold text-xs text-slate-800 dark:text-white">
-                          {bookingForm.loai_thanh_toan === 'DAT_COC' 
-                            ? 'Đặt cọc 30% giữ chỗ (còn lại trả tại quầy)' 
-                            : 'Thanh toán 100% trọn gói'}
-                        </span>
+                  {/* 3. LỰA CHỌN HÌNH THỨC THANH TOÁN (ĐẶT CỌC 30% HOẶC 100%) - DẠNG GỌN */}
+                  <div className="space-y-1.5">
+                    <h3 className={`text-[11px] font-black uppercase tracking-wider ${
+                      isDarkMode ? 'text-slate-400' : 'text-slate-700 font-extrabold'
+                    }`}>
+                      Hình thức thanh toán
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {/* Thẻ 1: Đặt cọc 30% */}
+                      <div
+                        onClick={() => setBookingForm((p) => ({ ...p, loai_thanh_toan: 'DAT_COC' }))}
+                        className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
+                          bookingForm.loai_thanh_toan === 'DAT_COC'
+                            ? isDarkMode
+                              ? 'border-emerald-500 bg-emerald-950/30 ring-1 ring-emerald-400 shadow-sm'
+                              : 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-500 shadow-xs'
+                            : isDarkMode
+                              ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
+                              : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              bookingForm.loai_thanh_toan === 'DAT_COC'
+                                ? 'border-emerald-500 bg-emerald-500 text-slate-950'
+                                : 'border-slate-400'
+                            }`}>
+                              {bookingForm.loai_thanh_toan === 'DAT_COC' && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                            </div>
+                            <span className={`text-xs font-black truncate ${
+                              bookingForm.loai_thanh_toan === 'DAT_COC'
+                                ? isDarkMode ? 'text-emerald-400' : 'text-emerald-800'
+                                : isDarkMode ? 'text-slate-200' : 'text-slate-800'
+                            }`}>
+                              Đặt cọc 30%
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500 dark:text-amber-400 border border-amber-500/25 shrink-0">
+                            Cọc trước
+                          </span>
+                        </div>
+
+                        <div className="mt-1 flex items-baseline justify-between pl-5.5">
+                          <span className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Số tiền cọc:
+                          </span>
+                          <span className="text-xs sm:text-sm font-mono font-black text-emerald-600 dark:text-emerald-400">
+                            {tienCocCart.toLocaleString('vi-VN')} đ
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Thẻ 2: Thanh toán 100% */}
+                      <div
+                        onClick={() => setBookingForm((p) => ({ ...p, loai_thanh_toan: 'TRA_HET' }))}
+                        className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
+                          bookingForm.loai_thanh_toan === 'TRA_HET'
+                            ? isDarkMode
+                              ? 'border-emerald-500 bg-emerald-950/30 ring-1 ring-emerald-400 shadow-sm'
+                              : 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-500 shadow-xs'
+                            : isDarkMode
+                              ? 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
+                              : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              bookingForm.loai_thanh_toan === 'TRA_HET'
+                                ? 'border-emerald-500 bg-emerald-500 text-slate-950'
+                                : 'border-slate-400'
+                            }`}>
+                              {bookingForm.loai_thanh_toan === 'TRA_HET' && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                            </div>
+                            <span className={`text-xs font-black truncate ${
+                              bookingForm.loai_thanh_toan === 'TRA_HET'
+                                ? isDarkMode ? 'text-emerald-400' : 'text-emerald-800'
+                                : isDarkMode ? 'text-slate-200' : 'text-slate-800'
+                            }`}>
+                              Thanh toán 100%
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-500/25 shrink-0">
+                            Trọn gói
+                          </span>
+                        </div>
+
+                        <div className="mt-1 flex items-baseline justify-between pl-5.5">
+                          <span className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Tổng tiền:
+                          </span>
+                          <span className="text-xs sm:text-sm font-mono font-black text-emerald-600 dark:text-emerald-400">
+                            {tongTienDonCart.toLocaleString('vi-VN')} đ
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setMultiBookingStep('CART')}
-                      className="text-xs font-bold text-emerald-500 hover:underline cursor-pointer"
-                    >
-                      Đổi
-                    </button>
                   </div>
 
-                  {/* 4. MÃ ƯU ĐÃI & VOUCHER (DUY NHẤT Ở ĐÂY) */}
-                  <div className="space-y-2">
+                  {/* 4. MÃ ƯU ĐÃI & VOUCHER (DẠNG GỌN TINH TẾ) */}
+                  <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <h3 className={`text-xs font-black uppercase tracking-wider ${
+                      <h3 className={`text-[11px] font-black uppercase tracking-wider ${
                         isDarkMode ? 'text-slate-400' : 'text-slate-700 font-extrabold'
                       }`}>
                         Mã ưu đãi & Voucher
@@ -5102,19 +5009,19 @@ export default function HomePage() {
                       <button
                         type="button"
                         onClick={() => setIsVoucherModalOpen(true)}
-                        className="px-3 py-1 rounded-xl text-xs font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-all flex items-center gap-1 cursor-pointer border border-emerald-500/30 shadow-xs"
+                        className="px-2.5 py-0.5 rounded-lg text-[11px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-all flex items-center gap-1 cursor-pointer border border-emerald-500/30 shadow-xs"
                       >
                         <span>🎫 Chọn Voucher</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <ChevronRight className="w-3 h-3" />
                       </button>
                     </div>
 
-                    <div className={`p-3 sm:p-3.5 rounded-2xl border transition-all ${
+                    <div className={`p-2.5 rounded-xl border transition-all ${
                       isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-gradient-to-r from-emerald-50/70 to-teal-50/50 border-emerald-200 shadow-xs'
                     }`}>
                       <div className="flex items-center gap-2">
                         <div className="relative flex-1">
-                          <Tag className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`} />
+                          <Tag className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`} />
                           <input
                             type="text"
                             value={voucherInput}
@@ -5122,8 +5029,8 @@ export default function HomePage() {
                               setVoucherInput(e.target.value.toUpperCase());
                               if (voucherError) setVoucherError(null);
                             }}
-                            placeholder="Nhập mã ưu đãi (VD: SOCCER247NEW)..."
-                            className={`w-full pl-8 pr-3 py-2 text-xs font-mono font-bold uppercase rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
+                            placeholder="Nhập mã ưu đãi..."
+                            className={`w-full pl-7 pr-2.5 py-1.5 text-xs font-mono font-bold uppercase rounded-lg border focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all ${
                               isDarkMode 
                                 ? 'bg-slate-900 border-slate-800 text-white placeholder-slate-500' 
                                 : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
@@ -5134,17 +5041,17 @@ export default function HomePage() {
                           <button
                             type="button"
                             onClick={handleRemoveVoucher}
-                            className="px-3 py-2 text-xs font-bold text-rose-500 bg-rose-500/10 hover:bg-rose-500/20 rounded-xl transition-all cursor-pointer border border-rose-500/30 flex items-center gap-1 shrink-0"
+                            className="px-2.5 py-1.5 text-xs font-bold text-rose-500 bg-rose-500/10 hover:bg-rose-500/20 rounded-lg transition-all cursor-pointer border border-rose-500/30 flex items-center gap-1 shrink-0"
                           >
-                            <X className="w-3.5 h-3.5" />
-                            <span>Gỡ mã</span>
+                            <X className="w-3 h-3" />
+                            <span>Gỡ</span>
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={handleApplyVoucherInput}
                             disabled={!voucherInput.trim() || isValidatingVoucher}
-                            className="px-4 py-2 text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-md shadow-emerald-500/20 flex items-center gap-1 shrink-0"
+                            className="px-3 py-1.5 text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-sm flex items-center gap-1 shrink-0"
                           >
                             {isValidatingVoucher ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>Áp dụng</span>}
                           </button>
@@ -5190,25 +5097,27 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  {/* 5. CHI TIẾT THANH TOÁN (HÓA ĐƠN) */}
-                  <div className={`p-4 rounded-2xl border space-y-2 text-xs ${
+                  {/* 5. CHI TIẾT THANH TOÁN (HÓA ĐƠN GỌN GÀNG) */}
+                  <div className={`p-3 rounded-xl border space-y-1.5 text-xs ${
                     isDarkMode ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-100/80 border-slate-300'
                   }`}>
                     <div className={`flex justify-between items-center ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
                       <span>Tiền sân ({cartCourts.length} sân):</span>
-                      <span className={`font-mono font-black ${isDarkMode ? 'text-slate-200' : 'text-slate-950 text-sm'}`}>{tongTienSanCart.toLocaleString('vi-VN')} đ</span>
+                      <span className={`font-mono font-black ${isDarkMode ? 'text-slate-200' : 'text-slate-950'}`}>{tongTienSanCart.toLocaleString('vi-VN')} đ</span>
                     </div>
-                    <div className={`flex justify-between items-center ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
-                      <span>Tiền dịch vụ đi kèm:</span>
-                      <span className={`font-mono font-black ${isDarkMode ? 'text-slate-200' : 'text-slate-950 text-sm'}`}>{tongTienDichVuCart.toLocaleString('vi-VN')} đ</span>
-                    </div>
+                    {tongTienDichVuCart > 0 && (
+                      <div className={`flex justify-between items-center ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
+                        <span>Tiền dịch vụ:</span>
+                        <span className={`font-mono font-black ${isDarkMode ? 'text-slate-200' : 'text-slate-950'}`}>{tongTienDichVuCart.toLocaleString('vi-VN')} đ</span>
+                      </div>
+                    )}
                     {tienGiamVoucherCart > 0 && (
                       <div className="flex justify-between items-center text-rose-500 font-black">
                         <span>Giảm giá Voucher:</span>
-                        <span className="font-mono text-sm">-{tienGiamVoucherCart.toLocaleString('vi-VN')} đ</span>
+                        <span className="font-mono text-xs sm:text-sm">-{tienGiamVoucherCart.toLocaleString('vi-VN')} đ</span>
                       </div>
                     )}
-                    <div className={`pt-2 border-t flex justify-between items-center text-sm font-black ${
+                    <div className={`pt-1.5 border-t flex justify-between items-center text-xs sm:text-sm font-black ${
                       isDarkMode ? 'border-slate-800 text-white' : 'border-slate-300 text-slate-950'
                     }`}>
                       <span>Tổng giá trị đơn:</span>
@@ -5218,7 +5127,7 @@ export default function HomePage() {
                             {tongTienDonCartGoc.toLocaleString('vi-VN')} đ
                           </span>
                         )}
-                        <span className="font-mono text-blue-600 dark:text-emerald-400 text-base font-black">
+                        <span className="font-mono text-blue-600 dark:text-emerald-400 text-sm sm:text-base font-black">
                           {tongTienDonCart.toLocaleString('vi-VN')} đ
                         </span>
                       </div>
@@ -5521,20 +5430,11 @@ export default function HomePage() {
                 <div className="flex items-center gap-3 sm:gap-4 flex-wrap text-left w-full sm:w-auto">
                   <div>
                     <span className={`text-[10px] sm:text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
-                      Tổng tiền {cartCourts.length} sân:
+                      Tổng tiền ({cartCourts.length} sân):
                     </span>
-                    <strong className={`font-mono text-xs sm:text-sm font-black ${isDarkMode ? 'text-emerald-400' : 'text-slate-900'}`}>
+                    <strong className={`font-mono text-sm sm:text-base font-black ${isDarkMode ? 'text-emerald-400' : 'text-slate-900'}`}>
                       {tongTienSanCart.toLocaleString('vi-VN')} đ
                     </strong>
-                  </div>
-                  <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block" />
-                  <div>
-                    <span className={`text-[10px] sm:text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
-                      {bookingForm.loai_thanh_toan === 'DAT_COC' ? 'Cần cọc 30%:' : 'Thanh toán 100%:'}
-                    </span>
-                    <span className={`font-mono text-sm sm:text-base font-black ${isDarkMode ? 'text-emerald-400' : 'text-blue-700'}`}>
-                      {(bookingForm.loai_thanh_toan === 'DAT_COC' ? Math.round(tongTienSanCart * 0.3) : tongTienSanCart).toLocaleString('vi-VN')} đ
-                    </span>
                   </div>
                 </div>
 
@@ -5572,24 +5472,28 @@ export default function HomePage() {
                 isDarkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-slate-50 border-slate-200'
               }`}>
                 {/* Cụm giá tiền */}
-                <div className="flex items-center gap-3 sm:gap-4 flex-wrap text-left w-full sm:w-auto">
+                <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 flex-wrap text-left w-full sm:w-auto">
                   <div>
                     <span className={`text-[10px] sm:text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
                       Tổng tiền sân + dịch vụ:
                     </span>
-                    <strong className={`font-mono text-xs sm:text-sm font-black ${isDarkMode ? 'text-emerald-400' : 'text-slate-900'}`}>
+                    <strong className={`font-mono text-sm sm:text-base font-black ${isDarkMode ? 'text-emerald-400' : 'text-slate-900'}`}>
                       {(tongTienSanCart + tongTienDichVuCart).toLocaleString('vi-VN')} đ
                     </strong>
                   </div>
-                  <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block" />
-                  <div>
-                    <span className={`text-[10px] sm:text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
-                      {bookingForm.loai_thanh_toan === 'DAT_COC' ? 'Cần cọc 30%:' : 'Thanh toán 100%:'}
-                    </span>
-                    <span className={`font-mono text-sm sm:text-base font-black ${isDarkMode ? 'text-emerald-400' : 'text-blue-700'}`}>
-                      {(bookingForm.loai_thanh_toan === 'DAT_COC' ? Math.round((tongTienSanCart + tongTienDichVuCart) * 0.3) : (tongTienSanCart + tongTienDichVuCart)).toLocaleString('vi-VN')} đ
-                    </span>
-                  </div>
+                  {tongTienDichVuCart > 0 && (
+                    <>
+                      <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block" />
+                      <div className="text-right sm:text-left ml-auto sm:ml-0">
+                        <span className={`text-[10px] sm:text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-500 font-medium'}`}>
+                          Tiền dịch vụ:
+                        </span>
+                        <span className="font-mono text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400">
+                          +{tongTienDichVuCart.toLocaleString('vi-VN')} đ
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Các nút hành động */}
@@ -5624,7 +5528,7 @@ export default function HomePage() {
                 isDarkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-slate-50 border-slate-200'
               }`}>
                 {/* Cụm giá tiền */}
-                <div className="flex items-center gap-3 sm:gap-4 flex-wrap text-left w-full sm:w-auto">
+                <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 flex-wrap text-left w-full sm:w-auto">
                   <div>
                     <span className={`text-[10px] sm:text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
                       Tổng đơn ({cartCourts.length} sân{tongTienDichVuCart > 0 ? ' + DV' : ''}):
@@ -5654,7 +5558,7 @@ export default function HomePage() {
                     </>
                   )}
                   <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block" />
-                  <div>
+                  <div className="text-right sm:text-left ml-auto sm:ml-0">
                     <span className={`text-[10px] sm:text-[11px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}`}>
                       Cần thanh toán ngay:
                     </span>
