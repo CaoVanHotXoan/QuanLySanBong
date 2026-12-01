@@ -747,8 +747,16 @@ export const xacNhanWebhookUrl = async (req: AuthRequest, res: Response) => {
  */
 export const layDanhSachThanhToan = async (req: AuthRequest, res: Response) => {
     try {
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await poolPromise;
-        const result = await pool.request().execute('sp_LayDanhSachThanhToan');
+        const request = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await request.execute('sp_LayDanhSachThanhToan');
         return res.status(200).json({
             success: true,
             data: result.recordset
@@ -768,8 +776,16 @@ export const layDanhSachThanhToan = async (req: AuthRequest, res: Response) => {
  */
 export const layDanhSachHoanTien = async (req: AuthRequest, res: Response) => {
     try {
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await poolPromise;
-        const result = await pool.request().execute('sp_LayDanhSachHoanTien');
+        const request = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await request.execute('sp_LayDanhSachHoanTien');
         return res.status(200).json({
             success: true,
             data: result.recordset

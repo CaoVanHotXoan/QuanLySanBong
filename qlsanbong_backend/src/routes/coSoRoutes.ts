@@ -1,0 +1,51 @@
+/**
+ * =====================================================================
+ * ROUTES: QUẢN LÝ CƠ SỞ THỂ THAO, ĐA CHỦ SÂN & BẢN ĐỒ TOÀN QUỐC (/api/co-so)
+ * =====================================================================
+ */
+
+import express, { Router } from 'express';
+import * as coSoController from '../controllers/coSoController';
+import { verifyToken } from '../middlewares/authMiddleware';
+
+const router: Router = express.Router();
+
+// Dữ liệu tổng hợp Footer (About_Us, Loại sân, Top 10 tỉnh thành, Thống kê)
+router.get('/footer', coSoController.layDuLieuFooter);
+
+// Danh mục 63 Tỉnh/Thành Việt Nam + Thống kê số lượng sân
+router.get('/tinh-thanh', coSoController.layDanhSachTinhThanh);
+
+// Tìm kiếm nhanh cơ sở gần nhất theo GPS
+router.get('/gan-nhat', coSoController.timKiemSanTheoGPS);
+
+// Nhóm 2 - Cách 2: Yêu cầu đặt hộ (sân chưa liên kết)
+router.get('/yeu-cau-dat-ho', coSoController.layDanhSachYeuCauDatHo);
+router.post('/yeu-cau-dat-ho', coSoController.guiYeuCauDatHo);
+router.put('/yeu-cau-dat-ho/:id', coSoController.capNhatYeuCauDatHo);
+
+// Nhóm 2 - Cách 3: Yêu cầu xác nhận quyền Chủ sân ("Bạn là chủ sân này?")
+router.get('/yeu-cau-chu-san', coSoController.layDanhSachYeuCauChuSan);
+router.post('/yeu-cau-chu-san', verifyToken, coSoController.guiYeuCauChuSan);
+router.put('/yeu-cau-chu-san/:id', coSoController.duyetYeuCauChuSan);
+
+// Quản lý chủ sân dành cho Dashboard Admin
+router.get('/admin/thong-ke', coSoController.layThongKeSanAdmin);
+router.get('/admin/chu-san', coSoController.layDanhSachChuSan);
+router.put('/admin/chu-san/:id', coSoController.capNhatChuSan);
+
+// Khách hàng đặt sân của Chủ Sân (/chusan-dashboard)
+router.get('/chu-san/khach-hang', coSoController.layKhachHangTheoChuSan);
+
+// Lấy danh sách cơ sở (lọc theo tỉnh thành, liên kết/tham khảo, từ khóa, GPS)
+router.get('/', coSoController.layDanhSachCoSo);
+
+// Chi tiết cơ sở & danh sách sân con
+router.get('/:id', coSoController.layChiTietCoSo);
+
+// Thêm, sửa, xóa cơ sở (Chủ sân / Admin)
+router.post('/', coSoController.themCoSo);
+router.put('/:id', coSoController.suaCoSo);
+router.delete('/:id', coSoController.xoaCoSo);
+
+export default router;

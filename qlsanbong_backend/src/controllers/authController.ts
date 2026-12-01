@@ -32,7 +32,7 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || '728248489
  */
 export const dangKy = async (req: AuthRequest, res: Response) => {
     try {
-        const { ho_ten, email, so_dien_thoai, mat_khau, vai_tro, anh_dai_dien, ma_otp } = req.body;
+        const { ho_ten, email, so_dien_thoai, mat_khau, vai_tro, anh_dai_dien, ma_otp, ma_chu_san_quan_ly } = req.body;
 
         // Kiểm tra dữ liệu đầu vào bắt buộc
         if (!ho_ten || !email || !mat_khau) {
@@ -81,13 +81,16 @@ export const dangKy = async (req: AuthRequest, res: Response) => {
 
         // Gọi Stored Procedure sp_ThemNguoiDung để lưu vào CSDL SQL Server
         try {
-            const result = await pool.request()
+            const reqAdd = pool.request()
                 .input('ho_ten', sql.NVarChar(100), ho_ten.trim())
                 .input('email', sql.VarChar(255), normalizedEmail)
                 .input('so_dien_thoai', sql.VarChar(15), so_dien_thoai || null)
                 .input('mat_khau', sql.VarChar(255), hashedPassword)
-                .input('vai_tro', sql.VarChar(20), vai_tro || 'KHACH_HANG')
-                .execute('sp_ThemNguoiDung');
+                .input('vai_tro', sql.VarChar(50), vai_tro || 'KHACH_HANG');
+            if (ma_chu_san_quan_ly && Number(ma_chu_san_quan_ly) > 0) {
+                reqAdd.input('ma_chu_san_quan_ly', sql.Int, Number(ma_chu_san_quan_ly));
+            }
+            const result = await reqAdd.execute('sp_ThemNguoiDung');
 
             const newUser = result.recordset[0];
             if (newUser && anh_dai_dien) {
@@ -225,16 +228,17 @@ export const dangNhap = async (req: AuthRequest, res: Response) => {
         if (!userRole) {
             if (user.MaVaiTro === 1) userRole = 'ADMIN';
             else if (user.MaVaiTro === 2) userRole = 'NHAN_VIEN';
+            else if (user.MaVaiTro === 4) userRole = 'CHU_SAN';
             else userRole = 'KHACH_HANG';
         }
         if (user.email && (user.email.toLowerCase() === 'admin@gmail.com' || user.email.toLowerCase() === 'xoancao2.0@gmail.com')) {
             userRole = 'ADMIN';
         }
 
-        // Nếu đăng nhập từ Cổng Quản trị mà vai trò không phải Quản trị viên / Nhân viên -> Chặn lập tức
+        // Nếu đăng nhập từ Cổng Quản trị mà vai trò không phải Quản trị viên / Nhân viên / Chủ sân -> Chặn lập tức
         if (chi_quan_tri) {
             const roleUpper = (userRole || '').toUpperCase();
-            if (roleUpper !== 'ADMIN' && roleUpper !== 'QUAN_TRI' && roleUpper !== 'NHAN_VIEN') {
+            if (roleUpper !== 'ADMIN' && roleUpper !== 'QUAN_TRI' && roleUpper !== 'NHAN_VIEN' && roleUpper !== 'CHU_SAN') {
                 return res.status(400).json({
                     success: false,
                     message: 'Thông tin đăng nhập không hợp lệ'
@@ -445,6 +449,7 @@ export const layThongTinCaNhan = async (req: AuthRequest, res: Response) => {
             if (!user.vai_tro) {
                 if (user.MaVaiTro === 1) user.vai_tro = 'ADMIN';
                 else if (user.MaVaiTro === 2) user.vai_tro = 'NHAN_VIEN';
+                else if (user.MaVaiTro === 4) user.vai_tro = 'CHU_SAN';
                 else user.vai_tro = 'KHACH_HANG';
             }
             if (user.email && (user.email.toLowerCase() === 'admin@gmail.com' || user.email.toLowerCase() === 'xoancao2.0@gmail.com')) {
@@ -522,7 +527,7 @@ export const layDanhSachNguoiDung = async (req: AuthRequest, res: Response) => {
 export const suaNguoiDung = async (req: AuthRequest, res: Response) => {
     try {
         const id = String(req.params.id);
-        const { ho_ten, email, so_dien_thoai, vai_tro, mat_khau, anh_dai_dien, diaChi, dia_chi } = req.body;
+        const { ho_ten, email, so_dien_thoai, vai_tro, mat_khau, anh_dai_dien, diaChi, dia_chi, ma_chu_san_quan_ly } = req.body;
         const rawDiaChi = dia_chi !== undefined ? dia_chi : diaChi;
         const userDiaChi = rawDiaChi !== undefined ? (rawDiaChi ? String(rawDiaChi).trim() : null) : null;
 
@@ -534,15 +539,18 @@ export const suaNguoiDung = async (req: AuthRequest, res: Response) => {
 
         const pool = await poolPromise;
         try {
-            const result = await pool.request()
+            const reqEdit = pool.request()
                 .input('id', sql.Int, parseInt(id, 10))
                 .input('ho_ten', sql.NVarChar(100), ho_ten)
                 .input('email', sql.VarChar(255), email)
                 .input('so_dien_thoai', sql.VarChar(15), so_dien_thoai || null)
-                .input('vai_tro', sql.VarChar(20), vai_tro || null)
+                .input('vai_tro', sql.VarChar(50), vai_tro || null)
                 .input('mat_khau', sql.VarChar(255), hashedPassword)
-                .input('dia_chi', sql.NVarChar(255), userDiaChi)
-                .execute('sp_SuaNguoiDung');
+                .input('dia_chi', sql.NVarChar(255), userDiaChi);
+            if (ma_chu_san_quan_ly !== undefined) {
+                reqEdit.input('ma_chu_san_quan_ly', sql.Int, ma_chu_san_quan_ly ? Number(ma_chu_san_quan_ly) : 0);
+            }
+            const result = await reqEdit.execute('sp_SuaNguoiDung');
 
             if (anh_dai_dien !== undefined) {
                 await pool.request()

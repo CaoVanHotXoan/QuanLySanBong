@@ -66,8 +66,8 @@ export const cleanDateForSql = (val: any): string => {
  */
 export const layDanhSachSan = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_loai_san, trang_thai, tu_khoa } = req.query;
-        const cacheKey = `danh_sach_san_${ma_loai_san || 'ALL'}_${trang_thai || 'ALL'}_${tu_khoa || 'ALL'}`;
+        const { ma_loai_san, trang_thai, tu_khoa, ma_co_so, ma_chu_san } = req.query;
+        const cacheKey = `danh_sach_san_${ma_loai_san || 'ALL'}_${trang_thai || 'ALL'}_${tu_khoa || 'ALL'}_${ma_co_so || 'ALL'}_${ma_chu_san || 'ALL'}`;
         const cached = memoryCache.get(cacheKey);
         if (cached) {
             return res.status(200).json({
@@ -86,6 +86,12 @@ export const layDanhSachSan = async (req: AuthRequest, res: Response) => {
         }
         if (tu_khoa && String(tu_khoa).trim() !== '') {
             request.input('tu_khoa', sql.NVarChar(100), String(tu_khoa).trim());
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
         }
         const result = await request.execute('sp_LayDanhSachSan');
         const data = result.recordset || [];
@@ -254,7 +260,7 @@ export const xoaLoaiSan = async (req: AuthRequest, res: Response) => {
  */
 export const themSanBong = async (req: AuthRequest, res: Response) => {
     try {
-        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich } = req.body;
+        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich, ma_co_so } = req.body;
 
         if (!ten_san || !ten_san.trim()) {
             return res.status(400).json({
@@ -264,14 +270,17 @@ export const themSanBong = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('ten_san', sql.NVarChar(50), ten_san.trim())
             .input('ma_loai_san', sql.Int, ma_loai_san ? parseInt(String(ma_loai_san), 10) : null)
             .input('hinh_anh', sql.VarChar(255), hinh_anh || null)
             .input('don_gia_phut', sql.Decimal(10, 2), don_gia_phut ? parseFloat(String(don_gia_phut)) : 5000.00)
             .input('trang_thai', sql.VarChar(20), trang_thai || 'SAN_SANG')
-            .input('tien_ich', sql.NVarChar(sql.MAX), tien_ich ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : String(tien_ich).trim()) : null)
-            .execute('sp_ThemSanBong');
+            .input('tien_ich', sql.NVarChar(sql.MAX), tien_ich ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : String(tien_ich).trim()) : null);
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await reqDb.execute('sp_ThemSanBong');
 
         memoryCache.delPrefix('danh_sach_san_');
         return res.status(201).json({
@@ -296,7 +305,7 @@ export const themSanBong = async (req: AuthRequest, res: Response) => {
 export const suaSanBong = async (req: AuthRequest, res: Response) => {
     try {
         const id = String(req.params.id);
-        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich } = req.body;
+        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich, ma_co_so } = req.body;
 
         if (!ten_san || !ten_san.trim()) {
             return res.status(400).json({
@@ -306,15 +315,18 @@ export const suaSanBong = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('id', sql.Int, parseInt(id, 10))
             .input('ten_san', sql.NVarChar(50), ten_san.trim())
             .input('ma_loai_san', sql.Int, ma_loai_san ? parseInt(String(ma_loai_san), 10) : null)
             .input('hinh_anh', sql.VarChar(255), hinh_anh !== undefined ? (hinh_anh ? hinh_anh.trim() : null) : null)
             .input('don_gia_phut', sql.Decimal(10, 2), don_gia_phut ? parseFloat(String(don_gia_phut)) : null)
             .input('trang_thai', sql.VarChar(20), trang_thai || 'SAN_SANG')
-            .input('tien_ich', sql.NVarChar(sql.MAX), tien_ich !== undefined ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : (tien_ich ? String(tien_ich).trim() : null)) : null)
-            .execute('sp_SuaSanBong');
+            .input('tien_ich', sql.NVarChar(sql.MAX), tien_ich !== undefined ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : (tien_ich ? String(tien_ich).trim() : null)) : null);
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await reqDb.execute('sp_SuaSanBong');
 
         memoryCache.delPrefix('danh_sach_san_');
         return res.status(200).json({
@@ -481,8 +493,16 @@ export const xoaKhungGioGia = async (req: AuthRequest, res: Response) => {
  */
 export const layTatCaDonDat = async (req: AuthRequest, res: Response) => {
     try {
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await poolPromise;
-        const result = await pool.request().execute('sp_LayTatCaDonDat');
+        const reqDb = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            reqDb.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await reqDb.execute('sp_LayTatCaDonDat');
         const bookings = result.recordset || [];
 
         // Lấy toàn bộ chi tiết dịch vụ cho các đơn bằng Procedure sp_LayDanhSachChiTietDichVu
@@ -2318,11 +2338,13 @@ export const banLeDichVu = async (req: AuthRequest, res: Response) => {
 
 export const layDanhSachLichCoDinh = async (req: Request, res: Response) => {
     try {
-        const { trang_thai, ma_san, tu_khoa } = req.query;
+        const { trang_thai, ma_san, tu_khoa, ma_chu_san, ma_co_so } = req.query;
         const list = await datSanService.layDanhSachLichCoDinh({
             trang_thai: trang_thai ? String(trang_thai) : undefined,
             ma_san: ma_san ? Number(ma_san) : undefined,
-            tu_khoa: tu_khoa ? String(tu_khoa) : undefined
+            tu_khoa: tu_khoa ? String(tu_khoa) : undefined,
+            ma_chu_san: ma_chu_san ? Number(ma_chu_san) : undefined,
+            ma_co_so: ma_co_so ? Number(ma_co_so) : undefined
         });
         return res.status(200).json({
             success: true,
@@ -2594,8 +2616,16 @@ export const timKiemCaTrong = async (req: Request, res: Response) => {
  */
 export const layDanhSachDoiSan = async (req: AuthRequest, res: Response) => {
     try {
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await poolPromise;
-        const result = await pool.request().execute('sp_LayDanhSachDoiSan');
+        const request = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await request.execute('sp_LayDanhSachDoiSan');
         return res.status(200).json({
             success: true,
             total: result.recordset.length,

@@ -9,6 +9,7 @@ import {
   Moon,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Calendar as CalendarIcon,
   Settings,
   Home,
@@ -60,6 +61,9 @@ import {
   Smartphone,
   ArrowRightLeft,
   AlertTriangle,
+  Tag,
+  Ticket,
+  Percent,
 } from 'lucide-react';
 import Login, { AuthUser } from './Login/login';
 import { useBookingSync } from '../hooks/useBookingSync';
@@ -605,9 +609,17 @@ export default function ManagementSystem() {
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
-  // Bộ lọc lịch đặt sân cũ
+  // Bộ lọc lịch đặt sân & Dropdown tùy chỉnh đẹp mắt
+  const [coSoList, setCoSoList] = useState<any[]>([]);
+  const [selectedCoSoId, setSelectedCoSoId] = useState<number | 'ALL'>(1);
+  const [isFilterCoSoOpen, setIsFilterCoSoOpen] = useState<boolean>(false);
+  const filterCoSoRef = useRef<HTMLDivElement>(null);
   const [filterLoaiSan, setFilterLoaiSan] = useState<string>('ALL');
   const [filterSanId, setFilterSanId] = useState<string>('ALL');
+  const [isFilterLoaiSanOpen, setIsFilterLoaiSanOpen] = useState<boolean>(false);
+  const [isFilterSanOpen, setIsFilterSanOpen] = useState<boolean>(false);
+  const filterLoaiSanRef = useRef<HTMLDivElement>(null);
+  const filterSanRef = useRef<HTMLDivElement>(null);
   const [searchKeyword, setSearchKeyword] = useState<string>('');
 
   // -------------------------------------------------------------
@@ -649,6 +661,7 @@ export default function ManagementSystem() {
     so_dien_thoai?: string;
     email?: string;
     vai_tro?: string;
+    anh_dai_dien?: string;
   }>>([]);
   const [customerSearchQuery, setCustomerSearchQuery] = useState<string>('');
   const [isCustomerSearchOpen, setIsCustomerSearchOpen] = useState<boolean>(false);
@@ -662,8 +675,21 @@ export default function ManagementSystem() {
     email?: string;
     vai_tro?: string;
     source?: string;
+    anh_dai_dien?: string;
   } | null>(null);
   const [isCustomerHistoryModalOpen, setIsCustomerHistoryModalOpen] = useState<boolean>(false);
+
+  // State Quản lý Voucher & Giảm giá cho Order POS (Mục Giảm giá)
+  const [appliedVoucher, setAppliedVoucher] = useState<{
+    ma_code: string;
+    tieu_de: string;
+    loai_giam: 'PHAN_TRAM' | 'SO_TIEN';
+    gia_tri_giam: number;
+    giam_toi_da?: number | null;
+  } | null>(null);
+  const [voucherList, setVoucherList] = useState<any[]>([]);
+  const [customVoucherInput, setCustomVoucherInput] = useState<string>('');
+  const [isCheckingVoucher, setIsCheckingVoucher] = useState<boolean>(false);
 
   // State theo dõi đơn đặt sân đã nạp vào POS (trạng thái thanh toán, dịch vụ gốc)
   const [loadedBookingState, setLoadedBookingState] = useState<{
@@ -868,9 +894,12 @@ export default function ManagementSystem() {
       role === 'NHAN_VIEN' ||
       role === 'NHANVIEN' ||
       role === 'STAFF' ||
+      role === 'CHU_SAN' ||
+      role === 'CHUSAN' ||
       role === 'QUAN_TRI_VIEN' ||
       maVaiTro === 1 ||
       maVaiTro === 2 ||
+      maVaiTro === 4 ||
       email === 'admin@gmail.com' ||
       email === 'xoancao2.0@gmail.com'
     );
@@ -879,7 +908,7 @@ export default function ManagementSystem() {
   // Lấy vai trò hiển thị chuẩn và thân thiện
   const getDisplayRole = (user?: AuthUser | null): string => {
     if (!user) return 'Khách Hàng';
-    const role = (user.vai_tro || '').trim().toUpperCase();
+    const role = (user.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
     const email = (user.email || '').toLowerCase();
     const maVaiTro = (user as any)?.MaVaiTro;
 
@@ -891,6 +920,9 @@ export default function ManagementSystem() {
       email === 'xoancao2.0@gmail.com'
     ) {
       return 'Quản Trị Viên';
+    }
+    if (role === 'CHU_SAN' || role === 'CHUSAN' || maVaiTro === 4) {
+      return 'Chủ Sân';
     }
     if (
       role === 'NHAN_VIEN' ||
@@ -950,6 +982,15 @@ export default function ManagementSystem() {
       }
       if (customerSearchRef.current && !customerSearchRef.current.contains(event.target as Node)) {
         setIsCustomerSearchOpen(false);
+      }
+      if (filterCoSoRef.current && !filterCoSoRef.current.contains(event.target as Node)) {
+        setIsFilterCoSoOpen(false);
+      }
+      if (filterLoaiSanRef.current && !filterLoaiSanRef.current.contains(event.target as Node)) {
+        setIsFilterLoaiSanOpen(false);
+      }
+      if (filterSanRef.current && !filterSanRef.current.contains(event.target as Node)) {
+        setIsFilterSanOpen(false);
       }
       if (notificationRef.current && !notificationRef.current.contains(event.target as Node)) {
         setIsNotificationOpen(false);
@@ -1024,9 +1065,55 @@ export default function ManagementSystem() {
     }
   };
 
+  const getChuSanFilterUser = (): { isChuSanOnly: boolean; userId: number | null } => {
+    try {
+      let activeUser: AuthUser | null = currentUser;
+      if (!activeUser && typeof window !== 'undefined') {
+        const storedUser = localStorage.getItem('auth_user') || localStorage.getItem('soccer_current_user');
+        if (storedUser) activeUser = JSON.parse(storedUser);
+      }
+      const roleStr = (activeUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
+      const emailStr = (activeUser?.email || '').trim().toLowerCase();
+      const maVaiTroVal = (activeUser as any)?.MaVaiTro;
+      const isAdminUser =
+        roleStr === 'ADMIN' ||
+        roleStr === 'QUAN_TRI_VIEN' ||
+        maVaiTroVal === 1 ||
+        emailStr === 'admin@gmail.com' ||
+        emailStr === 'xoancao2.0@gmail.com';
+      const isChuSanOnly = !isAdminUser && (roleStr === 'CHU_SAN' || roleStr === 'CHUSAN' || maVaiTroVal === 4);
+      return { isChuSanOnly, userId: activeUser?.id ? Number(activeUser.id) : null };
+    } catch (_e) {
+      return { isChuSanOnly: false, userId: null };
+    }
+  };
+
+  const fetchCoSo = async () => {
+    try {
+      const { isChuSanOnly, userId } = getChuSanFilterUser();
+      const url = isChuSanOnly && userId
+        ? `${API_BASE_URL}/co-so?ma_chu_san=${userId}`
+        : `${API_BASE_URL}/co-so`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.data)) {
+        setCoSoList(data.data);
+        if (isChuSanOnly && data.data.length > 0) {
+          setSelectedCoSoId((prev) => (prev === 'ALL' ? data.data[0].id : prev));
+        }
+      }
+    } catch (err) {
+      console.error('Lỗi tải danh sách cơ sở:', err);
+    }
+  };
+
   const fetchSanBong = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/dat-san/danh-sach-san`);
+      const { isChuSanOnly, userId } = getChuSanFilterUser();
+      const url = isChuSanOnly && userId
+        ? `${API_BASE_URL}/dat-san/danh-sach-san?ma_chu_san=${userId}`
+        : `${API_BASE_URL}/dat-san/danh-sach-san`;
+      const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setSanBongList(data.data);
@@ -1038,13 +1125,33 @@ export default function ManagementSystem() {
 
   const fetchDichVu = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/dich-vu`);
+      const { isChuSanOnly, userId } = getChuSanFilterUser();
+      const url = isChuSanOnly && userId
+        ? `${API_BASE_URL}/dich-vu?ma_chu_san=${userId}`
+        : `${API_BASE_URL}/dich-vu`;
+      const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setDichVuList(data.data);
       }
     } catch (err) {
       console.error('Lỗi tải danh sách dịch vụ từ SQL Server:', err);
+    }
+  };
+
+  const fetchVouchers = async () => {
+    try {
+      const { isChuSanOnly, userId } = getChuSanFilterUser();
+      const url = isChuSanOnly && userId
+        ? `${API_BASE_URL}/khuyen-mai?ma_chu_san=${userId}`
+        : `${API_BASE_URL}/khuyen-mai`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.data)) {
+        setVoucherList(data.data);
+      }
+    } catch (err: any) {
+      console.warn('Lỗi tải danh sách voucher:', err?.message);
     }
   };
 
@@ -1069,7 +1176,11 @@ export default function ManagementSystem() {
   const fetchHistory = useCallback(async () => {
     setIsLoadingHistory(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/dat-san/tat-ca-don`);
+      const { isChuSanOnly, userId } = getChuSanFilterUser();
+      const url = isChuSanOnly && userId
+        ? `${API_BASE_URL}/dat-san/tat-ca-don?ma_chu_san=${userId}`
+        : `${API_BASE_URL}/dat-san/tat-ca-don`;
+      const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setHistoryBookings(data.data);
@@ -1083,7 +1194,7 @@ export default function ManagementSystem() {
 
   // Tổng hợp danh sách khách hàng từ Bảng Nguoi_Dung & Lịch sử Đơn Đặt Sân CSDL
   const allKnownCustomers = useMemo(() => {
-    const map = new Map<string, { id?: number; ho_ten: string; so_dien_thoai: string; email?: string; vai_tro?: string; source: string }>();
+    const map = new Map<string, { id?: number; ho_ten: string; so_dien_thoai: string; email?: string; vai_tro?: string; source: string; anh_dai_dien?: string }>();
 
     // 1. Thêm từ CSDL Nguoi_Dung
     userList.forEach((u) => {
@@ -1096,7 +1207,8 @@ export default function ManagementSystem() {
             so_dien_thoai: u.so_dien_thoai || '',
             email: u.email,
             vai_tro: u.vai_tro || 'Khách hàng',
-            source: 'Tài khoản CSDL',
+            source: '',
+            anh_dai_dien: u.anh_dai_dien || '',
           });
         }
       }
@@ -1114,7 +1226,8 @@ export default function ManagementSystem() {
             ho_ten: ten || 'Khách vãng lai',
             so_dien_thoai: sdt || '',
             vai_tro: 'Khách đặt sân',
-            source: 'Đơn đặt trước',
+            source: '',
+            anh_dai_dien: b.anh_dai_dien || '',
           });
         }
       }
@@ -1138,7 +1251,7 @@ export default function ManagementSystem() {
   }, [allKnownCustomers, customerSearchQuery]);
 
   // Chọn khách hàng từ gợi ý -> Chuyển sang Home và Mở Modal Lịch Sử Đặt Sân của khách
-  const handleSelectCustomer = (customer: { id?: number; ho_ten: string; so_dien_thoai: string; email?: string; vai_tro?: string; source?: string }) => {
+  const handleSelectCustomer = (customer: { id?: number; ho_ten: string; so_dien_thoai: string; email?: string; vai_tro?: string; source?: string; anh_dai_dien?: string }) => {
     setSelectedCustomerForHistory(customer);
     setIsCustomerHistoryModalOpen(true);
     setIsCustomerSearchOpen(false);
@@ -1744,10 +1857,12 @@ export default function ManagementSystem() {
       setIsLoadingData(true);
       await Promise.all([
         fetchUsers(),
+        fetchCoSo(),
         fetchLoaiSan(),
         fetchSanBong(),
         fetchKhungGio(),
         fetchDichVu(),
+        fetchVouchers(),
         fetchHistory(),
       ]);
     };
@@ -1767,6 +1882,13 @@ export default function ManagementSystem() {
       fetchHistory();
     }
   }, [activeTab, fetchHistory]);
+
+  // Tải danh sách voucher khi mở tab Giảm giá
+  useEffect(() => {
+    if (activeTab === 'discounts') {
+      fetchVouchers();
+    }
+  }, [activeTab]);
 
   // -------------------------------------------------------------
   // KẾT NỐI REAL-TIME SOCKET.IO ĐỒNG BỘ 100% VỚI WEB VÀ APP
@@ -1995,17 +2117,25 @@ export default function ManagementSystem() {
 
   const isAuthorized = Boolean(currentUser && checkIsAuthorizedRole(currentUser));
 
+  // Tên cơ sở đang chọn
+  const currentCoSoName = useMemo(() => {
+    if (selectedCoSoId === 'ALL') return 'Tất cả cơ sở';
+    const found = coSoList.find((c) => c.id === selectedCoSoId);
+    return found ? found.ten_co_so : 'Cơ sở Lạc Hồng';
+  }, [selectedCoSoId, coSoList]);
+
   // Danh sách sân sau lọc
   const filteredSanList = useMemo(() => {
     return sanBongList.filter((san) => {
+      const matchCoSo = selectedCoSoId === 'ALL' || san.ma_co_so === selectedCoSoId;
       const matchLoai = filterLoaiSan === 'ALL' || san.ten_loai === filterLoaiSan;
       const matchSan = filterSanId === 'ALL' || String(san.id) === filterSanId;
       const matchSearch = !searchKeyword.trim() ||
         san.ten_san.toLowerCase().includes(searchKeyword.toLowerCase()) ||
         san.ten_loai.toLowerCase().includes(searchKeyword.toLowerCase());
-      return matchLoai && matchSan && matchSearch;
+      return matchCoSo && matchLoai && matchSan && matchSearch;
     });
-  }, [sanBongList, filterLoaiSan, filterSanId, searchKeyword]);
+  }, [sanBongList, selectedCoSoId, filterLoaiSan, filterSanId, searchKeyword]);
 
   // Lọc danh sách khung giờ theo ngày đang xem (currentDate): Không hiển thị các khung giờ đã qua trong quá khứ
   const availableTimeSlots = useMemo(() => {
@@ -2564,6 +2694,8 @@ export default function ManagementSystem() {
     setCustomStartTime('');
     setCustomEndTime('');
     setPaymentMethod('TIEN_MAT');
+    setAppliedVoucher(null);
+    setCustomVoucherInput('');
   };
 
   const totalPitchPrice = useMemo(() => {
@@ -2574,9 +2706,29 @@ export default function ManagementSystem() {
     return selectedServices.reduce((sum, item) => sum + item.don_gia * item.so_luong, 0);
   }, [selectedServices]);
 
+  // Tính số tiền giảm giá thực tế (Voucher / Chiết khấu)
+  const discountAmount = useMemo(() => {
+    if (!appliedVoucher) return 0;
+    const rawTotal = (selectedPitches.length === 0 && !loadedBookingState)
+      ? totalServicePrice
+      : (totalPitchPrice + totalServicePrice);
+    if (rawTotal <= 0) return 0;
+    let discount = 0;
+    if (appliedVoucher.loai_giam === 'PHAN_TRAM') {
+      discount = Math.round((rawTotal * appliedVoucher.gia_tri_giam) / 100);
+      if (appliedVoucher.giam_toi_da && appliedVoucher.giam_toi_da > 0) {
+        discount = Math.min(discount, appliedVoucher.giam_toi_da);
+      }
+    } else {
+      discount = appliedVoucher.gia_tri_giam;
+    }
+    return Math.min(discount, rawTotal);
+  }, [appliedVoucher, selectedPitches.length, loadedBookingState, totalPitchPrice, totalServicePrice]);
+
   const grandTotal = useMemo(() => {
-    return totalPitchPrice + totalServicePrice;
-  }, [totalPitchPrice, totalServicePrice]);
+    const raw = totalPitchPrice + totalServicePrice;
+    return Math.max(0, raw - discountAmount);
+  }, [totalPitchPrice, totalServicePrice, discountAmount]);
 
   // Kiểm tra đơn đã thanh toán đủ hay chưa
   const isOrderFullyPaid = useMemo(() => {
@@ -2591,16 +2743,154 @@ export default function ManagementSystem() {
   }, [loadedBookingState, grandTotal]);
 
   // Số tiền thực tế cần thanh toán:
-  // - Nếu đơn bán lẻ (không sân): totalServicePrice
+  // - Nếu đơn bán lẻ (không sân): totalServicePrice - discountAmount
   // - Nếu đơn có sân hoặc dịch vụ: Số tiền còn lại = grandTotal - soTienDaTra
   const amountDueToPay = useMemo(() => {
     if (selectedPitches.length === 0 && !loadedBookingState) {
-      return totalServicePrice;
+      return Math.max(0, totalServicePrice - discountAmount);
     }
 
     const soTienDaTra = Number(loadedBookingState?.so_tien_da_tra || 0);
     return Math.max(0, grandTotal - soTienDaTra);
-  }, [grandTotal, loadedBookingState, selectedPitches.length, totalServicePrice]);
+  }, [grandTotal, loadedBookingState, selectedPitches.length, totalServicePrice, discountAmount]);
+
+  // Xử lý áp dụng voucher trực tiếp từ danh sách CSDL
+  const handleApplyVoucherFromList = async (v: any) => {
+    const rawOrderTotal = (selectedPitches.length === 0 && !loadedBookingState)
+      ? totalServicePrice
+      : (totalPitchPrice + totalServicePrice);
+
+    if (rawOrderTotal <= 0) {
+      showToast('Vui lòng chọn ít nhất 1 sân bóng hoặc dịch vụ trước khi áp dụng voucher!', 'warning', 'Giỏ Hàng Trống');
+      return;
+    }
+
+    const code = v.ma_code || v.ma_voucher;
+    setIsCheckingVoucher(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/khuyen-mai/kiem-tra`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ma_code: code,
+          tong_tien: rawOrderTotal,
+          ma_nguoi_dung: currentUser?.id || null,
+          ngay_da: formattedDateISO,
+          gio_bat_dau: selectedPitches[0]?.startTime || '17:00',
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.data?.hop_le) {
+        const tienGiam = Number(data.data.tien_giam || 0);
+        setAppliedVoucher({
+          ma_code: code,
+          tieu_de: data.data.tieu_de || v.tieu_de || code,
+          loai_giam: 'SO_TIEN',
+          gia_tri_giam: tienGiam,
+          giam_toi_da: null,
+        });
+        showToast(`🎉 Đã áp dụng mã ${code}: Giảm ${tienGiam.toLocaleString('vi-VN')} VNĐ!`, 'success', 'Áp Dụng Thành Công');
+      } else {
+        const lyDo = data.data?.ly_do || data.message || 'Mã ưu đãi không đủ điều kiện áp dụng!';
+        showToast(lyDo, 'error', 'Không Áp Dụng Được');
+      }
+    } catch (err: any) {
+      console.error('Lỗi kiểm tra voucher:', err);
+      const loaiGiam = v.loai_giam || (v.phan_tram_giam ? 'PHAN_TRAM' : 'SO_TIEN');
+      const giaTri = Number(v.gia_tri_giam || v.phan_tram_giam || v.so_tien_giam || 0);
+      setAppliedVoucher({
+        ma_code: code,
+        tieu_de: v.tieu_de || code,
+        loai_giam: loaiGiam,
+        gia_tri_giam: giaTri,
+        giam_toi_da: v.giam_toi_da || null,
+      });
+      showToast(`🎉 Đã chọn mã giảm giá ${code}!`, 'success', 'Áp Dụng Thành Công');
+    } finally {
+      setIsCheckingVoucher(false);
+    }
+  };
+
+  // Xử lý áp dụng mã tự nhập
+  const handleApplyCustomCode = async () => {
+    const code = customVoucherInput.trim().toUpperCase();
+    if (!code) {
+      showToast('Vui lòng nhập mã giảm giá!', 'warning', 'Chưa Nhập Mã');
+      return;
+    }
+
+    const rawOrderTotal = (selectedPitches.length === 0 && !loadedBookingState)
+      ? totalServicePrice
+      : (totalPitchPrice + totalServicePrice);
+
+    if (rawOrderTotal <= 0) {
+      showToast('Vui lòng chọn ít nhất 1 sân bóng hoặc dịch vụ trước khi áp dụng voucher!', 'warning', 'Giỏ Hàng Trống');
+      return;
+    }
+
+    setIsCheckingVoucher(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/khuyen-mai/kiem-tra`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ma_code: code,
+          tong_tien: rawOrderTotal,
+          ma_nguoi_dung: currentUser?.id || null,
+          ngay_da: formattedDateISO,
+          gio_bat_dau: selectedPitches[0]?.startTime || '17:00',
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.data?.hop_le) {
+        const tienGiam = Number(data.data.tien_giam || 0);
+        setAppliedVoucher({
+          ma_code: code,
+          tieu_de: data.data.tieu_de || code,
+          loai_giam: 'SO_TIEN',
+          gia_tri_giam: tienGiam,
+          giam_toi_da: null,
+        });
+        showToast(`🎉 Đã áp dụng mã ${code}: Giảm ${tienGiam.toLocaleString('vi-VN')} VNĐ!`, 'success', 'Áp Dụng Thành Công');
+      } else {
+        const lyDo = data.data?.ly_do || data.message || 'Mã ưu đãi không hợp lệ hoặc đã hết lượt!';
+        showToast(lyDo, 'error', 'Mã Không Hợp Lệ');
+      }
+    } catch (err: any) {
+      showToast('Lỗi máy chủ khi kiểm tra mã voucher!', 'error', 'Lỗi Kết Nối');
+    } finally {
+      setIsCheckingVoucher(false);
+    }
+  };
+
+  // Áp dụng chiết khấu nhanh theo % hoặc số tiền cố định tại quầy
+  const handleApplyQuickDiscount = (val: number, isPercent: boolean) => {
+    const rawOrderTotal = (selectedPitches.length === 0 && !loadedBookingState)
+      ? totalServicePrice
+      : (totalPitchPrice + totalServicePrice);
+
+    if (rawOrderTotal <= 0) {
+      showToast('Vui lòng chọn ít nhất 1 sân bóng hoặc dịch vụ trước khi áp dụng giảm giá!', 'warning', 'Giỏ Hàng Trống');
+      return;
+    }
+
+    const code = isPercent ? `GIAM_${val}%` : `GIAM_${val / 1000}K`;
+    const title = isPercent ? `Giảm trực tiếp ${val}%` : `Giảm ngay ${val.toLocaleString('vi-VN')}đ`;
+    setAppliedVoucher({
+      ma_code: code,
+      tieu_de: title,
+      loai_giam: isPercent ? 'PHAN_TRAM' : 'SO_TIEN',
+      gia_tri_giam: val,
+      giam_toi_da: null,
+    });
+    showToast(`✅ Đã áp dụng ${title} cho đơn hàng!`, 'success', 'Giảm Giá Quầy');
+  };
+
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    setCustomVoucherInput('');
+    showToast('Đã xóa mã giảm giá khỏi đơn!', 'info', 'Đã Hủy');
+  };
 
   // Kiểm tra khách hàng có mua thêm dịch vụ mới hay không
   const hasAddedExtraServices = useMemo(() => {
@@ -2918,6 +3208,8 @@ export default function ManagementSystem() {
             gio_ket_thuc: (firstP?.endTime || '18:30').length === 5 ? `${firstP?.endTime}:00` : firstP?.endTime,
             tien_san: totalPitchPrice,
             tong_tien: grandTotal,
+            ma_voucher: appliedVoucher?.ma_code || null,
+            tien_giam_gia: discountAmount || 0,
             ghi_chu: customerName ? `Khách: ${customerName} - ${customerPhone}` : (isAlreadyPlaying ? 'Khách sân đang đá' : 'Khách đặt sân'),
             trang_thai: targetStatus,
             phuong_thuc: paymentMethod,
@@ -3021,7 +3313,8 @@ export default function ManagementSystem() {
           const p = pitchesToSave[i];
           const isFirst = i === 0;
           const pitchDichVu = isFirst ? dichVuListPayload : [];
-          const pitchGrandTotal = p.price + (isFirst ? totalServicePrice : 0);
+          const pitchDiscount = isFirst ? (discountAmount || 0) : 0;
+          const pitchGrandTotal = Math.max(0, p.price + (isFirst ? totalServicePrice : 0) - pitchDiscount);
 
           try {
             const res = await fetch(`${API_BASE_URL}/dat-san/don-dat-thanh-toan`, {
@@ -3044,6 +3337,8 @@ export default function ManagementSystem() {
                 so_tien: 0,
                 trang_thai_gd: 'THANH_CONG',
                 dich_vu_list: pitchDichVu,
+                ma_voucher: isFirst ? (appliedVoucher?.ma_code || null) : null,
+                tien_giam_gia: pitchDiscount,
               }),
             });
             const resData = await res.json();
@@ -3416,6 +3711,8 @@ export default function ManagementSystem() {
             gio_ket_thuc: (firstP?.endTime || '18:30').length === 5 ? `${firstP?.endTime}:00` : firstP?.endTime,
             tien_san: totalPitchPrice,
             tong_tien: grandTotal,
+            ma_voucher: appliedVoucher?.ma_code || null,
+            tien_giam_gia: discountAmount || 0,
             ghi_chu: customerName ? `Khách: ${customerName} - ${customerPhone}` : 'Khách sân đang đá',
             trang_thai: 'DA_THANH_TOAN',
             phuong_thuc: paymentMethod,
@@ -3467,7 +3764,8 @@ export default function ManagementSystem() {
         const p = pitchesToPay[i];
         const isFirst = i === 0;
         const pitchDichVu = isFirst ? dichVuListPayload : [];
-        const pitchGrandTotal = p.price + (isFirst ? totalServicePrice : 0);
+        const pitchDiscount = isFirst ? (discountAmount || 0) : 0;
+        const pitchGrandTotal = Math.max(0, p.price + (isFirst ? totalServicePrice : 0) - pitchDiscount);
         const pitchAmountToCharge = (isOrderFullyPaid && isFirst) ? totalServicePrice : pitchGrandTotal;
 
         await fetch(`${API_BASE_URL}/dat-san/don-dat-thanh-toan`, {
@@ -3490,6 +3788,8 @@ export default function ManagementSystem() {
             so_tien: pitchAmountToCharge,
             trang_thai_gd: 'THANH_CONG',
             dich_vu_list: pitchDichVu,
+            ma_voucher: isFirst ? (appliedVoucher?.ma_code || null) : null,
+            tien_giam_gia: pitchDiscount,
           }),
         });
       }
@@ -4114,7 +4414,7 @@ export default function ManagementSystem() {
           </div>
           <h2 className="text-xl font-black text-white mb-2">Yêu Cầu Quyền Quản Trị</h2>
           <p className="text-xs text-slate-400 leading-relaxed mb-6">
-            Giao diện Management System / POS chỉ dành riêng cho <strong>Quản Trị Viên</strong> hoặc <strong>Nhân Viên</strong>. Vui lòng đăng nhập tài khoản có thẩm quyền để truy cập hệ thống.
+            Giao diện Management System / POS chỉ dành riêng cho <strong>Quản Trị Viên</strong>, <strong>Chủ Sân</strong> hoặc <strong>Nhân Viên</strong>. Vui lòng đăng nhập tài khoản có thẩm quyền để truy cập hệ thống.
           </p>
           <div className="space-y-3">
             <button
@@ -4185,8 +4485,8 @@ export default function ManagementSystem() {
                 onClick={() => router.push('/')}
                 title="Quay lại trang chủ"
               >
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-slate-950 flex items-center justify-center font-black shadow-lg shadow-emerald-500/20">
-                  <LandPlot className="w-6 h-6" />
+                <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 dark:border-slate-800 flex items-center justify-center font-black shadow-lg shadow-emerald-500/20 p-1">
+                  <img src="/logo-bird-transparent.png" alt="Logo" className="w-full h-full object-contain" />
                 </div>
                 <div className="hidden sm:block">
                   <h1 className="text-sm font-black tracking-tight leading-none bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
@@ -4314,8 +4614,24 @@ export default function ManagementSystem() {
                             }`}
                         >
                           <div className="flex items-center gap-2.5 overflow-hidden">
-                            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 flex items-center justify-center font-bold text-xs shrink-0 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-colors">
-                              {cust.ho_ten?.charAt(0)?.toUpperCase() || <UserIcon className="w-4 h-4" />}
+                            <div className="w-8 h-8 rounded-xl overflow-hidden bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 group-hover:border-emerald-500/40 transition-all">
+                              {cust.anh_dai_dien ? (
+                                <img
+                                  src={cust.anh_dai_dien}
+                                  alt={cust.ho_ten}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                    const next = e.currentTarget.nextElementSibling;
+                                    if (next) (next as HTMLElement).style.display = 'flex';
+                                  }}
+                                />
+                              ) : null}
+                              <span
+                                className={`${cust.anh_dai_dien ? 'hidden' : 'flex'} w-full h-full items-center justify-center font-bold text-xs text-emerald-400 group-hover:bg-emerald-500 group-hover:text-slate-950 transition-colors`}
+                              >
+                                {cust.ho_ten?.charAt(0)?.toUpperCase() || <UserIcon className="w-4 h-4" />}
+                              </span>
                             </div>
                             <div className="overflow-hidden">
                               <div className={`font-bold text-xs truncate flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
@@ -4334,9 +4650,6 @@ export default function ManagementSystem() {
                                   </span>
                                 ) : (
                                   <span className={`italic text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>Chưa có SĐT</span>
-                                )}
-                                {cust.source && (
-                                  <span className={`text-[9px] font-semibold ${isDarkMode ? 'text-slate-500' : 'text-slate-600'}`}>• {cust.source}</span>
                                 )}
                               </div>
                             </div>
@@ -5224,6 +5537,324 @@ export default function ManagementSystem() {
               </div>
             )}
 
+            {/* TAB: GIẢM GIÁ (DISCOUNTS & VOUCHER TỪ CSDL) */}
+            {activeTab === 'discounts' && (
+              <div className="space-y-5 animate-in fade-in duration-300">
+                {/* Header Banner */}
+                <div className={`p-5 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-2xl bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center justify-center font-black shrink-0">
+                        <Tag className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h2 className={`text-base sm:text-lg font-black leading-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                          Chính Sách Giảm Giá & Voucher Ưu Đãi
+                        </h2>
+                        <p className={`text-xs mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-semibold'}`}>
+                          Áp dụng mã voucher ưu đãi từ CSDL SQL Server hoặc chiết khấu trực tiếp tại quầy cho đơn đặt sân.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('home')}
+                        className={`py-1.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm ${isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'}`}
+                      >
+                        <Home className="w-3.5 h-3.5" />
+                        <span>Xem Lịch Đặt</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => fetchVouchers()}
+                        className={`py-1.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm ${isDarkMode ? 'bg-emerald-500/15 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 border-emerald-500/30' : 'bg-emerald-100 hover:bg-emerald-600 hover:text-white text-emerald-800 border-emerald-300'}`}
+                        title="Tải lại danh sách voucher từ CSDL"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Làm mới</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Trạng thái đơn hàng hiện tại */}
+                  <div className={`mt-4 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                    (totalPitchPrice + totalServicePrice) > 0
+                      ? isDarkMode ? 'bg-emerald-950/30 border-emerald-500/30' : 'bg-emerald-50/90 border-emerald-300'
+                      : isDarkMode ? 'bg-amber-950/30 border-amber-500/30' : 'bg-amber-50/90 border-amber-300'
+                  }`}>
+                    <div className="flex items-center gap-2.5 text-xs">
+                      <Sparkles className={`w-4 h-4 shrink-0 ${ (totalPitchPrice + totalServicePrice) > 0 ? 'text-emerald-400' : 'text-amber-500' }`} />
+                      <div>
+                        {(totalPitchPrice + totalServicePrice) > 0 ? (
+                          <span className={isDarkMode ? 'text-slate-200' : 'text-slate-800'}>
+                            Đơn hiện tại: <strong className={isDarkMode ? 'text-white' : 'text-slate-950'}>{selectedPitches.length} sân</strong>,{' '}
+                            <strong className={isDarkMode ? 'text-white' : 'text-slate-950'}>{selectedServices.length} món nước/dịch vụ</strong>. Tổng tạm tính:{' '}
+                            <strong className="text-emerald-500 font-black">{(totalPitchPrice + totalServicePrice).toLocaleString('vi-VN')} VNĐ</strong>
+                          </span>
+                        ) : (
+                          <span className={isDarkMode ? 'text-amber-300' : 'text-amber-900 font-medium'}>
+                            Chưa có sân hoặc dịch vụ nào trong đơn. Bạn vẫn có thể chọn voucher trước rồi sang tab <strong>Home</strong> chọn sân!
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {appliedVoucher && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 flex items-center gap-1 shadow-sm">
+                          <Check className="w-3.5 h-3.5" /> Đã áp dụng: {appliedVoucher.ma_code} (-{discountAmount.toLocaleString('vi-VN')}đ)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleRemoveVoucher}
+                          className="text-xs text-rose-500 hover:text-rose-600 font-bold underline cursor-pointer"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Khối nhập mã thủ công & Chiết khấu trực tiếp */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* Cột 1: Nhập mã Voucher */}
+                  <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <div className="flex items-center gap-2 mb-3">
+                      <Ticket className="w-4 h-4 text-emerald-400" />
+                      <h3 className={`text-sm font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                        Nhập Mã Voucher Khuyến Mãi
+                      </h3>
+                    </div>
+                    <p className={`text-xs mb-3 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Nhập mã giảm giá do hệ thống phát hành (VD: SOCCER247NEW, HAPPYHOUR, CUOITUAN50...)
+                    </p>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          value={customVoucherInput}
+                          onChange={(e) => setCustomVoucherInput(e.target.value.toUpperCase())}
+                          onKeyDown={(e) => e.key === 'Enter' && handleApplyCustomCode()}
+                          placeholder="Nhập mã voucher..."
+                          className={`w-full py-2.5 px-3 rounded-xl border text-xs font-mono font-bold uppercase transition-all outline-none ${
+                            isDarkMode
+                              ? 'bg-slate-800/80 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500'
+                              : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:bg-white'
+                          }`}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleApplyCustomCode}
+                        disabled={isCheckingVoucher || !customVoucherInput.trim()}
+                        className={`py-2.5 px-4 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm ${
+                          isCheckingVoucher || !customVoucherInput.trim()
+                            ? 'opacity-50 cursor-not-allowed bg-slate-700 text-slate-400'
+                            : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-98'
+                        }`}
+                      >
+                        {isCheckingVoucher ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Đang kiểm tra...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Áp Dụng</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Cột 2: Chiết khấu nhanh tại quầy */}
+                  <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <div className="flex items-center gap-2 mb-3">
+                      <Percent className="w-4 h-4 text-amber-500" />
+                      <h3 className={`text-sm font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                        Chiết Khấu Nhanh Tại Quầy POS
+                      </h3>
+                    </div>
+                    <p className={`text-xs mb-3 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Dành cho thu ngân/quản trị viên áp dụng giảm giá trực tiếp cho khách quen hoặc sự kiện đặc biệt:
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {[5, 10, 15, 20].map((pct) => (
+                        <button
+                          key={`pct_${pct}`}
+                          type="button"
+                          onClick={() => handleApplyQuickDiscount(pct, true)}
+                          className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                            appliedVoucher?.ma_code === `GIAM_${pct}%`
+                              ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md ring-2 ring-amber-400/50'
+                              : isDarkMode
+                                ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                          }`}
+                        >
+                          -{pct}%
+                        </button>
+                      ))}
+                      {[20000, 50000, 100000].map((amt) => (
+                        <button
+                          key={`amt_${amt}`}
+                          type="button"
+                          onClick={() => handleApplyQuickDiscount(amt, false)}
+                          className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                            appliedVoucher?.ma_code === `GIAM_${amt / 1000}K`
+                              ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md ring-2 ring-emerald-400/50'
+                              : isDarkMode
+                                ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+                          }`}
+                        >
+                          -{(amt / 1000)}k
+                        </button>
+                      ))}
+                      {appliedVoucher && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveVoucher}
+                          className="py-2 px-3 rounded-xl text-xs font-bold text-rose-500 hover:bg-rose-500/10 border border-rose-500/30 transition-all cursor-pointer"
+                        >
+                          Hủy giảm giá
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Danh sách Voucher từ CSDL SQL Server */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <Ticket className="w-4 h-4 text-emerald-400" />
+                      <h3 className={`text-sm font-black uppercase tracking-wider ${isDarkMode ? 'text-slate-300' : 'text-slate-800'}`}>
+                        Mã Giảm Giá Khả Dụng ({voucherList.length})
+                      </h3>
+                    </div>
+                    <span className={`text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Dữ liệu thời gian thực từ CSDL
+                    </span>
+                  </div>
+
+                  {voucherList.length === 0 ? (
+                    <div className={`p-12 rounded-2xl border text-center ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+                      <Ticket className="w-12 h-12 text-slate-500 mx-auto mb-3 opacity-50" />
+                      <h4 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                        Hiện chưa có mã giảm giá nào trong CSDL
+                      </h4>
+                      <p className={`text-xs mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Bạn có thể sử dụng các nút Chiết khấu nhanh ở trên hoặc nạp thêm mã vào bảng Khuyen_Mai.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {voucherList.map((v: any, idx: number) => {
+                        const code = v.ma_code || v.ma_voucher || `VC${idx}`;
+                        const isCurrent = appliedVoucher?.ma_code === code;
+                        const isPercent = v.loai_giam === 'PHAN_TRAM' || Boolean(v.phan_tram_giam);
+                        const discountVal = v.gia_tri_giam || v.phan_tram_giam || v.so_tien_giam || 0;
+                        const minOrder = Number(v.don_toi_thieu || v.gia_tri_don_hang_toi_thieu || 0);
+
+                        return (
+                          <div
+                            key={v.id || code || idx}
+                            className={`p-4 rounded-2xl border flex flex-col justify-between transition-all duration-200 ${
+                              isCurrent
+                                ? isDarkMode
+                                  ? 'bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/40 shadow-xl'
+                                  : 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/30 shadow-md'
+                                : isDarkMode
+                                  ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                                  : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-2">
+                                <span className={`text-[11px] font-mono font-black py-0.5 px-2 rounded-lg border uppercase tracking-wider ${
+                                  isCurrent
+                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                    : isDarkMode
+                                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                }`}>
+                                  {code}
+                                </span>
+                                {isCurrent && (
+                                  <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+                                    <Check className="w-3 h-3" /> Đang dùng
+                                  </span>
+                                )}
+                              </div>
+
+                              <h4 className={`font-black text-sm mb-1 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {v.tieu_de || v.ten_khuyen_mai || 'Ưu Đãi Đặc Biệt'}
+                              </h4>
+
+                              <div className="flex items-baseline gap-1 my-2">
+                                <span className="text-xl font-black text-amber-500">
+                                  {isPercent ? `-${discountVal}%` : `-${Number(discountVal).toLocaleString('vi-VN')}đ`}
+                                </span>
+                                {isPercent && v.giam_toi_da && (
+                                  <span className={`text-[11px] font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    (Tối đa {Number(v.giam_toi_da).toLocaleString('vi-VN')}đ)
+                                  </span>
+                                )}
+                              </div>
+
+                              {v.mo_ta && (
+                                <p className={`text-xs line-clamp-2 mb-2 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {v.mo_ta}
+                                </p>
+                              )}
+
+                              <div className={`text-[11px] space-y-0.5 pt-2 border-t ${isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-600'}`}>
+                                <div>• Đơn tối thiểu: <strong>{minOrder > 0 ? `${minOrder.toLocaleString('vi-VN')} VNĐ` : 'Không giới hạn'}</strong></div>
+                                {v.ngay_ket_thuc && (
+                                  <div>• HSD: <strong>{new Date(v.ngay_ket_thuc).toLocaleDateString('vi-VN')}</strong></div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="mt-4 pt-2">
+                              {isCurrent ? (
+                                <button
+                                  type="button"
+                                  onClick={handleRemoveVoucher}
+                                  className="w-full py-2 rounded-xl text-xs font-bold text-rose-500 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition-all cursor-pointer flex items-center justify-center gap-1"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                  <span>Hủy Áp Dụng Mã Này</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplyVoucherFromList(v)}
+                                  className={`w-full py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-sm ${
+                                    isDarkMode
+                                      ? 'bg-emerald-500/15 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 border border-emerald-500/30'
+                                      : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                  }`}
+                                >
+                                  <Tag className="w-3.5 h-3.5" />
+                                  <span>Áp Dụng Cho Đơn Này</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* TAB 3: HÓA ĐƠN (INVOICES - CHỜ THANH TOÁN TỪ CSDL) */}
             {activeTab === 'invoices' && (
               <div className="space-y-5 animate-in fade-in duration-300">
@@ -5629,42 +6260,326 @@ export default function ManagementSystem() {
                       </div>
                     </div>
 
-                    {/* Cụm Bộ Lọc Loại Sân, Sân & Tùy Chọn Xem */}
+                    {/* Cụm Bộ Lọc Cơ Sở, Loại Sân, Sân & Tùy Chọn Xem */}
                     <div className="flex flex-wrap items-center gap-2">
-                      {/* Lọc loại sân */}
-                      <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-                        <Filter className="w-3.5 h-3.5 text-emerald-400" />
-                        <select
-                          value={filterLoaiSan}
-                          onChange={(e) => setFilterLoaiSan(e.target.value)}
-                          className="bg-transparent font-bold text-emerald-400 focus:outline-none cursor-pointer text-xs"
+                      {/* 0. Lọc Cơ sở Sân (Đa chủ sân / Multi-Tenant) */}
+                      <div className="relative" ref={filterCoSoRef}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsFilterCoSoOpen((prev) => !prev);
+                            setIsFilterLoaiSanOpen(false);
+                            setIsFilterSanOpen(false);
+                          }}
+                          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all duration-200 cursor-pointer shadow-sm select-none ${
+                            selectedCoSoId !== 'ALL'
+                              ? 'bg-amber-500/15 border-amber-500/40 text-amber-400 ring-2 ring-amber-500/30'
+                              : isDarkMode
+                                ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+                                : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300'
+                          }`}
                         >
-                          <option value="ALL" className={isDarkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}>Tất cả loại sân</option>
-                          {loaiSanList.map((ls) => (
-                            <option key={ls.id} value={ls.ten_loai} className={isDarkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}>
-                              {ls.ten_loai}
-                            </option>
-                          ))}
-                        </select>
+                          <span className="text-sm">📍</span>
+                          <span className="max-w-[150px] truncate">{currentCoSoName}</span>
+                          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isFilterCoSoOpen ? 'rotate-180 text-amber-400' : ''}`} />
+                        </button>
+
+                        {/* Menu đổ xuống Cơ sở */}
+                        {isFilterCoSoOpen && (
+                          <div className={`absolute left-0 mt-2 w-72 rounded-2xl border p-2 z-50 backdrop-blur-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-150 ${
+                            isDarkMode
+                              ? 'bg-[#0f172a]/95 border-slate-700 text-white shadow-amber-950/50'
+                              : 'bg-white/95 border-slate-200 text-slate-900 shadow-xl'
+                          }`}>
+                            <div className={`px-2.5 py-1.5 mb-1 border-b text-[10px] font-black uppercase tracking-wider flex items-center justify-between ${
+                              isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'
+                            }`}>
+                              <span>Chọn Cơ Sở Sân</span>
+                              <span className="px-1.5 py-0.2 rounded-md bg-amber-500/10 text-amber-400 font-bold">
+                                {coSoList.length} cơ sở
+                              </span>
+                            </div>
+
+                            {/* Option: Tất cả cơ sở */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCoSoId('ALL');
+                                setIsFilterCoSoOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                selectedCoSoId === 'ALL'
+                                  ? 'bg-amber-500/15 text-amber-400 font-black'
+                                  : isDarkMode
+                                    ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="text-base">🏢</span>
+                                <span>Tất cả cơ sở</span>
+                              </div>
+                              {selectedCoSoId === 'ALL' && <Check className="w-3.5 h-3.5 text-amber-400" />}
+                            </button>
+
+                            {/* Danh sách các cơ sở */}
+                            <div className="space-y-0.5 mt-0.5 max-h-60 overflow-y-auto">
+                              {coSoList.map((cs) => {
+                                const isSelected = selectedCoSoId === cs.id;
+                                return (
+                                  <button
+                                    key={cs.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedCoSoId(cs.id);
+                                      setIsFilterCoSoOpen(false);
+                                    }}
+                                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-between ${
+                                      isSelected
+                                        ? 'bg-amber-500/15 text-amber-400 font-black'
+                                        : isDarkMode
+                                          ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    <div className="flex flex-col min-w-0 pr-2">
+                                      <div className="flex items-center gap-1.5 truncate">
+                                        <span className="text-sm">📍</span>
+                                        <span className="truncate">{cs.ten_co_so}</span>
+                                      </div>
+                                      <span className="text-[10px] text-slate-400 font-normal truncate mt-0.5">
+                                        {cs.dia_chi}
+                                      </span>
+                                    </div>
+                                    {isSelected && <Check className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
-                      {/* Lọc cụ thể từng sân */}
-                      <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-                        <select
-                          value={filterSanId}
-                          onChange={(e) => setFilterSanId(e.target.value)}
-                          className="bg-transparent font-bold text-emerald-400 focus:outline-none cursor-pointer text-xs"
+                      {/* 1. Lọc loại sân (Custom Dropdown Đổ Xuống Đẹp Mắt) */}
+                      <div className="relative" ref={filterLoaiSanRef}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsFilterLoaiSanOpen((prev) => !prev);
+                            setIsFilterSanOpen(false);
+                          }}
+                          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all duration-200 cursor-pointer shadow-sm select-none ${
+                            filterLoaiSan !== 'ALL'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 ring-2 ring-emerald-500/30'
+                              : isDarkMode
+                                ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+                                : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300'
+                          }`}
                         >
-                          <option value="ALL" className={isDarkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}>
-                            Tất cả sân ({sanBongList.length})
-                          </option>
-                          {sanBongList.map((san) => (
-                            <option key={san.id} value={String(san.id)} className={isDarkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}>
-                              {san.ten_san}
-                            </option>
-                          ))}
-                        </select>
+                          <Filter className={`w-3.5 h-3.5 ${filterLoaiSan !== 'ALL' ? 'text-emerald-400' : 'text-slate-400'}`} />
+                          <span>{filterLoaiSan === 'ALL' ? 'Tất cả loại sân' : filterLoaiSan}</span>
+                          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isFilterLoaiSanOpen ? 'rotate-180 text-emerald-400' : ''}`} />
+                        </button>
+
+                        {/* Menu đổ xuống Loại Sân */}
+                        {isFilterLoaiSanOpen && (
+                          <div className={`absolute left-0 mt-2 w-56 rounded-2xl border p-2 z-50 backdrop-blur-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-150 ${
+                            isDarkMode
+                              ? 'bg-[#0f172a]/95 border-slate-700 text-white shadow-emerald-950/50'
+                              : 'bg-white/95 border-slate-200 text-slate-900 shadow-xl'
+                          }`}>
+                            <div className={`px-2.5 py-1.5 mb-1 border-b text-[10px] font-black uppercase tracking-wider flex items-center justify-between ${
+                              isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'
+                            }`}>
+                              <span>Chọn loại sân</span>
+                              <span className="px-1.5 py-0.2 rounded-md bg-emerald-500/10 text-emerald-400 font-bold">
+                                {loaiSanList.length} loại
+                              </span>
+                            </div>
+
+                            {/* Option: Tất cả loại sân */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilterLoaiSan('ALL');
+                                setIsFilterLoaiSanOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                filterLoaiSan === 'ALL'
+                                  ? 'bg-emerald-500/15 text-emerald-400 font-black'
+                                  : isDarkMode
+                                    ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="text-base">🏟️</span>
+                                <span>Tất cả loại sân</span>
+                              </div>
+                              {filterLoaiSan === 'ALL' && <Check className="w-3.5 h-3.5 text-emerald-400" />}
+                            </button>
+
+                            {/* Danh sách các loại sân từ CSDL */}
+                            <div className="space-y-0.5 mt-0.5 max-h-56 overflow-y-auto">
+                              {loaiSanList.map((ls) => {
+                                const isSelected = filterLoaiSan === ls.ten_loai;
+                                const pitchCount = sanBongList.filter((s) => s.ten_loai === ls.ten_loai).length;
+                                const emoji = ls.ten_loai?.toLowerCase().includes('cầu lông')
+                                  ? '🏸'
+                                  : ls.ten_loai?.toLowerCase().includes('pickleball') || ls.ten_loai?.toLowerCase().includes('bóng bàn')
+                                    ? '🏓'
+                                    : '⚽';
+
+                                return (
+                                  <button
+                                    key={ls.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setFilterLoaiSan(ls.ten_loai);
+                                      setIsFilterLoaiSanOpen(false);
+                                    }}
+                                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-emerald-500/15 text-emerald-400 font-black'
+                                        : isDarkMode
+                                          ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-base">{emoji}</span>
+                                      <span>{ls.ten_loai}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
+                                        isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-600'
+                                      }`}>
+                                        {pitchCount} sân
+                                      </span>
+                                      {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 2. Lọc cụ thể từng sân (Custom Dropdown Đổ Xuống Đẹp Mắt) */}
+                      <div className="relative" ref={filterSanRef}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsFilterSanOpen((prev) => !prev);
+                            setIsFilterLoaiSanOpen(false);
+                          }}
+                          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all duration-200 cursor-pointer shadow-sm select-none ${
+                            filterSanId !== 'ALL'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 ring-2 ring-emerald-500/30'
+                              : isDarkMode
+                                ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+                                : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300'
+                          }`}
+                        >
+                          <SlidersHorizontal className={`w-3.5 h-3.5 ${filterSanId !== 'ALL' ? 'text-emerald-400' : 'text-slate-400'}`} />
+                          <span>
+                            {filterSanId === 'ALL'
+                              ? `Tất cả sân (${sanBongList.length})`
+                              : (sanBongList.find((s) => String(s.id) === filterSanId)?.ten_san || 'Đã chọn sân')}
+                          </span>
+                          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isFilterSanOpen ? 'rotate-180 text-emerald-400' : ''}`} />
+                        </button>
+
+                        {/* Menu đổ xuống Từng Sân */}
+                        {isFilterSanOpen && (
+                          <div className={`absolute left-0 sm:right-0 sm:left-auto mt-2 w-64 rounded-2xl border p-2 z-50 backdrop-blur-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-150 ${
+                            isDarkMode
+                              ? 'bg-[#0f172a]/95 border-slate-700 text-white shadow-emerald-950/50'
+                              : 'bg-white/95 border-slate-200 text-slate-900 shadow-xl'
+                          }`}>
+                            <div className={`px-2.5 py-1.5 mb-1 border-b text-[10px] font-black uppercase tracking-wider flex items-center justify-between ${
+                              isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'
+                            }`}>
+                              <span>Chọn sân thi đấu</span>
+                              <span className="px-1.5 py-0.2 rounded-md bg-emerald-500/10 text-emerald-400 font-bold">
+                                {sanBongList.length} sân
+                              </span>
+                            </div>
+
+                            {/* Option: Tất cả sân */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilterSanId('ALL');
+                                setIsFilterSanOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                filterSanId === 'ALL'
+                                  ? 'bg-emerald-500/15 text-emerald-400 font-black'
+                                  : isDarkMode
+                                    ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="text-base">📋</span>
+                                <span>Tất cả sân ({sanBongList.length})</span>
+                              </div>
+                              {filterSanId === 'ALL' && <Check className="w-3.5 h-3.5 text-emerald-400" />}
+                            </button>
+
+                            {/* Danh sách từng sân từ CSDL */}
+                            <div className="space-y-0.5 mt-0.5 max-h-64 overflow-y-auto pr-0.5">
+                              {sanBongList
+                                .filter((san) => filterLoaiSan === 'ALL' || san.ten_loai === filterLoaiSan)
+                                .map((san) => {
+                                  const isSelected = filterSanId === String(san.id);
+                                  const emoji = san.ten_loai?.toLowerCase().includes('cầu lông')
+                                    ? '🏸'
+                                    : san.ten_loai?.toLowerCase().includes('pickleball') || san.ten_loai?.toLowerCase().includes('bóng bàn')
+                                      ? '🏓'
+                                      : '⚽';
+
+                                  return (
+                                    <button
+                                      key={san.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setFilterSanId(String(san.id));
+                                        setIsFilterSanOpen(false);
+                                      }}
+                                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                        isSelected
+                                          ? 'bg-emerald-500/15 text-emerald-400 font-black'
+                                          : isDarkMode
+                                            ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                                            : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <span className="text-base shrink-0">{emoji}</span>
+                                        <div className="text-left truncate">
+                                          <div className="truncate font-bold">{san.ten_san}</div>
+                                          <div className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            {san.ten_loai}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                        {san.gia_mac_dinh && (
+                                          <span className="text-[10px] font-mono text-emerald-500 font-bold">
+                                            {Number(san.gia_mac_dinh).toLocaleString('vi-VN')}đ/h
+                                          </span>
+                                        )}
+                                        {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Nút thu gọn / mở rộng cột Order bên phải để xem toàn màn hình lịch */}
@@ -5935,13 +6850,13 @@ export default function ManagementSystem() {
                       <thead>
                         <tr>
                           {/* CỘT CỐ ĐỊNH: SÂN BÓNG */}
-                          <th className={`p-3 text-xs font-black uppercase tracking-wider w-44 min-w-[176px] lg:w-48 lg:min-w-[192px] sticky left-0 z-20 border-b border-r ${isDarkMode
+                          <th className={`px-2.5 py-2 text-xs font-black uppercase tracking-wider w-32 min-w-[124px] lg:w-36 lg:min-w-[138px] sticky left-0 z-20 border-b border-r ${isDarkMode
                             ? 'bg-[#0f172a] text-slate-200 border-slate-800 shadow-[4px_0_12px_rgba(0,0,0,0.5)]'
                             : 'bg-slate-100 text-slate-800 border-slate-200 shadow-[4px_0_8px_rgba(0,0,0,0.08)]'
                             }`}>
                             <div className="flex items-center gap-1.5">
-                              <LandPlot className="w-4 h-4 text-emerald-400" />
-                              <span>Sân Bóng</span>
+                              <LandPlot className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              <span className="truncate">Sân Bóng</span>
                             </div>
                           </th>
 
@@ -5977,21 +6892,21 @@ export default function ManagementSystem() {
                               className={isDarkMode ? 'hover:bg-slate-800/30 transition-colors' : 'hover:bg-slate-50 transition-colors'}
                             >
                               {/* CỘT TÊN SÂN CỐ ĐỊNH (STICKY LEFT CÓ SOLID BACKGROUND & BORDER ĐẬM) */}
-                              <td className={`p-2.5 lg:p-3 w-44 min-w-[176px] lg:w-48 lg:min-w-[192px] sticky left-0 z-10 border-b border-r ${isDarkMode
+                              <td className={`px-2.5 py-2 w-32 min-w-[124px] lg:w-36 lg:min-w-[138px] sticky left-0 z-10 border-b border-r align-middle ${isDarkMode
                                 ? 'bg-[#0f172a] border-slate-800 shadow-[4px_0_12px_rgba(0,0,0,0.5)]'
                                 : 'bg-slate-50 border-slate-200 shadow-[4px_0_8px_rgba(0,0,0,0.08)]'
                                 }`}>
-                                <div className="flex items-center gap-2">
-                                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${san.trang_thai === 'SAN_SANG' ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-amber-400'}`} />
-                                  <span className={`font-black text-xs lg:text-sm truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                <div className="flex items-center gap-1.5" title={san.ten_san}>
+                                  <span className={`w-2 h-2 rounded-full shrink-0 ${san.trang_thai === 'SAN_SANG' ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-amber-400'}`} />
+                                  <span className={`font-black text-xs truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                                     {san.ten_san}
                                   </span>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-1 mt-1 pl-4.5">
-                                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${isDarkMode ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' : 'text-emerald-700 bg-emerald-50 border-emerald-300'}`}>
+                                <div className="flex items-center gap-1 mt-0.5 pl-3.5 flex-wrap">
+                                  <span className={`text-[8.5px] font-bold px-1 py-0.2 rounded border leading-tight ${isDarkMode ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' : 'text-emerald-700 bg-emerald-50 border-emerald-300'}`}>
                                     {san.ten_loai || 'Sân bóng'}
                                   </span>
-                                  <span className={`text-[10px] font-mono font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-700'}`}>
+                                  <span className={`text-[9.5px] font-mono font-bold leading-tight ${isDarkMode ? 'text-slate-400' : 'text-slate-700'}`}>
                                     {Number(san.don_gia_phut * 60).toLocaleString('vi-VN')}đ/h
                                   </span>
                                 </div>
@@ -6137,8 +7052,8 @@ export default function ManagementSystem() {
 
           </main>
 
-          {/* ----------------- CỘT PHẢI (CO GIÃN / RESIZABLE) - CHỈ HIỂN THỊ Ở TAB HOME & DỊCH VỤ ----------------- */}
-          {(activeTab === 'home' || activeTab === 'services') && (
+          {/* ----------------- CỘT PHẢI (CO GIÃN / RESIZABLE) - CHỈ HIỂN THỊ Ở TAB HOME, DỊCH VỤ & GIẢM GIÁ ----------------- */}
+          {(activeTab === 'home' || activeTab === 'services' || activeTab === 'discounts') && (
             <>
               {!isOrderSidebarCollapsed ? (
                 <aside
@@ -6543,6 +7458,25 @@ export default function ManagementSystem() {
                         <span>Tiền dịch vụ:</span>
                         <span className={`font-mono font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{totalServicePrice.toLocaleString('vi-VN')}đ</span>
                       </div>
+
+                      {appliedVoucher && discountAmount > 0 && (
+                        <div className="flex justify-between items-center text-amber-500 font-bold bg-amber-500/10 px-2 py-1 rounded-lg">
+                          <span className="flex items-center gap-1 text-[11px]">
+                            <Tag className="w-3.5 h-3.5" /> Giảm giá ({appliedVoucher.ma_code}):
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-black">-{discountAmount.toLocaleString('vi-VN')}đ</span>
+                            <button
+                              type="button"
+                              onClick={handleRemoveVoucher}
+                              className="text-rose-500 hover:text-rose-600 font-bold text-xs cursor-pointer ml-1"
+                              title="Hủy áp dụng mã giảm giá"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div className={`flex justify-between items-center font-bold pt-1 border-t ${isDarkMode ? 'border-slate-700/60 text-slate-300' : 'border-slate-200 text-slate-800'}`}>
                         <span>Tổng tiền hóa đơn:</span>
@@ -7090,8 +8024,22 @@ export default function ManagementSystem() {
               {/* Header Modal */}
               <div className="flex items-start justify-between pb-3.5 border-b border-slate-800 shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 flex items-center justify-center font-black text-lg shadow-lg shadow-emerald-500/20 shrink-0">
-                    {selectedCustomerForHistory.ho_ten?.charAt(0)?.toUpperCase() || <User className="w-6 h-6" />}
+                  <div className="w-12 h-12 rounded-2xl overflow-hidden bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 flex items-center justify-center font-black text-lg shadow-lg shadow-emerald-500/20 shrink-0">
+                    {selectedCustomerForHistory.anh_dai_dien ? (
+                      <img
+                        src={selectedCustomerForHistory.anh_dai_dien}
+                        alt={selectedCustomerForHistory.ho_ten}
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                          const next = e.currentTarget.nextElementSibling;
+                          if (next) (next as HTMLElement).style.display = 'flex';
+                        }}
+                      />
+                    ) : null}
+                    <span className={`${selectedCustomerForHistory.anh_dai_dien ? 'hidden' : 'flex'} w-full h-full items-center justify-center`}>
+                      {selectedCustomerForHistory.ho_ten?.charAt(0)?.toUpperCase() || <User className="w-6 h-6" />}
+                    </span>
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
@@ -7816,7 +8764,25 @@ export default function ManagementSystem() {
               <span className="text-[11px] tracking-tight">Dịch vụ</span>
             </button>
 
-            {/* 3. Home (Xem Lịch Đặt Sân trong Management System) */}
+            {/* 3. Giảm giá */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('discounts')}
+              className={`relative flex flex-col items-center justify-center gap-1 py-1 px-3 sm:px-4 rounded-2xl transition-all duration-200 cursor-pointer ${activeTab === 'discounts'
+                ? 'text-emerald-500 font-extrabold scale-105'
+                : isDarkMode
+                  ? 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-700 font-bold hover:text-slate-950'
+                }`}
+            >
+              <Tag className="h-5 w-5" />
+              <span className="text-[11px] tracking-tight">Giảm giá</span>
+              {appliedVoucher && (
+                <span className="absolute top-1 right-2 sm:right-3 w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
+              )}
+            </button>
+
+            {/* 4. Home (Xem Lịch Đặt Sân trong Management System) */}
             <button
               type="button"
               onClick={() => setActiveTab('home')}

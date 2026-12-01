@@ -31,6 +31,7 @@ import contentRoutes from './src/routes/contentRoutes';
 import reviewRoutes from './src/routes/reviewRoutes';
 import thongBaoRoutes from './src/routes/thongBaoRoutes';
 import khuyenMaiRoutes from './src/routes/khuyenMaiRoutes';
+import coSoRoutes from './src/routes/coSoRoutes';
 import { startBookingReminderCron } from './src/services/reminderService';
 
 const app = express();
@@ -74,6 +75,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/thong-bao', thongBaoRoutes);
 app.use('/api/khuyen-mai', khuyenMaiRoutes);
+app.use('/api/co-so', coSoRoutes);
 app.use('/api', contentRoutes);
 
 // Cung cấp giao diện Swagger UI trực quan tương tác (/api-docs)

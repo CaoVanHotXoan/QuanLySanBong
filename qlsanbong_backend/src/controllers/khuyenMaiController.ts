@@ -18,11 +18,15 @@ import { AuthRequest } from '../types';
 export const layDanhSachVoucher = async (req: AuthRequest, res: Response) => {
     try {
         const ma_nguoi_dung = req.user?.id || (req.query.ma_nguoi_dung ? parseInt(String(req.query.ma_nguoi_dung), 10) : null);
+        const { ma_chu_san } = req.query;
 
         const pool = await poolPromise;
-        const result = await pool.request()
-            .input('ma_nguoi_dung', sql.Int, ma_nguoi_dung)
-            .execute('sp_LayDanhSachVoucherKhaDung');
+        const request = pool.request()
+            .input('ma_nguoi_dung', sql.Int, ma_nguoi_dung);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        const result = await request.execute('sp_LayDanhSachVoucherKhaDung');
 
         return res.status(200).json({
             success: true,
@@ -101,13 +105,16 @@ export const kiemTraVoucher = async (req: AuthRequest, res: Response) => {
  */
 export const layDanhSachVoucherAdmin = async (req: AuthRequest, res: Response) => {
     try {
-        const { tu_khoa, trang_thai } = req.query;
+        const { tu_khoa, trang_thai, ma_chu_san } = req.query;
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const request = pool.request()
             .input('tu_khoa', sql.NVarChar(100), tu_khoa ? String(tu_khoa).trim() : null)
-            .input('trang_thai', sql.Int, trang_thai !== undefined && trang_thai !== null && trang_thai !== '' ? parseInt(String(trang_thai), 10) : -1)
-            .execute('sp_LayDanhSachVoucherAdmin');
+            .input('trang_thai', sql.Int, trang_thai !== undefined && trang_thai !== null && trang_thai !== '' ? parseInt(String(trang_thai), 10) : -1);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        const result = await request.execute('sp_LayDanhSachVoucherAdmin');
 
         return res.status(200).json({
             success: true,
@@ -134,7 +141,7 @@ export const themVoucher = async (req: AuthRequest, res: Response) => {
             ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam,
             giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi,
             gio_bat_dau, gio_ket_thuc, thu_trong_tuan,
-            so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai
+            so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san
         } = req.body;
 
         if (!ma_code || !tieu_de || gia_tri_giam === undefined || gia_tri_giam === null) {
@@ -145,7 +152,7 @@ export const themVoucher = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const reqAdd = pool.request()
             .input('ma_code', sql.VarChar(30), String(ma_code).trim().toUpperCase())
             .input('tieu_de', sql.NVarChar(100), String(tieu_de).trim())
             .input('mo_ta', sql.NVarChar(255), mo_ta ? String(mo_ta).trim() : null)
@@ -160,8 +167,11 @@ export const themVoucher = async (req: AuthRequest, res: Response) => {
             .input('so_luong', sql.Int, (so_luong !== undefined && so_luong !== null && so_luong !== '' && Number(so_luong) > 0) ? parseInt(String(so_luong), 10) : null)
             .input('ngay_bat_dau', sql.DateTime, ngay_bat_dau || null)
             .input('ngay_ket_thuc', sql.DateTime, ngay_ket_thuc || null)
-            .input('trang_thai', sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1)
-            .execute('sp_ThemVoucher');
+            .input('trang_thai', sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            reqAdd.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        const result = await reqAdd.execute('sp_ThemVoucher');
 
         return res.status(201).json({
             success: true,
@@ -193,11 +203,11 @@ export const suaVoucher = async (req: AuthRequest, res: Response) => {
             ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam,
             giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi,
             gio_bat_dau, gio_ket_thuc, thu_trong_tuan,
-            so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai
+            so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san
         } = req.body;
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const reqUpd = pool.request()
             .input('id', sql.Int, id)
             .input('ma_code', sql.VarChar(30), String(ma_code).trim().toUpperCase())
             .input('tieu_de', sql.NVarChar(100), String(tieu_de).trim())
@@ -213,8 +223,11 @@ export const suaVoucher = async (req: AuthRequest, res: Response) => {
             .input('so_luong', sql.Int, (so_luong !== undefined && so_luong !== null && so_luong !== '' && Number(so_luong) > 0) ? parseInt(String(so_luong), 10) : null)
             .input('ngay_bat_dau', sql.DateTime, ngay_bat_dau || null)
             .input('ngay_ket_thuc', sql.DateTime, ngay_ket_thuc || null)
-            .input('trang_thai', sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1)
-            .execute('sp_SuaVoucher');
+            .input('trang_thai', sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            reqUpd.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        const result = await reqUpd.execute('sp_SuaVoucher');
 
         return res.status(200).json({
             success: true,

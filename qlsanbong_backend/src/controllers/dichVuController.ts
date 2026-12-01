@@ -24,7 +24,9 @@ import { ensureCloudinaryUrl, deleteFromCloudinary } from '../services/uploadSer
  */
 export const layDanhSachDichVu = async (req: AuthRequest, res: Response) => {
     try {
-        const cached = memoryCache.get('danh_sach_dich_vu');
+        const { ma_chu_san } = req.query;
+        const cacheKey = `danh_sach_dich_vu_${ma_chu_san && Number(ma_chu_san) > 0 ? Number(ma_chu_san) : 'ALL'}`;
+        const cached = memoryCache.get(cacheKey);
         if (cached) {
             return res.status(200).json({
                 success: true,
@@ -32,11 +34,14 @@ export const layDanhSachDichVu = async (req: AuthRequest, res: Response) => {
             });
         }
         const pool = await poolPromise;
-        const result = await pool.request()
-            .execute('sp_LayDanhSachDichVu');
+        const request = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        const result = await request.execute('sp_LayDanhSachDichVu');
 
         const data = result.recordset || [];
-        memoryCache.set('danh_sach_dich_vu', data, 300); // Cache 5 phút
+        memoryCache.set(cacheKey, data, 300); // Cache 5 phút
 
         return res.status(200).json({
             success: true,
@@ -58,7 +63,7 @@ export const layDanhSachDichVu = async (req: AuthRequest, res: Response) => {
  */
 export const themDichVu = async (req: AuthRequest, res: Response) => {
     try {
-        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh } = req.body;
+        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh, ma_chu_san } = req.body;
 
         if (!ten_dich_vu || !don_gia || !don_vi_tinh) {
             return res.status(400).json({
@@ -77,15 +82,18 @@ export const themDichVu = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('ten_dich_vu', sql.NVarChar(100), ten_dich_vu)
             .input('don_gia', sql.Decimal(10, 2), parseFloat(don_gia))
             .input('don_vi_tinh', sql.NVarChar(20), don_vi_tinh)
             .input('ton_kho', sql.Int, ton_kho ? parseInt(ton_kho, 10) : 0)
-            .input('hinh_anh', sql.NVarChar(500), hinh_anh || null)
-            .execute('sp_ThemDichVuMoi');
+            .input('hinh_anh', sql.NVarChar(500), hinh_anh || null);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            reqDb.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        const result = await reqDb.execute('sp_ThemDichVuMoi');
 
-        memoryCache.del('danh_sach_dich_vu');
+        memoryCache.delPrefix('danh_sach_dich_vu');
 
         // Bắn Socket.IO Real-time tới toàn bộ máy khách (Trang chủ Khách hàng, POS, Dashboard)
         const io = req.app.get('io');
@@ -147,7 +155,7 @@ export const suaDichVu = async (req: AuthRequest, res: Response) => {
             .input('hinh_anh', sql.NVarChar(500), hinh_anh || null)
             .execute('sp_SuaDichVu');
 
-        memoryCache.del('danh_sach_dich_vu');
+        memoryCache.delPrefix('danh_sach_dich_vu');
 
         // Bắn Socket.IO Real-time tới toàn bộ máy khách (Trang chủ Khách hàng, POS, Dashboard)
         const io = req.app.get('io');
@@ -197,7 +205,7 @@ export const xoaDichVu = async (req: AuthRequest, res: Response) => {
             .input('id', sql.Int, parseInt(id, 10))
             .execute('sp_XoaDichVu');
 
-        memoryCache.del('danh_sach_dich_vu');
+        memoryCache.delPrefix('danh_sach_dich_vu');
 
         // Bắn Socket.IO Real-time tới toàn bộ máy khách (Trang chủ Khách hàng, POS, Dashboard)
         const io = req.app.get('io');
@@ -260,7 +268,7 @@ export const themDichVuVaoDon = async (req: AuthRequest, res: Response) => {
             lastResult = result.recordset[0];
         }
 
-        memoryCache.del('danh_sach_dich_vu');
+        memoryCache.delPrefix('danh_sach_dich_vu');
 
         // Bắn Socket.IO Real-time tới toàn bộ máy khách (Trang chủ Khách hàng, POS, Dashboard)
         const io = req.app.get('io');
@@ -290,7 +298,7 @@ export const themDichVuVaoDon = async (req: AuthRequest, res: Response) => {
  */
 export const nhapKhoDichVu = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_dich_vu, so_luong_nhap, gia_nhap } = req.body;
+        const { ma_dich_vu, so_luong_nhap, gia_nhap, ma_chu_san } = req.body;
 
         if (!ma_dich_vu || !so_luong_nhap || !gia_nhap) {
             return res.status(400).json({
@@ -300,14 +308,17 @@ export const nhapKhoDichVu = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('ma_dich_vu', sql.Int, parseInt(ma_dich_vu, 10))
             .input('so_luong_nhap', sql.Int, parseInt(so_luong_nhap, 10))
-            .input('gia_nhap', sql.Decimal(10, 2), parseFloat(gia_nhap))
-            .execute('sp_NhapKhoDichVu');
+            .input('gia_nhap', sql.Decimal(10, 2), parseFloat(gia_nhap));
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            reqDb.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        const result = await reqDb.execute('sp_NhapKhoDichVu');
 
         const inventoryResult = result.recordset[0];
-        memoryCache.del('danh_sach_dich_vu');
+        memoryCache.delPrefix('danh_sach_dich_vu');
 
         // Bắn Socket.IO Real-time tới toàn bộ máy khách
         const io = req.app.get('io');
@@ -337,8 +348,13 @@ export const nhapKhoDichVu = async (req: AuthRequest, res: Response) => {
  */
 export const layDanhSachPhieuNhapKho = async (req: AuthRequest, res: Response) => {
     try {
+        const { ma_chu_san } = req.query;
         const pool = await poolPromise;
-        const result = await pool.request().execute('sp_LayDanhSachPhieuNhapKho');
+        const request = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        const result = await request.execute('sp_LayDanhSachPhieuNhapKho');
         return res.status(200).json({
             success: true,
             data: result.recordset
@@ -359,8 +375,16 @@ export const layDanhSachPhieuNhapKho = async (req: AuthRequest, res: Response) =
  */
 export const layDanhSachChiTietDichVu = async (req: AuthRequest, res: Response) => {
     try {
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await poolPromise;
-        const result = await pool.request().execute('sp_LayDanhSachChiTietDichVu');
+        const request = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await request.execute('sp_LayDanhSachChiTietDichVu');
         return res.status(200).json({
             success: true,
             data: result.recordset

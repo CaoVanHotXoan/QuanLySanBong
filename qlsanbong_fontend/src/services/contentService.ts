@@ -145,8 +145,8 @@ export const contentService = {
     return api.delete<{ success: boolean; message: string }>(`/banner/${id}`);
   },
 
-  // --- VOUCHER & KHUYẾN MÃI (ADMIN) ---
-  getVouchersAdmin: async (params?: { tu_khoa?: string; trang_thai?: number }) => {
+  // --- VOUCHER & KHUYẾN MÃI (ADMIN / CHỦ SÂN) ---
+  getVouchersAdmin: async (params?: { tu_khoa?: string; trang_thai?: number; ma_chu_san?: number }) => {
     return api.get<{ success: boolean; message?: string; data: VoucherAdminItem[] }>('/khuyen-mai/admin', params);
   },
   createVoucher: async (data: Partial<VoucherAdminItem>) => {
@@ -178,6 +178,7 @@ export interface VoucherAdminItem {
   ngay_bat_dau?: string | null;
   ngay_ket_thuc?: string | null;
   trang_thai: boolean | number;
+  ma_chu_san?: number | null;
 }
 
 export default contentService;

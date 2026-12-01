@@ -34,6 +34,7 @@ import {
   ChevronUp,
   Sun,
   Moon,
+  Globe,
   ArrowLeft,
   ArrowRight,
   QrCode,
@@ -439,22 +440,14 @@ function isDuBiPitch(item?: { ten_loai?: string; ten_san?: string; mo_ta?: strin
   return str.includes('du bi') || str.includes('du phong');
 }
 
-// Icon quả bóng đá màu đen trắng chuẩn
+// Logo hình con chim (Đại học Lạc Hồng) đồng bộ toàn bộ trang web
 function SoccerBallIcon({ className = "w-6 h-6" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="12" cy="12" r="9.5" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
-      <polygon points="12,7.5 15.5,10 14.2,14 9.8,14 8.5,10" fill="#0F172A" stroke="#0F172A" strokeWidth="0.5" />
-      <line x1="12" y1="7.5" x2="12" y2="2.5" stroke="#0F172A" strokeWidth="1.3" />
-      <line x1="15.5" y1="10" x2="20.5" y2="8" stroke="#0F172A" strokeWidth="1.3" />
-      <line x1="14.2" y1="14" x2="18" y2="19" stroke="#0F172A" strokeWidth="1.3" />
-      <line x1="9.8" y1="14" x2="6" y2="19" stroke="#0F172A" strokeWidth="1.3" />
-      <line x1="8.5" y1="10" x2="3.5" y2="8" stroke="#0F172A" strokeWidth="1.3" />
-      <path d="M9.5 2.8C10.3 2.6 11.1 2.5 12 2.5C12.9 2.5 13.7 2.6 14.5 2.8L13.8 5.5L10.2 5.5L9.5 2.8Z" fill="#0F172A" />
-      <path d="M21.2 9.5C21.4 10.3 21.5 11.1 21.5 12C21.5 12.8 21.4 13.5 21.2 14.3L18.5 13L18.5 11L21.2 9.5Z" fill="#0F172A" />
-      <path d="M2.8 9.5L5.5 11L5.5 13L2.8 14.3C2.6 13.5 2.5 12.8 2.5 12C2.5 11.1 2.6 10.3 2.8 9.5Z" fill="#0F172A" />
-      <path d="M14.5 21.2C13.7 21.4 12.9 21.5 12 21.5C11.1 21.5 10.3 21.4 9.5 21.2L10.2 18.5L13.8 18.5L14.5 21.2Z" fill="#0F172A" />
-    </svg>
+    <img
+      src="/logo-bird-transparent.png"
+      alt="Logo"
+      className={`${className} object-contain`}
+    />
   );
 }
 
@@ -538,10 +531,22 @@ export default function HomePage() {
     )
   );
 
-  // Kiểm tra quyền Nhân viên & Admin cho Management System
+  // Kiểm tra quyền Chủ sân
+  const isUserChuSan = Boolean(
+    currentUser && (
+      (currentUser.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_') === 'CHU_SAN' ||
+      (currentUser.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_') === 'CHUSAN' ||
+      (currentUser as any).MaVaiTro === 4
+    )
+  );
+
+  const isUserChuSanOrAdmin = Boolean(isUserAdmin || isUserChuSan);
+
+  // Kiểm tra quyền Chủ sân, Nhân viên & Admin cho Management System (POS)
   const isUserStaffOrAdmin = Boolean(
     currentUser && (
       isUserAdmin ||
+      isUserChuSan ||
       (currentUser.vai_tro || '').trim().toUpperCase() === 'NHAN_VIEN' ||
       (currentUser.vai_tro || '').trim().toUpperCase() === 'NHANVIEN' ||
       (currentUser.vai_tro || '').trim().toUpperCase() === 'STAFF' ||
@@ -768,18 +773,21 @@ export default function HomePage() {
         };
         setCurrentUser(normalized);
 
-        // Tự động kiểm tra và đồng bộ avatar mới nhất từ server nếu chưa có avatar
-        if (token && !normalized.anh_dai_dien) {
+        // Luôn đồng bộ vai trò & thông tin mới nhất từ server (cập nhật ngay quyền CHU_SAN sau khi Admin duyệt)
+        if (token) {
           try {
             const res = await fetch(`${API_BASE_URL}/auth/me`, {
               headers: { Authorization: `Bearer ${token}` }
             });
             const data = await res.json();
-            if (data.success && data.data && data.data.anh_dai_dien) {
+            if (data.success && data.data) {
               const updated = {
                 ...normalized,
-                anh_dai_dien: data.data.anh_dai_dien,
-                ho_ten: data.data.ho_ten || normalized.ho_ten
+                ...data.data,
+                anh_dai_dien: data.data.anh_dai_dien || normalized.anh_dai_dien,
+                ho_ten: data.data.ho_ten || normalized.ho_ten,
+                vai_tro: data.data.vai_tro || data.data.TenVaiTro || normalized.vai_tro,
+                MaVaiTro: data.data.MaVaiTro ?? (normalized as any).MaVaiTro
               };
               localStorage.setItem('auth_user', JSON.stringify(updated));
               setCurrentUser(updated);
@@ -2782,7 +2790,7 @@ export default function HomePage() {
           content="Đặt sân bóng đá cỏ nhân tạo 5 người, 7 người, Pickleball và Cầu lông trực tuyến kết nối CSDL SQL Server thời gian thực."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" href="/logo-bird-transparent.png" />
       </Head>
 
       {/* HIỆU ỨNG LOADING VÒNG 12 TRÁI BANH XOAY TRÒN KHI ĐANG TẢI DỮ LIỆU */}
@@ -2843,8 +2851,8 @@ export default function HomePage() {
 
             {/* Logo Thương Hiệu Bên Trái */}
             <a href="#" className="flex items-center gap-3 group shrink-0">
-              <div className="w-10 h-10 rounded-2xl bg-white border border-slate-200 dark:border-slate-800 flex items-center justify-center shadow-lg shadow-emerald-500/10 group-hover:scale-105 transition-transform overflow-hidden">
-                <SoccerBallIcon className="w-6 h-6" />
+              <div className="w-10 h-10 rounded-2xl bg-white border border-slate-200 dark:border-slate-800 flex items-center justify-center shadow-lg shadow-emerald-500/10 group-hover:scale-105 transition-transform overflow-hidden p-1">
+                <SoccerBallIcon className="w-full h-full" />
               </div>
               <div className="hidden sm:block">
                 <div className="flex items-center gap-1">
@@ -2860,13 +2868,13 @@ export default function HomePage() {
             {/* CỤM NÚT PHẢI: NÚT SÁNG/TỐI + ĐĂNG NHẬP (ĐÃ BỎ 2 NÚT ĐẶT SÂN NHANH & TRANG QUẢN TRỊ THEO YÊU CẦU) */}
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
 
-              {/* Nút Chuyển đổi Theme Sáng / Tối */}
+              {/* Nút Chuyển đổi Theme Sáng / Tối (Hiện trên Desktop, trên Mobile chuyển vào menu nổi rút) */}
               <button
                 type="button"
                 onClick={toggleTheme}
                 suppressHydrationWarning
                 title={isDarkMode ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-                className={`p-2 sm:p-2.5 rounded-2xl border transition-all duration-300 flex items-center justify-center group shadow-sm hover:scale-105 active:scale-95 cursor-pointer ${isDarkMode
+                className={`hidden lg:flex p-2 sm:p-2.5 rounded-2xl border transition-all duration-300 items-center justify-center group shadow-sm hover:scale-105 active:scale-95 cursor-pointer ${isDarkMode
                   ? 'bg-slate-900 border-slate-700 text-amber-400 hover:bg-slate-800 hover:border-amber-400/50'
                   : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200 hover:text-emerald-600'
                   }`}
@@ -2935,6 +2943,26 @@ export default function HomePage() {
                         >
                           <LandPlot className="w-4 h-4 text-emerald-500 shrink-0" />
                           <span className="truncate font-black">⚡ Quản Lý Sân (Management System)</span>
+                        </a>
+                      )}
+
+                      {/* Nút đi tới Dashboard Chủ sân cho Chủ sân & Admin trong Dropdown */}
+                      {isUserChuSanOrAdmin && (
+                        <a
+                          href="/chusan-dashboard"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setUserDropdownOpen(false);
+                            router.push('/chusan-dashboard');
+                          }}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-black rounded-xl transition-all text-left cursor-pointer mb-1 shadow-sm ${
+                            isDarkMode 
+                              ? 'text-cyan-300 hover:text-white hover:bg-cyan-900/60 bg-cyan-950/50 border border-cyan-500/40' 
+                              : 'text-cyan-700 hover:text-cyan-950 hover:bg-cyan-100 bg-cyan-50 border border-cyan-300'
+                          }`}
+                        >
+                          <LandPlot className="w-4 h-4 text-cyan-500 shrink-0" />
+                          <span className="truncate">🏟️ Dashboard Chủ Sân</span>
                         </a>
                       )}
 
@@ -3055,6 +3083,13 @@ export default function HomePage() {
                 📅 Đặt sân
               </a>
               <Link
+                href="/ban-do"
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isDarkMode ? 'text-slate-300 hover:text-emerald-400 hover:bg-slate-900/80' : 'text-slate-700 hover:text-emerald-600 hover:bg-slate-200'
+                  }`}
+              >
+                🗺️ Bản Đồ
+              </Link>
+              <Link
                 href="/tin-tuc"
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isDarkMode ? 'text-slate-300 hover:text-emerald-400 hover:bg-slate-900/80' : 'text-slate-700 hover:text-emerald-600 hover:bg-slate-200'
                   }`}
@@ -3090,123 +3125,121 @@ export default function HomePage() {
 
       </header>
 
-      {/* ==================== 1.1 MOBILE & TABLET NAVIGATION DRAWER & OVERLAY ==================== */}
+      {/* ==================== 1.1 FLOATING MOBILE DROPDOWN POPOVER (KIỂU NỔI RÚT GIỐNG LAYOUT MẪU) ==================== */}
       {/* LỚP PHỦ NỀN MỜ (OVERLAY): Click vào ngoài để tự đóng menu */}
+      {isMobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-black/25 backdrop-blur-[2px] z-50 lg:hidden animate-in fade-in duration-200"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* FLOATING CARD NỔI RÚT GỌN DƯỚI THANH HEADER (MOBILE & TABLET: lg:hidden) */}
       <div
-        className={`fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] transition-opacity duration-300 lg:hidden ${
-          isMobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        className={`fixed top-[66px] right-3 sm:right-4 z-50 w-64 max-w-[calc(100vw-24px)] rounded-3xl border shadow-2xl p-4 sm:p-5 lg:hidden transition-all duration-300 ease-out origin-top-right ${
+          isDarkMode
+            ? 'bg-slate-900/95 border-slate-800 text-white shadow-black/60 backdrop-blur-xl'
+            : 'bg-white/95 border-slate-200 text-slate-900 shadow-slate-900/15 backdrop-blur-xl'
+        } ${
+          isMobileMenuOpen
+            ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
+            : 'opacity-0 scale-95 -translate-y-2 pointer-events-none'
         }`}
-        onClick={() => setIsMobileMenuOpen(false)}
-      />
-
-      {/* NGĂN KÉO DRAWER TRƯỢT TỪ MÉP PHẢI */}
-      <aside
-        className={`fixed top-0 right-0 bottom-0 w-72 max-w-[85vw] z-[60] flex flex-col justify-between p-5 transition-transform duration-300 ease-in-out shadow-2xl lg:hidden ${
-          isDarkMode ? 'bg-slate-950 border-l border-slate-800 text-white' : 'bg-white border-l border-slate-200 text-slate-900'
-        } ${isMobileMenuOpen ? 'translate-x-0' : 'translate-x-full'}`}
       >
-        {/* Header của Mobile Drawer */}
-        <div className={`flex items-center justify-between pb-4 border-b ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-slate-950 flex items-center justify-center font-black shadow-md shadow-emerald-500/20">
-              ⚽
-            </div>
-            <div>
-              <div className="flex items-center gap-1">
-                <span className={`text-base font-black tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-950'}`}>SPORT</span>
-                <span className="text-base font-black tracking-tight text-emerald-500">247</span>
-              </div>
-              <p className="text-[9px] uppercase font-bold tracking-widest text-emerald-500 -mt-0.5">Menu Điều Hướng</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsMobileMenuOpen(false)}
-            className={`p-2 rounded-xl transition-colors cursor-pointer ${
-              isDarkMode ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-600 hover:text-slate-950 hover:bg-slate-100'
-            }`}
-            aria-label="Đóng menu"
-          >
-            <X className="w-5 h-5 stroke-[2.5]" />
-          </button>
-        </div>
-
         {/* Danh sách Links điều hướng chính */}
-        <nav className="flex-1 overflow-y-auto py-4 space-y-1.5">
+        <nav className="flex flex-col space-y-1">
           <a
             href="#hero"
             onClick={() => setIsMobileMenuOpen(false)}
-            className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-extrabold transition-all ${
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-black transition-all ${
               isDarkMode
-                ? 'text-slate-100 hover:text-emerald-400 hover:bg-slate-900/90'
-                : 'text-slate-900 hover:text-emerald-600 hover:bg-emerald-50/80'
+                ? 'text-slate-200 hover:text-emerald-400 hover:bg-slate-800/80 active:bg-slate-800'
+                : 'text-slate-800 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100'
             }`}
           >
-            <span className="text-base">🏠</span>
             <span>Trang chủ</span>
           </a>
           <a
             href="#ma-tran-lich-san"
             onClick={() => setIsMobileMenuOpen(false)}
-            className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-extrabold transition-all ${
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-black transition-all ${
               isDarkMode
-                ? 'text-slate-100 hover:text-emerald-400 hover:bg-slate-900/90'
-                : 'text-slate-900 hover:text-emerald-600 hover:bg-emerald-50/80'
+                ? 'text-slate-200 hover:text-emerald-400 hover:bg-slate-800/80 active:bg-slate-800'
+                : 'text-slate-800 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100'
             }`}
           >
-            <span className="text-base">📅</span>
             <span>Đặt sân</span>
           </a>
           <Link
-            href="/tin-tuc"
+            href="/ban-do"
             onClick={() => setIsMobileMenuOpen(false)}
-            className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-extrabold transition-all ${
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-black transition-all ${
               isDarkMode
-                ? 'text-slate-100 hover:text-emerald-400 hover:bg-slate-900/90'
-                : 'text-slate-900 hover:text-emerald-600 hover:bg-emerald-50/80'
+                ? 'text-slate-200 hover:text-emerald-400 hover:bg-slate-800/80 active:bg-slate-800'
+                : 'text-slate-800 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100'
             }`}
           >
-            <span className="text-base">📰</span>
-            <span>Tin Tức</span>
+            <span>Bản Đồ</span>
+          </Link>
+          <Link
+            href="/tin-tuc"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-black transition-all ${
+              isDarkMode
+                ? 'text-slate-200 hover:text-emerald-400 hover:bg-slate-800/80 active:bg-slate-800'
+                : 'text-slate-800 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100'
+            }`}
+          >
+            <span>Tin tức</span>
           </Link>
           <Link
             href="/about-us"
             onClick={() => setIsMobileMenuOpen(false)}
-            className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-extrabold transition-all ${
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-black transition-all ${
               isDarkMode
-                ? 'text-slate-100 hover:text-emerald-400 hover:bg-slate-900/90'
-                : 'text-slate-900 hover:text-emerald-600 hover:bg-emerald-50/80'
+                ? 'text-slate-200 hover:text-emerald-400 hover:bg-slate-800/80 active:bg-slate-800'
+                : 'text-slate-800 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100'
             }`}
           >
-            <span className="text-base">ℹ️</span>
-            <span>About Us</span>
+            <span>Giới thiệu</span>
           </Link>
           <Link
             href="/lien-he"
             onClick={() => setIsMobileMenuOpen(false)}
-            className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-extrabold transition-all ${
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-black transition-all ${
               isDarkMode
-                ? 'text-slate-100 hover:text-emerald-400 hover:bg-slate-900/90'
-                : 'text-slate-900 hover:text-emerald-600 hover:bg-emerald-50/80'
+                ? 'text-slate-200 hover:text-emerald-400 hover:bg-slate-800/80 active:bg-slate-800'
+                : 'text-slate-800 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100'
             }`}
           >
-            <span className="text-base">📞</span>
-            <span>Liên Hệ</span>
+            <span>Liên hệ</span>
           </Link>
 
           {isUserStaffOrAdmin && (
             <a
               href="/management-system"
               onClick={() => setIsMobileMenuOpen(false)}
-              className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-black transition-all border ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition-all border mt-1 ${
                 isDarkMode
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25'
-                  : 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
               }`}
             >
-              <span>⚡</span>
-              <span>Quản Lý Sân (POS)</span>
+              <span>⚡ Quản Lý Sân (POS)</span>
+            </a>
+          )}
+
+          {isUserChuSanOrAdmin && (
+            <a
+              href="/chusan-dashboard"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition-all border ${
+                isDarkMode
+                  ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/25'
+                  : 'bg-cyan-50 border-cyan-300 text-cyan-800 hover:bg-cyan-100'
+              }`}
+            >
+              <span>🏟️ Dashboard Chủ Sân</span>
             </a>
           )}
 
@@ -3214,54 +3247,36 @@ export default function HomePage() {
             <a
               href="/Dashboard"
               onClick={() => setIsMobileMenuOpen(false)}
-              className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-black transition-all border ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition-all border ${
                 isDarkMode
-                  ? 'bg-purple-500/15 border-purple-500/30 text-purple-400 hover:bg-purple-500/25'
-                  : 'bg-purple-50 border-purple-300 text-purple-950 hover:bg-purple-100'
+                  ? 'bg-purple-500/15 border-purple-500/30 text-purple-300 hover:bg-purple-500/25'
+                  : 'bg-purple-50 border-purple-300 text-purple-800 hover:bg-purple-100'
               }`}
             >
-              <span>🛡️</span>
-              <span>Trang Quản Trị (Dashboard)</span>
+              <span>🛡️ Dashboard Admin</span>
             </a>
           )}
         </nav>
 
-        {/* Footer Mobile Drawer (Người dùng / Đăng nhập) */}
-        <div className={`pt-4 border-t ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-          {currentUser ? (
-            <div className="space-y-2.5">
-              <div className={`flex items-center gap-3 p-2.5 rounded-2xl border ${
-                isDarkMode
-                  ? 'bg-slate-900/90 border-slate-800'
-                  : 'bg-slate-100 border-slate-300 text-slate-900'
-              }`}>
-                {currentUser.anh_dai_dien ? (
-                  <img
-                    src={currentUser.anh_dai_dien}
-                    alt={currentUser.ho_ten || 'Avatar'}
-                    className="w-9 h-9 rounded-full object-cover border border-emerald-500/50 shadow-sm shrink-0"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                      const fallback = e.currentTarget.parentElement?.querySelector('.mobile-avatar-fallback');
-                      if (fallback) (fallback as HTMLElement).style.display = 'flex';
-                    }}
-                  />
-                ) : null}
-                <div
-                  className={`mobile-avatar-fallback w-9 h-9 rounded-full bg-emerald-500 text-slate-950 font-black items-center justify-center text-sm shadow-sm shrink-0 ${
-                    currentUser.anh_dai_dien ? 'hidden' : 'flex'
-                  }`}
-                >
+        {/* Thông tin người dùng nếu đã đăng nhập */}
+        {currentUser && (
+          <div className={`mt-2.5 pt-2.5 border-t space-y-2 ${isDarkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+            <div className="flex items-center gap-2 px-1">
+              {currentUser.anh_dai_dien ? (
+                <img
+                  src={currentUser.anh_dai_dien}
+                  alt={currentUser.ho_ten || 'Avatar'}
+                  className="w-7 h-7 rounded-full object-cover border border-emerald-500/50 shadow-sm shrink-0"
+                />
+              ) : (
+                <div className="w-7 h-7 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">
                   {currentUser.ho_ten ? currentUser.ho_ten.charAt(0).toUpperCase() : 'U'}
                 </div>
-                <div className="overflow-hidden flex-1">
-                  <p className={`text-xs font-black truncate ${isDarkMode ? 'text-white' : 'text-slate-950'}`}>
-                    {currentUser.ho_ten}
-                  </p>
-                  <p className={`text-[11px] font-medium truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                    {currentUser.email}
-                  </p>
-                </div>
+              )}
+              <div className="overflow-hidden flex-1">
+                <p className={`text-xs font-black truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                  {currentUser.ho_ten}
+                </p>
               </div>
               <button
                 type="button"
@@ -3269,37 +3284,51 @@ export default function HomePage() {
                   setIsMobileMenuOpen(false);
                   setIsLogoutConfirmOpen(true);
                 }}
-                className={`w-full py-2.5 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 ${
-                  isDarkMode
-                    ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30'
-                    : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                className={`p-1.5 rounded-lg border text-rose-500 transition-colors cursor-pointer ${
+                  isDarkMode ? 'border-rose-900/60 bg-rose-500/10 hover:bg-rose-500/20' : 'border-rose-200 bg-rose-50 hover:bg-rose-100'
                 }`}
+                title="Đăng xuất"
               >
-                <LogOut className="w-4 h-4 stroke-[2.5]" />
-                <span>Đăng xuất</span>
+                <LogOut className="w-3.5 h-3.5" />
               </button>
             </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  setLoginInitialRegister(false);
-                  setIsLoginModalOpen(true);
-                }}
-                className={`w-full py-2.5 px-3 rounded-xl text-xs font-black border cursor-pointer text-center transition-all ${
-                  isDarkMode
-                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-400 shadow-md shadow-emerald-500/20'
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600 shadow-md shadow-emerald-600/20'
-                }`}
-              >
-                Đăng nhập
-              </button>
-            </div>
-          )}
+          </div>
+        )}
+
+        {/* Thanh công cụ đáy card: Nút Đổi Theme Sáng/Tối + Nút Quả Địa Cầu Ngôn Ngữ (Chuẩn 100% Layout Mẫu Đỏ) */}
+        <div className={`mt-3 pt-3 border-t flex items-center gap-2.5 ${isDarkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className={`w-11 h-11 rounded-2xl border flex items-center justify-center transition-all cursor-pointer shadow-sm hover:scale-105 active:scale-95 ${
+              isDarkMode
+                ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700'
+                : 'bg-[#faf6ee] border-amber-200/60 text-slate-700 hover:bg-[#f5ede0]'
+            }`}
+            title={isDarkMode ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+          >
+            {isDarkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-slate-700" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerToast({
+                type: 'info',
+                message: '🌐 Hệ thống hiện đang hỗ trợ Tiếng Việt (Mặc định).',
+              });
+            }}
+            className={`w-11 h-11 rounded-2xl border flex items-center justify-center transition-all cursor-pointer shadow-sm hover:scale-105 active:scale-95 ${
+              isDarkMode
+                ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                : 'bg-[#faf6ee] border-amber-200/60 text-slate-700 hover:bg-[#f5ede0]'
+            }`}
+            title="Ngôn ngữ: Tiếng Việt"
+          >
+            <Globe className="w-5 h-5" />
+          </button>
         </div>
-      </aside>
+      </div>
 
       <main className="pt-16 lg:pt-28 w-full max-w-full overflow-hidden">
         {/* =====================================================================

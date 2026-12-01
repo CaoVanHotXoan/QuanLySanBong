@@ -151,14 +151,22 @@ export const layDanhSachLichCoDinh = async (params: {
     trang_thai?: string;
     ma_san?: number;
     tu_khoa?: string;
+    ma_chu_san?: number;
+    ma_co_so?: number;
 }) => {
     const pool = await poolPromise;
     try {
-        const result = await pool.request()
+        const request = pool.request()
             .input('trang_thai', sql.VarChar(30), params.trang_thai || null)
             .input('ma_san', sql.Int, params.ma_san || null)
-            .input('tu_khoa', sql.NVarChar(100), params.tu_khoa || null)
-            .execute('sp_LayDanhSachLichCoDinh');
+            .input('tu_khoa', sql.NVarChar(100), params.tu_khoa || null);
+        if (params.ma_chu_san && params.ma_chu_san > 0) {
+            request.input('ma_chu_san', sql.Int, params.ma_chu_san);
+        }
+        if (params.ma_co_so && params.ma_co_so > 0) {
+            request.input('ma_co_so', sql.Int, params.ma_co_so);
+        }
+        const result = await request.execute('sp_LayDanhSachLichCoDinh');
         return result.recordset || [];
     } catch (e) {
         const result = await pool.request().query(`
