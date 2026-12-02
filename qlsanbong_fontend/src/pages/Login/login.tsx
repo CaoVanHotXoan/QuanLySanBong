@@ -8,6 +8,7 @@ import { useGoogleLogin } from "@react-oauth/google";
 export interface AuthUser {
   id?: number;
   ho_ten: string;
+  ten_dang_nhap?: string;
   email: string;
   so_dien_thoai?: string;
   dia_chi?: string;

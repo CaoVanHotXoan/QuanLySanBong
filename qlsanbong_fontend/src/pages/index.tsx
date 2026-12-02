@@ -93,6 +93,7 @@ interface PayOSData {
   qrCode: string;
   paymentLinkId?: string;
   status: string;
+  kenh_thu?: string;
 }
 
 

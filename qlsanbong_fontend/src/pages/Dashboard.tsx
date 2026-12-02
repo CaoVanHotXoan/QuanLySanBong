@@ -167,7 +167,7 @@ export interface SanBong {
   ten_loai?: string;
   hinh_anh: string;
   don_gia_phut: number;
-  trang_thai: 'SAN_SANG' | 'BAO_TRI';
+  trang_thai: 'SAN_SANG' | 'BAO_TRI' | 'KHOA_SAN';
   tien_ich?: string | null;
 }
 
@@ -648,7 +648,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
 
   // State Đa Chủ Sân & Quản trị Sàn
   const [ownerCoSoList, setOwnerCoSoList] = useState<any[]>([]);
-  const [selectedOwnerCoSoId, setSelectedOwnerCoSoId] = useState<number>(1);
+  const [selectedOwnerCoSoId, setSelectedOwnerCoSoId] = useState<number | null>(1);
   const [adminSanStats, setAdminSanStats] = useState<any>(null);
   const [adminChuSanList, setAdminChuSanList] = useState<any[]>([]);
   const [adminYeuCauChuSan, setAdminYeuCauChuSan] = useState<any[]>([]);
@@ -2117,7 +2117,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           key,
           ten_khach_hang: name || 'Khách hàng',
           so_dien_thoai: phone || 'Chưa có SĐT',
-          email: u.email,
+          email: u.email || undefined,
           ma_nguoi_dung: u.id,
           totalBookings: 0
         });
@@ -6251,7 +6251,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     );
                   })()}
                   <select
-                    value={selectedOwnerCoSoId}
+                    value={selectedOwnerCoSoId ?? ''}
                     onChange={(e) => {
                       const newId = Number(e.target.value);
                       setSelectedOwnerCoSoId(newId);

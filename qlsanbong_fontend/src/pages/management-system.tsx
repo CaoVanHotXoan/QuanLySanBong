@@ -84,10 +84,12 @@ interface LoaiSan {
 
 interface SanBong {
   id: number;
+  ma_co_so?: number;
   ma_loai_san: number;
   ten_san: string;
   ten_loai: string;
   don_gia_phut: number;
+  gia_mac_dinh?: number;
   hinh_anh?: string;
   mo_ta?: string;
   trang_thai: 'SAN_SANG' | 'BAO_TRI';
