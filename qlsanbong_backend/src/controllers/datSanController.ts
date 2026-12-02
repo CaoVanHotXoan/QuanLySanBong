@@ -146,12 +146,37 @@ export const layDanhSachLoaiSan = async (req: AuthRequest, res: Response) => {
 };
 
 /**
- * 2b. Thêm loại sân mới (Admin Dashboard)
+ * Kiểm tra quyền Quản trị viên Sàn (Admin) để cấu hình danh mục dùng chung (như Loại Sân)
+ */
+const isPlatformAdmin = (user?: any): boolean => {
+    if (!user) return false;
+    const role = String(user.vai_tro || '').trim().toUpperCase();
+    const email = String(user.email || '').trim().toLowerCase();
+    const maVaiTro = Number((user as any).MaVaiTro);
+    return (
+        role === 'ADMIN' ||
+        role === 'QUAN_TRI_VIEN' ||
+        role === 'QUANTRIVIEN' ||
+        maVaiTro === 1 ||
+        email === 'admin@gmail.com' ||
+        email === 'xoancao2.0@gmail.com'
+    );
+};
+
+/**
+ * 2b. Thêm loại sân mới (Admin Dashboard - Chỉ Admin Sàn)
  * Method: POST /api/dat-san/loai-san
  * Procedure: sp_ThemLoaiSan
  */
 export const themLoaiSan = async (req: AuthRequest, res: Response) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Chỉ Quản trị viên (Admin) mới có quyền thêm Loại Sân!'
+            });
+        }
+
         const { ten_loai, mo_ta, trang_thai, icon } = req.body;
         if (!ten_loai || !ten_loai.trim()) {
             return res.status(400).json({
@@ -170,6 +195,11 @@ export const themLoaiSan = async (req: AuthRequest, res: Response) => {
 
         memoryCache.del('danh_sach_loai_san');
         memoryCache.delPrefix('danh_sach_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated', { entity: 'loai_san' });
+            io.emit('pitch_updated');
+        }
         return res.status(201).json({
             success: true,
             message: 'Thêm loại sân mới thành công!',
@@ -185,12 +215,19 @@ export const themLoaiSan = async (req: AuthRequest, res: Response) => {
 };
 
 /**
- * 2c. Sửa thông tin loại sân (Admin Dashboard)
+ * 2c. Sửa thông tin loại sân (Admin Dashboard - Chỉ Admin Sàn)
  * Method: PUT /api/dat-san/loai-san/:id
  * Procedure: sp_SuaLoaiSan
  */
 export const suaLoaiSan = async (req: AuthRequest, res: Response) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Chỉ Quản trị viên (Admin) mới có quyền sửa Loại Sân!'
+            });
+        }
+
         const id = String(req.params.id);
         const { ten_loai, mo_ta, trang_thai, icon } = req.body;
         if (!ten_loai || !ten_loai.trim()) {
@@ -206,11 +243,16 @@ export const suaLoaiSan = async (req: AuthRequest, res: Response) => {
             .input('ten_loai', sql.NVarChar(50), ten_loai.trim())
             .input('mo_ta', sql.NVarChar(sql.MAX), mo_ta !== undefined ? (mo_ta ? mo_ta.trim() : null) : null)
             .input('trang_thai', sql.Bit, trang_thai !== false ? 1 : 0)
-            .input('icon', sql.NVarChar(500), icon !== undefined ? (icon ? icon.trim() : null) : null)
+            .input('icon', sql.NVarChar(500), icon !== undefined ? (icon ? icon.trim() : '') : null)
             .execute('sp_SuaLoaiSan');
 
         memoryCache.del('danh_sach_loai_san');
         memoryCache.delPrefix('danh_sach_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated', { entity: 'loai_san' });
+            io.emit('pitch_updated');
+        }
         return res.status(200).json({
             success: true,
             message: 'Cập nhật loại sân thành công!',
@@ -226,12 +268,19 @@ export const suaLoaiSan = async (req: AuthRequest, res: Response) => {
 };
 
 /**
- * 2d. Xóa loại sân (Admin Dashboard)
+ * 2d. Xóa loại sân (Admin Dashboard - Chỉ Admin Sàn)
  * Method: DELETE /api/dat-san/loai-san/:id
  * Procedure: sp_XoaLoaiSan
  */
 export const xoaLoaiSan = async (req: AuthRequest, res: Response) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Chỉ Quản trị viên (Admin) mới có quyền xóa Loại Sân!'
+            });
+        }
+
         const id = String(req.params.id);
         const pool = await poolPromise;
         await pool.request()
@@ -240,6 +289,11 @@ export const xoaLoaiSan = async (req: AuthRequest, res: Response) => {
 
         memoryCache.del('danh_sach_loai_san');
         memoryCache.delPrefix('danh_sach_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated', { entity: 'loai_san' });
+            io.emit('pitch_updated');
+        }
         return res.status(200).json({
             success: true,
             message: 'Xóa loại sân thành công!'
@@ -329,6 +383,11 @@ export const suaSanBong = async (req: AuthRequest, res: Response) => {
         const result = await reqDb.execute('sp_SuaSanBong');
 
         memoryCache.delPrefix('danh_sach_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('pitch_updated');
+            io.emit('booking_updated');
+        }
         return res.status(200).json({
             success: true,
             message: 'Cập nhật sân bóng thành công!',
@@ -1532,6 +1591,9 @@ export const layTatCaKhungGioAdmin = async (req: AuthRequest, res: Response) => 
  */
 export const themKhungGio = async (req: AuthRequest, res: Response) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin hệ thống mới được quản lý bảng khung giờ!' });
+        }
         const { gio_bat_dau, gio_ket_thuc, nhan_hien_thi, thu_tu, trang_thai } = req.body;
         if (!gio_bat_dau || !gio_ket_thuc || !nhan_hien_thi) {
             return res.status(400).json({
@@ -1570,6 +1632,9 @@ export const themKhungGio = async (req: AuthRequest, res: Response) => {
  */
 export const suaKhungGio = async (req: AuthRequest, res: Response) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin hệ thống mới được quản lý bảng khung giờ!' });
+        }
         const id = String(req.params.id);
         const { gio_bat_dau, gio_ket_thuc, nhan_hien_thi, thu_tu, trang_thai } = req.body;
 
@@ -1604,6 +1669,9 @@ export const suaKhungGio = async (req: AuthRequest, res: Response) => {
  */
 export const xoaKhungGio = async (req: AuthRequest, res: Response) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin hệ thống mới được quản lý bảng khung giờ!' });
+        }
         const id = String(req.params.id);
         const pool = await poolPromise;
         await pool.request()
@@ -1630,6 +1698,9 @@ export const xoaKhungGio = async (req: AuthRequest, res: Response) => {
  */
 export const resetKhungGio = async (req: AuthRequest, res: Response) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin hệ thống mới được quản lý bảng khung giờ!' });
+        }
         const pool = await poolPromise;
         const result = await pool.request().execute('sp_ResetKhungGio');
 

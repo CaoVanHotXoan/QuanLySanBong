@@ -12,10 +12,158 @@
 
 import { Request, Response } from 'express';
 import { sql, poolPromise } from '../config/db';
-import payOS from '../config/payos';
+import payOS, { createPayOSInstance } from '../config/payos';
 import { AuthRequest } from '../types';
 import { cleanTimeForSql } from './datSanController';
 import * as emailService from '../services/emailService';
+
+const isAdminUser = (user?: any): boolean => {
+    if (!user) return false;
+    const role = String(user.vai_tro || '').trim().toUpperCase();
+    const email = String(user.email || '').trim().toLowerCase();
+    const maVaiTro = Number(user.MaVaiTro);
+    return (
+        role === 'ADMIN' ||
+        role === 'QUAN_TRI_VIEN' ||
+        role === 'QUANTRIVIEN' ||
+        maVaiTro === 1 ||
+        email === 'admin@gmail.com' ||
+        email === 'xoancao2.0@gmail.com'
+    );
+};
+
+const maskSecret = (val?: string | null): string => {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    if (s.length <= 8) return '••••••••';
+    return `${s.slice(0, 4)}••••${s.slice(-4)}`;
+};
+
+const parseBookingPayOSMeta = (ghiChu?: string | null): { coSoId: number | null; kenhThu: string | null } => {
+    const text = String(ghiChu || '');
+    const csMatch = text.match(/\bCS:(\d+)\b/i);
+    const kenhMatch = text.match(/\bKENH:(PAYOS_RIENG|SAN_THU_HO)\b/i);
+    return {
+        coSoId: csMatch ? parseInt(csMatch[1], 10) : null,
+        kenhThu: kenhMatch ? kenhMatch[1].toUpperCase() : null
+    };
+};
+
+interface ResolvedPayOSContext {
+    client: any;
+    kenhThu: 'PAYOS_RIENG' | 'SAN_THU_HO';
+    coSoId: number | null;
+    tenCoSo: string | null;
+    tenNganHang: string | null;
+    soTaiKhoan: string | null;
+    tenChuTaiKhoan: string | null;
+}
+
+/**
+ * Xác định PayOS Client theo cơ sở đặt sân:
+ * - Cách 2 (PAYOS_RIENG): Dùng bộ Client ID / API Key / Checksum Key riêng của cơ sở đó -> tiền về thẳng Chủ sân.
+ * - Cách 1 (SAN_THU_HO): Dùng PayOS mặc định của Sàn Sport247 -> tiền vào ví thu hộ để Chủ sân đối soát/rút tiền.
+ */
+const resolveFacilityPayOSContext = async (
+    pool: any,
+    opts: { coSoId?: number | null; maSan?: number | null; maDonDat?: number | null; forcedKenhThu?: string | null }
+): Promise<ResolvedPayOSContext> => {
+    let targetCoSoId = opts.coSoId ? Number(opts.coSoId) : null;
+
+    if (!targetCoSoId && opts.maDonDat) {
+        const rs = await pool.request()
+            .input('did', sql.Int, Number(opts.maDonDat))
+            .query(`
+                SELECT TOP 1 s.ma_co_so
+                FROM Don_Dat_San d
+                LEFT JOIN San s ON d.ma_san = s.id
+                WHERE d.id = @did
+            `);
+        if (rs.recordset?.[0]?.ma_co_so) {
+            targetCoSoId = Number(rs.recordset[0].ma_co_so);
+        }
+    }
+
+    if (!targetCoSoId && opts.maSan) {
+        const rs = await pool.request()
+            .input('sid', sql.Int, Number(opts.maSan))
+            .query('SELECT TOP 1 ma_co_so FROM San WHERE id = @sid');
+        if (rs.recordset?.[0]?.ma_co_so) {
+            targetCoSoId = Number(rs.recordset[0].ma_co_so);
+        }
+    }
+
+    if (targetCoSoId) {
+        try {
+            const cfgRes = await pool.request()
+                .input('ma_co_so', sql.Int, targetCoSoId)
+                .execute('dbo.sp_LayCauHinhThanhToanCoSo');
+            const cfg = cfgRes.recordset?.[0];
+            if (cfg) {
+                const wantDirect = opts.forcedKenhThu
+                    ? opts.forcedKenhThu === 'PAYOS_RIENG'
+                    : cfg.che_do_thanh_toan === 'PAYOS_RIENG';
+                if (wantDirect && cfg.payos_client_id && cfg.payos_api_key && cfg.payos_checksum_key) {
+                    const facilityClient = createPayOSInstance(cfg.payos_client_id, cfg.payos_api_key, cfg.payos_checksum_key);
+                    if (facilityClient) {
+                        return {
+                            client: facilityClient,
+                            kenhThu: 'PAYOS_RIENG',
+                            coSoId: targetCoSoId,
+                            tenCoSo: cfg.ten_co_so || null,
+                            tenNganHang: cfg.ten_ngan_hang || null,
+                            soTaiKhoan: cfg.so_tai_khoan || null,
+                            tenChuTaiKhoan: cfg.ten_chu_tai_khoan || null
+                        };
+                    }
+                }
+                return {
+                    client: payOS,
+                    kenhThu: 'SAN_THU_HO',
+                    coSoId: targetCoSoId,
+                    tenCoSo: cfg.ten_co_so || null,
+                    tenNganHang: cfg.ten_ngan_hang || null,
+                    soTaiKhoan: cfg.so_tai_khoan || null,
+                    tenChuTaiKhoan: cfg.ten_chu_tai_khoan || null
+                };
+            }
+        } catch (err: any) {
+            console.warn('⚠️ Không đọc được cấu hình PayOS cơ sở, dùng PayOS Sàn mặc định:', err.message);
+        }
+    }
+
+    return {
+        client: payOS,
+        kenhThu: 'SAN_THU_HO',
+        coSoId: targetCoSoId,
+        tenCoSo: null,
+        tenNganHang: null,
+        soTaiKhoan: null,
+        tenChuTaiKhoan: null
+    };
+};
+
+const getPayOSLink = async (client: any, numOrderCode: number) => {
+    if (!client) return null;
+    if (client.paymentRequests && typeof client.paymentRequests.get === 'function') {
+        return client.paymentRequests.get(numOrderCode);
+    }
+    if (typeof client.getPaymentLinkInformation === 'function') {
+        return client.getPaymentLinkInformation(numOrderCode);
+    }
+    return null;
+};
+
+const createPayOSLink = async (client: any, payload: any) => {
+    if (!client) return null;
+    if (client.paymentRequests && typeof client.paymentRequests.create === 'function') {
+        return client.paymentRequests.create(payload);
+    }
+    if (typeof client.createPaymentLink === 'function') {
+        return client.createPaymentLink(payload);
+    }
+    return null;
+};
 
 /**
  * Hàm làm sạch nội dung sao kê ngân hàng:
@@ -128,6 +276,13 @@ export const thanhToanDon = async (req: AuthRequest, res: Response) => {
  */
 export const taoThanhToanPayOS = async (req: AuthRequest, res: Response) => {
     try {
+        if (!req.user?.id) {
+            return res.status(401).json({
+                success: false,
+                message: 'Vui lòng đăng nhập tài khoản trước khi đặt sân online!'
+            });
+        }
+
         if (!payOS) {
             return res.status(500).json({
                 success: false,
@@ -139,14 +294,13 @@ export const taoThanhToanPayOS = async (req: AuthRequest, res: Response) => {
             ma_don_dat,
             bookingData,
             so_tien,
-            loai_thanh_toan,
-            ho_ten,
-            so_dien_thoai,
-            ma_nguoi_dung,
-            email
+            amount: bodyAmount,
+            tong_tien: bodyTongTien,
+            ghi_chu: bodyGhiChu,
+            loai_thanh_toan
         } = req.body;
 
-        const amount = Math.round(Number(so_tien) || 10000);
+        const amount = Math.round(Number(so_tien ?? bodyAmount) || 0);
         if (amount <= 0) {
             return res.status(400).json({
                 success: false,
@@ -155,10 +309,61 @@ export const taoThanhToanPayOS = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
-        let finalDonDatId = ma_don_dat ? parseInt(ma_don_dat, 10) : null;
+        const userDbRes = await pool.request()
+            .input('uid', sql.Int, Number(req.user.id))
+            .query('SELECT TOP 1 id, ho_ten, so_dien_thoai, email FROM Nguoi_Dung WHERE id = @uid');
 
-        // Nếu tạo đơn mới trước khi thanh toán -> Thực thi Procedure sp_DatSan
-        if (!finalDonDatId && bookingData) {
+        if (!userDbRes.recordset || userDbRes.recordset.length === 0) {
+            return res.status(401).json({
+                success: false,
+                message: 'Tài khoản đăng nhập không tồn tại. Vui lòng đăng nhập lại!'
+            });
+        }
+
+        const authDbUser = userDbRes.recordset[0];
+        const ma_nd: number = Number(authDbUser.id);
+        const ten_khach: string = (authDbUser.ho_ten || 'Khách Đặt Sân').trim();
+        const sdt_khach: string = (authDbUser.so_dien_thoai || '0900000000').trim();
+
+        // Kiểm tra không cho phép thanh toán gộp nhiều cơ sở khác nhau trong 1 lần quét QR
+        if (Array.isArray(req.body.danh_sach_san) && req.body.danh_sach_san.length > 1) {
+            const pitchIds = Array.from(new Set(req.body.danh_sach_san.map((s: any) => Number(s.ma_san)).filter(Boolean)));
+            if (pitchIds.length > 1) {
+                const csCheck = await pool.request()
+                    .query(`SELECT DISTINCT ma_co_so FROM San WHERE id IN (${pitchIds.join(',')})`);
+                const distinctCs = (csCheck.recordset || []).map((r: any) => r.ma_co_so).filter(Boolean);
+                if (distinctCs.length > 1) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Vui lòng đặt các sân thuộc cùng một cơ sở trong một lần thanh toán để tiền chuyển đúng tài khoản chủ sân!'
+                    });
+                }
+            }
+        }
+
+        let finalDonDatId = ma_don_dat ? parseInt(ma_don_dat, 10) : null;
+        const firstPitchId = Array.isArray(req.body.danh_sach_san) && req.body.danh_sach_san[0]?.ma_san
+            ? Number(req.body.danh_sach_san[0].ma_san)
+            : (bookingData?.ma_san ? Number(bookingData.ma_san) : null);
+        const explicitCoSoId = req.body.ma_co_so ? Number(req.body.ma_co_so) : (bookingData?.ma_co_so ? Number(bookingData.ma_co_so) : null);
+
+        // Xác định ngữ cảnh PayOS theo cơ sở (Cách 1 thu hộ Sàn hoặc Cách 2 PayOS riêng của Chủ sân)
+        const payOSCtx = await resolveFacilityPayOSContext(pool, {
+            coSoId: explicitCoSoId,
+            maSan: firstPitchId,
+            maDonDat: finalDonDatId
+        });
+
+        if (!payOSCtx.client) {
+            return res.status(500).json({
+                success: false,
+                message: 'Cổng thanh toán PayOS chưa được cấu hình cho cơ sở này hoặc máy chủ!'
+            });
+        }
+
+        // Nếu tạo đơn mới trước khi thanh toán -> Thực thi Procedure sp_DatNhieuSan hoặc sp_DatSan
+        const hasMultiCourts = Array.isArray(req.body.danh_sach_san) && req.body.danh_sach_san.length > 0;
+        if (!finalDonDatId && (bookingData || hasMultiCourts)) {
             const {
                 ma_san,
                 ngay_da,
@@ -167,84 +372,23 @@ export const taoThanhToanPayOS = async (req: AuthRequest, res: Response) => {
                 tien_san,
                 tong_tien,
                 ghi_chu
-            } = bookingData;
-
-            // Xác định người dùng: Ưu tiên mã người dùng đăng nhập hiện tại
-            let ma_nd: number | null = (req.user?.id) || ma_nguoi_dung || bookingData?.ma_nguoi_dung || null;
-            const userEmail = (email && email.trim()) ? email.trim() : (bookingData?.email || req.user?.email || null);
-            const ten_khach = (ho_ten && ho_ten.trim()) ? ho_ten.trim() : (bookingData.ho_ten || 'Khách Đặt Sân');
-            const sdt_khach = (so_dien_thoai && so_dien_thoai.trim()) ? so_dien_thoai.trim() : (bookingData.so_dien_thoai || '0900000000');
-
-            if (ma_nd) {
-                const userCheckById = await pool.request()
-                    .input('uid', sql.Int, ma_nd)
-                    .query('SELECT TOP 1 id, so_dien_thoai, ho_ten FROM Nguoi_Dung WHERE id = @uid');
-                if (userCheckById.recordset && userCheckById.recordset.length > 0) {
-                    ma_nd = userCheckById.recordset[0].id;
-                    if (sdt_khach && (!userCheckById.recordset[0].so_dien_thoai || userCheckById.recordset[0].so_dien_thoai !== sdt_khach)) {
-                        await pool.request()
-                            .input('uid', sql.Int, ma_nd)
-                            .input('sdt', sql.VarChar(20), sdt_khach)
-                            .query('UPDATE Nguoi_Dung SET so_dien_thoai = @sdt WHERE id = @uid');
-                    }
-                } else {
-                    ma_nd = null;
-                }
-            }
-
-            // Nếu chưa có, tìm theo email
-            if (!ma_nd && userEmail) {
-                const userByEmail = await pool.request()
-                    .input('mail', sql.VarChar(255), userEmail)
-                    .query('SELECT TOP 1 id FROM Nguoi_Dung WHERE LOWER(email) = LOWER(@mail)');
-                if (userByEmail.recordset && userByEmail.recordset.length > 0) {
-                    ma_nd = userByEmail.recordset[0].id;
-                }
-            }
-
-            // Nếu vẫn chưa có, kiểm tra số điện thoại người dùng đã có
-            if (!ma_nd && sdt_khach) {
-                const userCheck = await pool.request()
-                    .input('sdt', sql.VarChar(20), sdt_khach)
-                    .query('SELECT TOP 1 id FROM Nguoi_Dung WHERE so_dien_thoai = @sdt');
-
-                if (userCheck.recordset && userCheck.recordset.length > 0) {
-                    ma_nd = userCheck.recordset[0].id;
-                }
-            }
-
-            // Nếu vẫn chưa có, tạo người dùng mới qua Stored Procedure sp_ThemNguoiDung
-            if (!ma_nd) {
-                const uniqueEmail = userEmail || `khach_${Date.now()}_${Math.floor(Math.random() * 1000)}@sport247.vn`;
-                const newUserRes = await pool.request()
-                    .input('ho_ten', sql.NVarChar(100), ten_khach)
-                    .input('email', sql.VarChar(255), uniqueEmail)
-                    .input('so_dien_thoai', sql.VarChar(15), sdt_khach.substring(0, 10))
-                    .input('mat_khau', sql.VarChar(255), '$2a$10$XwJkh09J4g1aUonHEMVhM.87Nd5qqBLSTC6G1XUQacB0F6RySPQJi')
-                    .input('vai_tro', sql.VarChar(50), 'KHACH_HANG')
-                    .input('MaVaiTro', sql.Int, 3)
-                    .execute('sp_ThemNguoiDung');
-
-                if (newUserRes.recordset && newUserRes.recordset[0]) {
-                    ma_nd = newUserRes.recordset[0].id;
-                }
-            }
-
-            if (!ma_nd) ma_nd = 1;
+            } = bookingData || {};
 
             const isTraHet = (loai_thanh_toan === 'TRA_HET');
             const initialStatus = 'CHO_THANH_TOAN';
 
-            if (req.body.danh_sach_san && Array.isArray(req.body.danh_sach_san) && req.body.danh_sach_san.length > 0) {
+            if (hasMultiCourts) {
+                const tongTienFinal = tong_tien ?? bodyTongTien;
+                const ghiChuFinal = ghi_chu ?? bodyGhiChu;
                 // Đặt nhiều sân cùng lúc qua sp_DatNhieuSan
                 const datNhieuResult = await pool.request()
                     .input('ma_nguoi_dung', sql.Int, ma_nd)
                     .input('ho_ten', sql.NVarChar(100), ten_khach || 'Khách đặt nhiều sân')
                     .input('so_dien_thoai', sql.VarChar(15), sdt_khach || '0900000000')
-                    .input('tong_tien', sql.Decimal(10, 2), tong_tien ? parseFloat(tong_tien) : Number(amount))
+                    .input('tong_tien', sql.Decimal(10, 2), tongTienFinal ? parseFloat(tongTienFinal) : Number(amount))
                     .input('phuong_thuc', sql.VarChar(20), 'CHUYEN_KHOAN')
                     .input('trang_thai', sql.VarChar(30), initialStatus)
-                    .input('ghi_chu', sql.NVarChar(sql.MAX), ghi_chu || `PayOS VietQR MB Bank Nhiều Sân - ${isTraHet ? '100%' : '30%'}`)
+                    .input('ghi_chu', sql.NVarChar(sql.MAX), ghiChuFinal || `PayOS VietQR MB Bank Nhiều Sân - ${isTraHet ? '100%' : '30%'}`)
                     .input('danh_sach_san', sql.NVarChar(sql.MAX), JSON.stringify(req.body.danh_sach_san))
                     .input('dich_vu_chon', sql.NVarChar(sql.MAX), req.body.dich_vu_chon ? JSON.stringify(req.body.dich_vu_chon) : null)
                     .execute('sp_DatNhieuSan');
@@ -293,12 +437,12 @@ export const taoThanhToanPayOS = async (req: AuthRequest, res: Response) => {
         const orderCode = Number(String(Date.now()).slice(-6) + Math.floor(Math.random() * 90 + 10));
         const description = `DS${finalDonDatId || orderCode}`.slice(0, 25);
 
-        // Lưu orderCode vào ghi chú đơn để dễ dàng tra cứu khi Webhook gọi về
+        // Lưu orderCode + ngữ cảnh cơ sở & kênh thu vào ghi chú đơn để Polling/Webhook tra cứu đúng PayOS
         if (finalDonDatId) {
             try {
                 await pool.request()
                     .input('id', sql.Int, finalDonDatId)
-                    .input('orderCodeStr', sql.NVarChar(100), ` | PayOS #${orderCode}`)
+                    .input('orderCodeStr', sql.NVarChar(150), ` | PayOS #${orderCode} | CS:${payOSCtx.coSoId || 0} | KENH:${payOSCtx.kenhThu}`)
                     .query(`UPDATE Don_Dat_San SET ghi_chu = ISNULL(ghi_chu, '') + @orderCodeStr WHERE id = @id`);
             } catch (errDb: any) {
                 console.warn('⚠️ Không thể update ghi chú orderCode:', errDb.message);
@@ -309,7 +453,7 @@ export const taoThanhToanPayOS = async (req: AuthRequest, res: Response) => {
         const cancelUrl = `${frontendUrl}/?payment=cancel&orderCode=${orderCode}`;
         const returnUrl = `${frontendUrl}/?payment=success&orderCode=${orderCode}`;
 
-        // Khởi tạo link thanh toán PayOS VietQR
+        // Khởi tạo link thanh toán PayOS VietQR (dùng PayOS riêng của Chủ sân hoặc PayOS Sàn)
         const payload = {
             orderCode,
             amount,
@@ -325,27 +469,29 @@ export const taoThanhToanPayOS = async (req: AuthRequest, res: Response) => {
             ]
         };
 
-        let paymentResult: any = null;
-        if (payOS.paymentRequests && typeof payOS.paymentRequests.create === 'function') {
-            paymentResult = await payOS.paymentRequests.create(payload);
-        } else if (typeof payOS.createPaymentLink === 'function') {
-            paymentResult = await payOS.createPaymentLink(payload);
-        }
+        const paymentResult = await createPayOSLink(payOSCtx.client, payload);
 
-        console.log(`💳 [PayOS Stored Procedure Created]: Đơn #${finalDonDatId} -> OrderCode: ${orderCode}, Số tiền: ${amount} VND`);
+        console.log(`💳 [PayOS ${payOSCtx.kenhThu}]: Đơn #${finalDonDatId} (Cơ sở #${payOSCtx.coSoId || 'N/A'}) -> OrderCode: ${orderCode}, Số tiền: ${amount} VND`);
 
         return res.status(200).json({
             success: true,
-            message: 'Tạo mã thanh toán VietQR PayOS (MB Bank) thành công!',
+            message: payOSCtx.kenhThu === 'PAYOS_RIENG'
+                ? `Tạo mã VietQR trực tiếp về Chủ sân (${payOSCtx.tenCoSo || 'Cơ sở đối tác'}) thành công!`
+                : 'Tạo mã thanh toán VietQR qua cổng thu hộ Sport247 thành công!',
             data: {
                 orderCode,
                 ma_don_dat: finalDonDatId,
+                ma_co_so: payOSCtx.coSoId,
+                ten_co_so: payOSCtx.tenCoSo,
+                kenh_thu: payOSCtx.kenhThu,
                 amount: paymentResult?.amount || amount,
                 description: paymentResult?.description || description,
-                accountNumber: paymentResult?.accountNumber || 'VQRQAMKSW8778',
-                accountName: paymentResult?.accountName || 'CAO VAN HOT XOAN',
+                accountNumber: paymentResult?.accountNumber || payOSCtx.soTaiKhoan || 'VQRQAMKSW8778',
+                accountName: paymentResult?.accountName || payOSCtx.tenChuTaiKhoan || 'CAO VAN HOT XOAN',
                 bin: paymentResult?.bin || '970422',
-                bankName: 'MB Bank (Ngân hàng TMCP Quân Đội)',
+                bankName: payOSCtx.kenhThu === 'PAYOS_RIENG' && payOSCtx.tenNganHang
+                    ? payOSCtx.tenNganHang
+                    : 'MB Bank (Cổng Thu Hộ Sport247)',
                 checkoutUrl: paymentResult?.checkoutUrl,
                 qrCode: paymentResult?.qrCode,
                 paymentLinkId: paymentResult?.paymentLinkId || paymentResult?.id,
@@ -373,6 +519,114 @@ export const taoThanhToanPayOS = async (req: AuthRequest, res: Response) => {
  * 3. Bắn sự kiện Socket.io: 'payment_success' (báo khách thanh toán xong) & 'booking_updated' (báo cập nhật ma trận lịch).
  * ===================================================================================
  */
+const findBookingByPayOSOrder = async (pool: any, orderCode: string | number, fallbackDesc?: string) => {
+    let donDatId: number | null = null;
+    const matchId = String(fallbackDesc || '').match(/DS(\d+)/i);
+    if (matchId && matchId[1]) {
+        donDatId = parseInt(matchId[1], 10);
+    }
+
+    const byOrder = await pool.request()
+        .input('searchStr', sql.NVarChar(100), `%PayOS #${orderCode}%`)
+        .query(`
+            SELECT TOP 1 d.id, d.ghi_chu, s.ma_co_so
+            FROM Don_Dat_San d
+            LEFT JOIN San s ON d.ma_san = s.id
+            WHERE d.ghi_chu LIKE @searchStr
+            ORDER BY d.id DESC
+        `);
+
+    if (byOrder.recordset && byOrder.recordset[0]) {
+        const row = byOrder.recordset[0];
+        const meta = parseBookingPayOSMeta(row.ghi_chu);
+        return {
+            donDatId: donDatId || row.id,
+            coSoId: meta.coSoId || (row.ma_co_so ? Number(row.ma_co_so) : null),
+            kenhThu: meta.kenhThu
+        };
+    }
+
+    if (donDatId) {
+        const byId = await pool.request()
+            .input('did', sql.Int, donDatId)
+            .query(`
+                SELECT TOP 1 d.id, d.ghi_chu, s.ma_co_so
+                FROM Don_Dat_San d
+                LEFT JOIN San s ON d.ma_san = s.id
+                WHERE d.id = @did
+            `);
+        if (byId.recordset && byId.recordset[0]) {
+            const row = byId.recordset[0];
+            const meta = parseBookingPayOSMeta(row.ghi_chu);
+            return {
+                donDatId: row.id,
+                coSoId: meta.coSoId || (row.ma_co_so ? Number(row.ma_co_so) : null),
+                kenhThu: meta.kenhThu
+            };
+        }
+    }
+
+    return { donDatId, coSoId: null, kenhThu: null };
+};
+
+const settlePayOSBooking = async (
+    pool: any,
+    req: Request,
+    params: { donDatId: number; orderCode: string | number; amount: number; desc: string; coSoId: number | null; kenhThu: string | null; nganHangLabel?: string }
+) => {
+    const bookingRes = await pool.request()
+        .input('id', sql.Int, params.donDatId)
+        .query(`
+            SELECT TOP 1 d.id, d.trang_thai, d.tong_tien, d.ghi_chu, nd.ho_ten AS ten_khach_hang, s.ma_co_so
+            FROM Don_Dat_San d
+            LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
+            LEFT JOIN San s ON d.ma_san = s.id
+            WHERE d.id = @id
+        `);
+
+    if (!bookingRes.recordset || bookingRes.recordset.length === 0) return;
+
+    const booking = bookingRes.recordset[0];
+    const meta = parseBookingPayOSMeta(booking.ghi_chu);
+    const resolvedCoSoId = params.coSoId || meta.coSoId || (booking.ma_co_so ? Number(booking.ma_co_so) : null);
+    const resolvedKenhThu = params.kenhThu || meta.kenhThu || null;
+    const isDatCoc = (booking.trang_thai === 'CHO_THANH_TOAN' || !booking.trang_thai) && ((booking.ghi_chu || '').includes('30%') || (booking.ghi_chu || '').includes('DAT_COC'));
+
+    const checkTt = await pool.request()
+        .input('magd', sql.VarChar(100), String(params.orderCode))
+        .query('SELECT TOP 1 id FROM Thanh_Toan WHERE ma_giao_dich = @magd');
+
+    if (!checkTt.recordset || checkTt.recordset.length === 0) {
+        const payReq = pool.request()
+            .input('ma_don_dat', sql.Int, params.donDatId)
+            .input('phuong_thuc', sql.VarChar(20), 'CHUYEN_KHOAN')
+            .input('loai_thanh_toan', sql.VarChar(20), isDatCoc ? 'DAT_COC' : 'TRA_HET')
+            .input('so_tien', sql.Decimal(10, 2), params.amount)
+            .input('ma_giao_dich', sql.VarChar(100), String(params.orderCode))
+            .input('noi_dung_chuyen_khoan', sql.NVarChar(255), params.desc);
+        if (resolvedCoSoId) payReq.input('ma_co_so', sql.Int, resolvedCoSoId);
+        if (resolvedKenhThu) payReq.input('kenh_thu', sql.VarChar(20), resolvedKenhThu);
+        await payReq.execute('sp_ThanhToanDon');
+
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('payment_success', {
+                orderCode: Number(params.orderCode),
+                ma_don_dat: params.donDatId,
+                ma_co_so: resolvedCoSoId,
+                kenh_thu: resolvedKenhThu || 'SAN_THU_HO',
+                so_tien: params.amount,
+                ten_khach_hang: booking?.ten_khach_hang || 'Khách MB Bank',
+                trang_thai: 'PAID',
+                ngan_hang: params.nganHangLabel || 'MB Bank',
+                thoi_gian: new Date()
+            });
+            io.emit('booking_updated');
+            io.emit('payout_updated');
+        }
+    }
+};
+
 export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => {
     try {
         const { orderCode } = req.params;
@@ -383,7 +637,16 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
             });
         }
 
-        if (!payOS) {
+        const pool = await poolPromise;
+        const orderMeta = await findBookingByPayOSOrder(pool, String(orderCode));
+        const payOSCtx = await resolveFacilityPayOSContext(pool, {
+            coSoId: orderMeta.coSoId,
+            maDonDat: orderMeta.donDatId,
+            forcedKenhThu: orderMeta.kenhThu
+        });
+
+        const clientToQuery = payOSCtx.client || payOS;
+        if (!clientToQuery) {
             return res.status(500).json({
                 success: false,
                 message: 'PayOS chưa được cấu hình!'
@@ -391,12 +654,9 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
         }
 
         const numOrderCode = Number(orderCode);
-        let paymentInfo: any = null;
-
-        if (payOS.paymentRequests && typeof payOS.paymentRequests.get === 'function') {
-            paymentInfo = await payOS.paymentRequests.get(numOrderCode);
-        } else if (typeof payOS.getPaymentLinkInformation === 'function') {
-            paymentInfo = await payOS.getPaymentLinkInformation(numOrderCode);
+        let paymentInfo = await getPayOSLink(clientToQuery, numOrderCode);
+        if (!paymentInfo && clientToQuery !== payOS && payOS) {
+            paymentInfo = await getPayOSLink(payOS, numOrderCode);
         }
 
         if (!paymentInfo) {
@@ -409,36 +669,14 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
         const isPaid = paymentInfo.status === 'PAID' || (paymentInfo.amountPaid && paymentInfo.amountPaid >= paymentInfo.amount);
 
         if (isPaid) {
-            const pool = await poolPromise;
-            
-            // Tìm đơn theo description (DS123 -> ID = 123) hoặc searchStr fallback
-            let donDatId: number | null = null;
             const desc = paymentInfo.description || '';
-            const matchId = desc.match(/DS(\d+)/i);
-            if (matchId && matchId[1]) {
-                donDatId = parseInt(matchId[1], 10);
-            }
-
-            if (!donDatId) {
-                const findBooking = await pool.request()
-                    .input('searchStr', sql.NVarChar(100), `%PayOS #${orderCode}%`)
-                    .query(`
-                        SELECT TOP 1 id 
-                        FROM Don_Dat_San 
-                        WHERE ghi_chu LIKE @searchStr
-                        ORDER BY id DESC
-                    `);
-                if (findBooking.recordset && findBooking.recordset.length > 0) {
-                    donDatId = findBooking.recordset[0].id;
-                }
-            }
+            const resolvedOrder = orderMeta.donDatId ? orderMeta : await findBookingByPayOSOrder(pool, String(orderCode), desc);
+            const donDatId = resolvedOrder.donDatId;
 
             if (donDatId) {
                 const expectedCode = `DS${donDatId}`;
                 const transactions: any[] = paymentInfo.transactions || [];
 
-                // KIỂM TRA ĐỐI SOÁT NỘI DUNG CHUYỂN KHOẢN TỪ NGÂN HÀNG:
-                // Nếu khách hàng chuyển khoản thủ công, nội dung phải chứa "DS" + donDatId (hoặc orderCode)
                 const isValidDesc = (rawText: string) => {
                     if (!rawText) return false;
                     const pattern = new RegExp(`DS\\s*0*${donDatId}(?!\\d)`, 'i');
@@ -447,15 +685,12 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
                     return false;
                 };
 
-                // Nếu ngân hàng có bản ghi giao dịch nhưng KHÔNG khớp nội dung yêu cầu:
-                let matchedTx = transactions.find((tx: any) => isValidDesc(tx.description));
-                let actualTxDesc = transactions.length > 0 ? transactions[0]?.description : desc;
+                const matchedTx = transactions.find((tx: any) => isValidDesc(tx.description));
+                const actualTxDesc = transactions.length > 0 ? transactions[0]?.description : desc;
 
                 if (transactions.length > 0 && !matchedTx) {
                     const cleanDesc = lamSachNoiDungChuyenKhoan(actualTxDesc);
                     console.warn(`⚠️ [PayOS Check]: Đơn #${donDatId} nhận tiền nhưng SAI NỘI DUNG CK: "${cleanDesc}". Yêu cầu: "${expectedCode}".`);
-                    
-                    // Ghi nhận cảnh báo vào CSDL qua Stored Procedure sp_GhiNhanChuyenKhoanSaiNoiDung
                     try {
                         await pool.request()
                             .input('ma_don_dat', sql.Int, donDatId)
@@ -465,9 +700,7 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
                             .execute('sp_GhiNhanChuyenKhoanSaiNoiDung');
 
                         const io = req.app.get('io');
-                        if (io) {
-                            io.emit('booking_updated');
-                        }
+                        if (io) io.emit('booking_updated');
                     } catch (errDb: any) {
                         console.warn('⚠️ Lỗi sp_GhiNhanChuyenKhoanSaiNoiDung:', errDb.message);
                     }
@@ -482,48 +715,15 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
                     });
                 }
 
-                const bookingRes = await pool.request()
-                    .input('id', sql.Int, donDatId)
-                    .query(`
-                        SELECT TOP 1 d.id, d.trang_thai, d.tong_tien, d.ghi_chu, nd.ho_ten AS ten_khach_hang 
-                        FROM Don_Dat_San d
-                        LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
-                        WHERE d.id = @id
-                    `);
-
-                if (bookingRes.recordset && bookingRes.recordset.length > 0) {
-                    const booking = bookingRes.recordset[0];
-                    const isDatCoc = (booking.trang_thai === 'CHO_THANH_TOAN' || !booking.trang_thai) && ((booking.ghi_chu || '').includes('30%') || (booking.ghi_chu || '').includes('DAT_COC'));
-
-                    const checkTt = await pool.request()
-                        .input('magd', sql.VarChar(100), String(orderCode))
-                        .query('SELECT TOP 1 id FROM Thanh_Toan WHERE ma_giao_dich = @magd');
-
-                    if (!checkTt.recordset || checkTt.recordset.length === 0) {
-                        const finalDescToSave = matchedTx?.description || desc || expectedCode;
-                        await pool.request()
-                            .input('ma_don_dat', sql.Int, donDatId)
-                            .input('phuong_thuc', sql.VarChar(20), 'CHUYEN_KHOAN')
-                            .input('loai_thanh_toan', sql.VarChar(20), isDatCoc ? 'DAT_COC' : 'TRA_HET')
-                            .input('so_tien', sql.Decimal(10, 2), paymentInfo.amountPaid || paymentInfo.amount)
-                            .input('ma_giao_dich', sql.VarChar(100), String(orderCode))
-                            .input('noi_dung_chuyen_khoan', sql.NVarChar(255), finalDescToSave)
-                            .execute('sp_ThanhToanDon');
-
-                        const io = req.app.get('io');
-                        if (io) {
-                            io.emit('payment_success', {
-                                orderCode: numOrderCode,
-                                ma_don_dat: donDatId,
-                                so_tien: paymentInfo.amountPaid || paymentInfo.amount,
-                                ten_khach_hang: booking?.ten_khach_hang || 'Khách MB Bank',
-                                trang_thai: 'PAID',
-                                thoi_gian: new Date()
-                            });
-                            io.emit('booking_updated');
-                        }
-                    }
-                }
+                await settlePayOSBooking(pool, req, {
+                    donDatId,
+                    orderCode: String(orderCode),
+                    amount: paymentInfo.amountPaid || paymentInfo.amount,
+                    desc: matchedTx?.description || desc || expectedCode,
+                    coSoId: resolvedOrder.coSoId || payOSCtx.coSoId,
+                    kenhThu: resolvedOrder.kenhThu || payOSCtx.kenhThu,
+                    nganHangLabel: payOSCtx.tenNganHang || 'MB Bank'
+                });
             }
         }
 
@@ -531,6 +731,7 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
             success: true,
             isPaid,
             status: paymentInfo.status,
+            kenh_thu: payOSCtx.kenhThu,
             data: paymentInfo
         });
     } catch (error: any) {
@@ -542,34 +743,31 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
     }
 };
 
-/**
- * ===================================================================================
- * [BACKEND LUỒNG ĐẶT LỊCH ONLINE - BƯỚC 2B]: TỰ ĐỘNG NHẬN WEBHOOK TỪ PAYOS (MB BANK BÁO CÓ TIỀN)
- * API: POST /api/thanh-toan/payos/webhook
- * Quy trình:
- * 1. Xác thực chữ ký dữ liệu (payOS.verifyPaymentWebhookData) đảm bảo an toàn tuyệt đối.
- * 2. Trích xuất mã đơn đặt sân từ trường description ('DS<ma_don_dat>').
- * 3. Đối soát cú pháp chuyển khoản -> Nếu hợp lệ, thực thi sp_ThanhToanDon chốt đơn thành công.
- * 4. Phát tín hiệu Real-time qua Socket.IO lập tức:
- *    - 'payment_success': Báo cho trình duyệt của khách hàng tự động đóng QR và hiển thị thành công.
- *    - 'booking_updated': Báo cho tất cả khách khác và Dashboard nhân viên cập nhật lịch sang màu đỏ/vàng.
- * ===================================================================================
- */
 export const xuLyWebhookPayOS = async (req: AuthRequest, res: Response) => {
     try {
         console.log('🔔 [PayOS Webhook Received]:', JSON.stringify(req.body));
 
-        if (!payOS) {
+        const pool = await poolPromise;
+        const paramCoSoId = req.params.coSoId ? parseInt(String(req.params.coSoId), 10) : null;
+        const rawOrderCode = req.body?.data?.orderCode || req.body?.orderCode;
+        const orderMeta = rawOrderCode ? await findBookingByPayOSOrder(pool, String(rawOrderCode), req.body?.data?.description) : { donDatId: null, coSoId: null, kenhThu: null };
+        const payOSCtx = await resolveFacilityPayOSContext(pool, {
+            coSoId: paramCoSoId || orderMeta.coSoId,
+            maDonDat: orderMeta.donDatId,
+            forcedKenhThu: paramCoSoId ? 'PAYOS_RIENG' : orderMeta.kenhThu
+        });
+
+        const clientToVerify = payOSCtx.client || payOS;
+        if (!clientToVerify) {
             return res.status(200).json({ success: false, message: 'PayOS chưa cấu hình' });
         }
 
         let webhookData = req.body;
-
         try {
-            if (payOS.webhooks && typeof payOS.webhooks.verify === 'function') {
-                webhookData = payOS.webhooks.verify(req.body);
-            } else if (typeof payOS.verifyPaymentWebhookData === 'function') {
-                webhookData = payOS.verifyPaymentWebhookData(req.body);
+            if (clientToVerify.webhooks && typeof clientToVerify.webhooks.verify === 'function') {
+                webhookData = clientToVerify.webhooks.verify(req.body);
+            } else if (typeof clientToVerify.verifyPaymentWebhookData === 'function') {
+                webhookData = clientToVerify.verifyPaymentWebhookData(req.body);
             }
         } catch (verifyErr: any) {
             console.warn('⚠️ [PayOS Webhook]: Bỏ qua lỗi chữ ký:', verifyErr.message);
@@ -581,30 +779,11 @@ export const xuLyWebhookPayOS = async (req: AuthRequest, res: Response) => {
 
         if (code === '00' || String(code) === '00' || webhookData.success === true || data.status === 'PAID') {
             const amount = data.amount;
-            const pool = await poolPromise;
-
-            console.log(`✅ [PayOS Webhook SUCCESS]: Order #${orderCode}, Số tiền: ${amount} VND`);
-
-            let donDatId: number | null = null;
             const desc = data.description || '';
-            const matchId = desc.match(/DS(\d+)/i);
-            if (matchId && matchId[1]) {
-                donDatId = parseInt(matchId[1], 10);
-            }
+            const resolvedOrder = orderMeta.donDatId ? orderMeta : await findBookingByPayOSOrder(pool, String(orderCode), desc);
+            const donDatId = resolvedOrder.donDatId;
 
-            if (!donDatId) {
-                const findBooking = await pool.request()
-                    .input('searchStr', sql.NVarChar(100), `%PayOS #${orderCode}%`)
-                    .query(`
-                        SELECT TOP 1 id 
-                        FROM Don_Dat_San 
-                        WHERE ghi_chu LIKE @searchStr
-                        ORDER BY id DESC
-                    `);
-                if (findBooking.recordset && findBooking.recordset.length > 0) {
-                    donDatId = findBooking.recordset[0].id;
-                }
-            }
+            console.log(`✅ [PayOS Webhook SUCCESS]: Order #${orderCode}, Cơ sở #${resolvedOrder.coSoId || paramCoSoId || 'N/A'}, Số tiền: ${amount} VND`);
 
             if (donDatId) {
                 const expectedCode = `DS${donDatId}`;
@@ -616,10 +795,9 @@ export const xuLyWebhookPayOS = async (req: AuthRequest, res: Response) => {
                     return false;
                 };
 
-                // Kiểm tra nội dung webhook thực tế từ ngân hàng:
                 if (desc && !isValidDesc(desc)) {
                     const cleanDesc = lamSachNoiDungChuyenKhoan(desc);
-                    console.warn(`⚠️ [PayOS Webhook]: Đơn #${donDatId} nhận giao dịch nhưng SAI NỘI DUNG: "${cleanDesc}". Yêu cầu: "${expectedCode}". Từ chối kích hoạt tự động!`);
+                    console.warn(`⚠️ [PayOS Webhook]: Đơn #${donDatId} nhận giao dịch nhưng SAI NỘI DUNG: "${cleanDesc}". Yêu cầu: "${expectedCode}".`);
                     try {
                         await pool.request()
                             .input('ma_don_dat', sql.Int, donDatId)
@@ -629,9 +807,7 @@ export const xuLyWebhookPayOS = async (req: AuthRequest, res: Response) => {
                             .execute('sp_GhiNhanChuyenKhoanSaiNoiDung');
 
                         const io = req.app.get('io');
-                        if (io) {
-                            io.emit('booking_updated');
-                        }
+                        if (io) io.emit('booking_updated');
                     } catch (eDb: any) {
                         console.warn('⚠️ Lỗi sp_GhiNhanChuyenKhoanSaiNoiDung:', eDb.message);
                     }
@@ -641,48 +817,15 @@ export const xuLyWebhookPayOS = async (req: AuthRequest, res: Response) => {
                     });
                 }
 
-                const bookingRes = await pool.request()
-                    .input('id', sql.Int, donDatId)
-                    .query(`
-                        SELECT TOP 1 d.id, d.trang_thai, d.tong_tien, d.ghi_chu, nd.ho_ten AS ten_khach_hang 
-                        FROM Don_Dat_San d
-                        LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
-                        WHERE d.id = @id
-                    `);
-
-                if (bookingRes.recordset && bookingRes.recordset.length > 0) {
-                    const booking = bookingRes.recordset[0];
-                    const isDatCoc = (booking.trang_thai === 'CHO_THANH_TOAN' || !booking.trang_thai) && ((booking.ghi_chu || '').includes('30%') || (booking.ghi_chu || '').includes('DAT_COC'));
-
-                    const checkTt = await pool.request()
-                        .input('magd', sql.VarChar(100), String(orderCode))
-                        .query('SELECT TOP 1 id FROM Thanh_Toan WHERE ma_giao_dich = @magd');
-
-                    if (!checkTt.recordset || checkTt.recordset.length === 0) {
-                        await pool.request()
-                            .input('ma_don_dat', sql.Int, donDatId)
-                            .input('phuong_thuc', sql.VarChar(20), 'CHUYEN_KHOAN')
-                            .input('loai_thanh_toan', sql.VarChar(20), isDatCoc ? 'DAT_COC' : 'TRA_HET')
-                            .input('so_tien', sql.Decimal(10, 2), amount)
-                            .input('ma_giao_dich', sql.VarChar(100), String(orderCode))
-                            .input('noi_dung_chuyen_khoan', sql.NVarChar(255), desc || expectedCode)
-                            .execute('sp_ThanhToanDon');
-                    }
-
-                    const io = req.app.get('io');
-                    if (io) {
-                        io.emit('payment_success', {
-                            orderCode: Number(orderCode),
-                            ma_don_dat: donDatId,
-                            so_tien: amount,
-                            ten_khach_hang: booking?.ten_khach_hang || 'Khách MB Bank',
-                            trang_thai: 'PAID',
-                            ngan_hang: 'MB Bank',
-                            thoi_gian: new Date()
-                        });
-                        io.emit('booking_updated');
-                    }
-                }
+                await settlePayOSBooking(pool, req, {
+                    donDatId,
+                    orderCode: String(orderCode),
+                    amount,
+                    desc: desc || expectedCode,
+                    coSoId: resolvedOrder.coSoId || paramCoSoId || payOSCtx.coSoId,
+                    kenhThu: resolvedOrder.kenhThu || (paramCoSoId ? 'PAYOS_RIENG' : payOSCtx.kenhThu),
+                    nganHangLabel: payOSCtx.tenNganHang || 'MB Bank'
+                });
             }
         }
 
@@ -1147,5 +1290,320 @@ export const taiAnhQRCode = async (req: Request, res: Response) => {
     } catch (error: any) {
         console.error('Lỗi khi proxy tải ảnh VietQR:', error);
         return res.status(500).json({ success: false, message: 'Lỗi khi tải ảnh mã QR về máy: ' + error.message });
+    }
+};
+
+/**
+ * =====================================================================
+ * MULTI-TENANT THANH TOÁN & ĐỐI SOÁT CHỦ SÂN (CÁCH 1 + CÁCH 2)
+ * =====================================================================
+ */
+const sanitizePaymentConfigForClient = (cfg: any) => {
+    if (!cfg) return null;
+    return {
+        ma_co_so: cfg.ma_co_so,
+        ten_co_so: cfg.ten_co_so,
+        ma_chu_san: cfg.ma_chu_san,
+        che_do_thanh_toan: cfg.che_do_thanh_toan || 'SAN_THU_HO',
+        ty_le_phi_san: Number(cfg.ty_le_phi_san || 0),
+        ten_ngan_hang: cfg.ten_ngan_hang || '',
+        ma_bin_ngan_hang: cfg.ma_bin_ngan_hang || '',
+        so_tai_khoan: cfg.so_tai_khoan || '',
+        ten_chu_tai_khoan: cfg.ten_chu_tai_khoan || '',
+        payos_client_id_masked: maskSecret(cfg.payos_client_id),
+        payos_api_key_masked: maskSecret(cfg.payos_api_key),
+        payos_checksum_key_masked: maskSecret(cfg.payos_checksum_key),
+        da_cau_hinh_payos_rieng: Boolean(cfg.da_cau_hinh_payos_rieng)
+    };
+};
+
+/**
+ * Admin xem cấu hình thanh toán của toàn bộ cơ sở đối tác
+ * GET /api/thanh-toan/cau-hinh-co-so
+ */
+export const layDanhSachCauHinhThanhToanAdmin = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!isAdminUser(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin mới có quyền xem danh sách cấu hình thanh toán!' });
+        }
+        const pool = await poolPromise;
+        const result = await pool.request().execute('dbo.sp_LayDanhSachCauHinhThanhToanCoSo');
+        return res.status(200).json({ success: true, data: result.recordset || [] });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * Chủ sân / Admin xem cấu hình ngân hàng & PayOS riêng của 1 cơ sở
+ * GET /api/thanh-toan/cau-hinh-co-so/:coSoId
+ */
+export const layCauHinhThanhToanCoSo = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = parseInt(String(req.params.coSoId), 10);
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .execute('dbo.sp_LayCauHinhThanhToanCoSo');
+        const cfg = result.recordset?.[0];
+        if (!cfg) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở thể thao!' });
+        }
+        if (!isAdminUser(req.user) && Number(cfg.ma_chu_san) !== Number(req.user?.id)) {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền xem cấu hình thanh toán của cơ sở này!' });
+        }
+        return res.status(200).json({ success: true, data: sanitizePaymentConfigForClient(cfg) });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * Chủ sân / Admin cập nhật tài khoản ngân hàng & PayOS riêng của cơ sở
+ * PUT /api/thanh-toan/cau-hinh-co-so/:coSoId
+ */
+export const capNhatCauHinhThanhToanCoSo = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = parseInt(String(req.params.coSoId), 10);
+        const pool = await poolPromise;
+        const currentRes = await pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .execute('dbo.sp_LayCauHinhThanhToanCoSo');
+        const currentCfg = currentRes.recordset?.[0];
+        if (!currentCfg) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở thể thao!' });
+        }
+
+        const admin = isAdminUser(req.user);
+        if (!admin && Number(currentCfg.ma_chu_san) !== Number(req.user?.id)) {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền sửa cấu hình thanh toán của cơ sở này!' });
+        }
+
+        const {
+            che_do_thanh_toan,
+            ty_le_phi_san,
+            ten_ngan_hang,
+            ma_bin_ngan_hang,
+            so_tai_khoan,
+            ten_chu_tai_khoan,
+            payos_client_id,
+            payos_api_key,
+            payos_checksum_key,
+            xoa_payos_key
+        } = req.body;
+
+        const targetMode = che_do_thanh_toan === 'PAYOS_RIENG' ? 'PAYOS_RIENG' : 'SAN_THU_HO';
+        if (targetMode === 'PAYOS_RIENG' && !xoa_payos_key) {
+            const willHaveClient = Boolean((payos_client_id && String(payos_client_id).trim()) || currentCfg.payos_client_id);
+            const willHaveApi = Boolean((payos_api_key && String(payos_api_key).trim()) || currentCfg.payos_api_key);
+            const willHaveChecksum = Boolean((payos_checksum_key && String(payos_checksum_key).trim()) || currentCfg.payos_checksum_key);
+            if (!willHaveClient || !willHaveApi || !willHaveChecksum) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Để bật chế độ PayOS riêng (tiền về thẳng), vui lòng nhập đầy đủ Client ID, API Key và Checksum Key!'
+                });
+            }
+        }
+
+        const request = pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .input('che_do_thanh_toan', sql.VarChar(20), targetMode)
+            .input('ten_ngan_hang', sql.NVarChar(100), ten_ngan_hang !== undefined ? String(ten_ngan_hang) : null)
+            .input('ma_bin_ngan_hang', sql.VarChar(20), ma_bin_ngan_hang !== undefined ? String(ma_bin_ngan_hang) : null)
+            .input('so_tai_khoan', sql.VarChar(50), so_tai_khoan !== undefined ? String(so_tai_khoan) : null)
+            .input('ten_chu_tai_khoan', sql.NVarChar(100), ten_chu_tai_khoan !== undefined ? String(ten_chu_tai_khoan).toUpperCase() : null)
+            .input('payos_client_id', sql.NVarChar(120), payos_client_id ? String(payos_client_id).trim() : null)
+            .input('payos_api_key', sql.NVarChar(120), payos_api_key ? String(payos_api_key).trim() : null)
+            .input('payos_checksum_key', sql.NVarChar(120), payos_checksum_key ? String(payos_checksum_key).trim() : null)
+            .input('xoa_payos_key', sql.Bit, xoa_payos_key ? 1 : 0);
+
+        // Chỉ Admin được phép điều chỉnh % phí sàn
+        if (admin && ty_le_phi_san !== undefined && !isNaN(Number(ty_le_phi_san))) {
+            request.input('ty_le_phi_san', sql.Decimal(5, 2), Math.max(0, Math.min(50, Number(ty_le_phi_san))));
+        }
+
+        const updatedRes = await request.execute('dbo.sp_CapNhatCauHinhThanhToanCoSo');
+        return res.status(200).json({
+            success: true,
+            message: 'Đã lưu cấu hình thanh toán & tài khoản ngân hàng thành công!',
+            data: sanitizePaymentConfigForClient(updatedRes.recordset?.[0])
+        });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message || 'Lỗi khi lưu cấu hình thanh toán' });
+    }
+};
+
+/**
+ * Kiểm tra thử bộ key PayOS riêng của cơ sở có kết nối hợp lệ không
+ * POST /api/thanh-toan/cau-hinh-co-so/:coSoId/kiem-tra-payos
+ */
+export const kiemTraKetNoiPayOSCoSo = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = parseInt(String(req.params.coSoId), 10);
+        const pool = await poolPromise;
+        const currentRes = await pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .execute('dbo.sp_LayCauHinhThanhToanCoSo');
+        const currentCfg = currentRes.recordset?.[0];
+        if (!currentCfg) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở thể thao!' });
+        }
+        if (!isAdminUser(req.user) && Number(currentCfg.ma_chu_san) !== Number(req.user?.id)) {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền kiểm tra cấu hình cơ sở này!' });
+        }
+
+        const cId = (req.body?.payos_client_id || currentCfg.payos_client_id || '').trim();
+        const aKey = (req.body?.payos_api_key || currentCfg.payos_api_key || '').trim();
+        const cKey = (req.body?.payos_checksum_key || currentCfg.payos_checksum_key || '').trim();
+        if (!cId || !aKey || !cKey) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đủ Client ID, API Key và Checksum Key để kiểm tra.' });
+        }
+
+        const testClient = createPayOSInstance(cId, aKey, cKey);
+        if (!testClient) {
+            return res.status(400).json({ success: false, message: 'Không thể khởi tạo PayOS SDK từ bộ key vừa nhập.' });
+        }
+
+        const testOrderCode = Number(`99${String(Date.now()).slice(-7)}`);
+        const testPayload = {
+            orderCode: testOrderCode,
+            amount: 2000,
+            description: `TEST${coSoId}`,
+            cancelUrl: 'http://localhost:3000',
+            returnUrl: 'http://localhost:3000',
+            items: [{ name: 'Test PayOS', quantity: 1, price: 2000 }]
+        };
+        const created = await createPayOSLink(testClient, testPayload);
+        // Hủy ngay link test để không để rác trên PayOS
+        try {
+            if (testClient.paymentRequests?.cancel) await testClient.paymentRequests.cancel(testOrderCode, 'Sport247 test connection');
+            else if (testClient.cancelPaymentLink) await testClient.cancelPaymentLink(testOrderCode, 'Sport247 test connection');
+        } catch (_e) {}
+
+        return res.status(200).json({
+            success: true,
+            message: 'Kết nối PayOS riêng thành công! Hệ thống có thể tự động nhận tiền trực tiếp về ngân hàng của bạn.',
+            data: {
+                accountName: created?.accountName,
+                accountNumber: created?.accountNumber,
+                bin: created?.bin
+            }
+        });
+    } catch (error: any) {
+        return res.status(400).json({
+            success: false,
+            message: `Kết nối PayOS thất bại: ${error.message || 'Key không hợp lệ hoặc bị PayOS từ chối'}`
+        });
+    }
+};
+
+/**
+ * Lấy tổng quan đối soát số dư + danh sách yêu cầu rút tiền (Chủ sân & Admin)
+ * GET /api/thanh-toan/doi-soat
+ */
+export const layTongQuanDoiSoat = async (req: AuthRequest, res: Response) => {
+    try {
+        const pool = await poolPromise;
+        const admin = isAdminUser(req.user);
+        const requestedOwner = req.query.ma_chu_san ? Number(req.query.ma_chu_san) : null;
+        const maChuSan = admin ? (requestedOwner || 0) : Number(req.user?.id || 0);
+        const maCoSo = req.query.ma_co_so ? Number(req.query.ma_co_so) : null;
+
+        const reqDb = pool.request()
+            .input('ma_chu_san', sql.Int, maChuSan || null);
+        if (maCoSo) reqDb.input('ma_co_so', sql.Int, maCoSo);
+
+        const result = await reqDb.execute('dbo.sp_LayTongQuanDoiSoatChuSan');
+        const recordsets = result.recordsets as any[];
+        const summary = recordsets?.[0]?.[0] || {
+            doanh_thu_truc_tiep: 0,
+            tong_san_thu_ho: 0,
+            tong_phi_san: 0,
+            so_du_kha_dung: 0,
+            dang_cho_chi_tra: 0,
+            da_chi_tra: 0,
+            so_giao_dich_chua_rut: 0
+        };
+        const requests = recordsets?.[1] || [];
+
+        return res.status(200).json({
+            success: true,
+            data: { summary, requests }
+        });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * Chủ sân gửi yêu cầu rút tiền từ ví thu hộ Sàn về STK ngân hàng cá nhân
+ * POST /api/thanh-toan/rut-tien
+ */
+export const taoYeuCauRutTien = async (req: AuthRequest, res: Response) => {
+    try {
+        const maChuSan = Number(req.user?.id || req.body?.ma_chu_san);
+        if (!maChuSan) {
+            return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập tài khoản Chủ sân!' });
+        }
+        const { ma_co_so, ghi_chu_chu_san } = req.body || {};
+
+        const pool = await poolPromise;
+        const dbReq = pool.request()
+            .input('ma_chu_san', sql.Int, maChuSan)
+            .input('ghi_chu_chu_san', sql.NVarChar(255), ghi_chu_chu_san ? String(ghi_chu_chu_san).trim() : null);
+        if (ma_co_so) dbReq.input('ma_co_so', sql.Int, Number(ma_co_so));
+
+        const result = await dbReq.execute('dbo.sp_TaoYeuCauRutTien');
+        const io = req.app.get('io');
+        if (io) io.emit('payout_updated');
+
+        return res.status(201).json({
+            success: true,
+            message: 'Đã gửi yêu cầu rút tiền về tài khoản ngân hàng thành công! Admin sẽ đối soát và chuyển khoản cho bạn.',
+            data: result.recordset?.[0]
+        });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message || 'Không thể tạo yêu cầu rút tiền' });
+    }
+};
+
+/**
+ * Admin xác nhận đã chuyển khoản chi trả hoặc từ chối yêu cầu rút tiền Chủ sân
+ * PUT /api/thanh-toan/rut-tien/:id
+ */
+export const xuLyYeuCauRutTien = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!isAdminUser(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin Sàn mới có quyền duyệt chi trả rút tiền!' });
+        }
+        const id = parseInt(String(req.params.id), 10);
+        const { trang_thai, ma_giao_dich_chi, ghi_chu_admin } = req.body || {};
+        if (!['DA_CHUYEN_KHOAN', 'TU_CHOI'].includes(trang_thai)) {
+            return res.status(400).json({ success: false, message: 'Trạng thái xử lý không hợp lệ!' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .input('trang_thai', sql.VarChar(30), trang_thai)
+            .input('ma_giao_dich_chi', sql.VarChar(100), ma_giao_dich_chi ? String(ma_giao_dich_chi).trim() : null)
+            .input('ghi_chu_admin', sql.NVarChar(255), ghi_chu_admin ? String(ghi_chu_admin).trim() : null)
+            .execute('dbo.sp_XuLyYeuCauRutTien');
+
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('payout_updated');
+            io.emit('booking_updated');
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: trang_thai === 'DA_CHUYEN_KHOAN'
+                ? 'Đã xác nhận chuyển khoản chi trả cho Chủ sân thành công!'
+                : 'Đã từ chối yêu cầu và hoàn số dư khả dụng lại cho Chủ sân.',
+            data: result.recordset?.[0]
+        });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message || 'Lỗi khi xử lý yêu cầu rút tiền' });
     }
 };

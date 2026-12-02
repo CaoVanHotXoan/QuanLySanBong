@@ -32,30 +32,32 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || '728248489
  */
 export const dangKy = async (req: AuthRequest, res: Response) => {
     try {
-        const { ho_ten, email, so_dien_thoai, mat_khau, vai_tro, anh_dai_dien, ma_otp, ma_chu_san_quan_ly } = req.body;
+        const { ho_ten, ten_dang_nhap, email, so_dien_thoai, mat_khau, vai_tro, anh_dai_dien, ma_otp, ma_chu_san_quan_ly } = req.body;
 
-        // Kiểm tra dữ liệu đầu vào bắt buộc
-        if (!ho_ten || !email || !mat_khau) {
+        const cleanHoTen = ho_ten ? String(ho_ten).trim() : '';
+        const normalizedEmail = email && String(email).trim() ? String(email).toLowerCase().trim() : null;
+        const normalizedUsername = ten_dang_nhap && String(ten_dang_nhap).trim() ? String(ten_dang_nhap).trim() : null;
+
+        // Kiểm tra dữ liệu đầu vào bắt buộc (cho phép dùng Tên đăng nhập hoặc Gmail/Email)
+        if (!cleanHoTen || (!normalizedEmail && !normalizedUsername) || !mat_khau) {
             return res.status(400).json({
                 success: false,
-                message: 'Vui lòng cung cấp đầy đủ: Họ tên, Email và Mật khẩu!'
+                message: 'Vui lòng cung cấp đầy đủ: Họ tên, (Tên đăng nhập hoặc Gmail/Email) và Mật khẩu!'
             });
         }
 
         // Kiểm tra độ dài mật khẩu: Tối thiểu 6 ký tự
-        if (mat_khau.trim().length < 6) {
+        if (String(mat_khau).trim().length < 6) {
             return res.status(400).json({
                 success: false,
                 message: 'Mật khẩu phải có tối thiểu 6 ký tự!'
             });
         }
 
-        // Chuẩn hóa định dạng email (viết thường và xóa khoảng trắng thừa)
-        const normalizedEmail = email.toLowerCase().trim();
         const pool = await poolPromise;
 
         // Nếu client truyền mã OTP (ví dụ từ form Đăng ký trên web), kiểm tra tính hợp lệ qua sp_KiemTraOTP
-        if (ma_otp) {
+        if (ma_otp && normalizedEmail) {
             try {
                 const otpCheck = await pool.request()
                     .input('email', sql.VarChar(255), normalizedEmail)
@@ -82,8 +84,9 @@ export const dangKy = async (req: AuthRequest, res: Response) => {
         // Gọi Stored Procedure sp_ThemNguoiDung để lưu vào CSDL SQL Server
         try {
             const reqAdd = pool.request()
-                .input('ho_ten', sql.NVarChar(100), ho_ten.trim())
+                .input('ho_ten', sql.NVarChar(100), cleanHoTen)
                 .input('email', sql.VarChar(255), normalizedEmail)
+                .input('ten_dang_nhap', sql.NVarChar(100), normalizedUsername)
                 .input('so_dien_thoai', sql.VarChar(15), so_dien_thoai || null)
                 .input('mat_khau', sql.VarChar(255), hashedPassword)
                 .input('vai_tro', sql.VarChar(50), vai_tro || 'KHACH_HANG');
@@ -107,6 +110,12 @@ export const dangKy = async (req: AuthRequest, res: Response) => {
                 data: newUser
             });
         } catch (procErr: any) {
+            if (Number(procErr?.number) >= 50000) {
+                return res.status(400).json({
+                    success: false,
+                    message: procErr.message || 'Không thể tạo tài khoản người dùng'
+                });
+            }
             let vaiTroId = 3;
             if (vai_tro) {
                 const vtRes = await pool.request().input('ten', sql.NVarChar(50), vai_tro).query(`SELECT MaVaiTro FROM Vai_Tro WHERE TenVaiTro = @ten`);
@@ -114,16 +123,17 @@ export const dangKy = async (req: AuthRequest, res: Response) => {
             }
 
             const insRes = await pool.request()
-                .input('ho_ten', sql.NVarChar(100), ho_ten.trim())
+                .input('ho_ten', sql.NVarChar(100), cleanHoTen)
+                .input('ten_dang_nhap', sql.NVarChar(100), normalizedUsername)
                 .input('email', sql.VarChar(255), normalizedEmail)
                 .input('so_dien_thoai', sql.VarChar(15), so_dien_thoai || null)
                 .input('mat_khau', sql.VarChar(255), hashedPassword)
                 .input('MaVaiTro', sql.Int, vaiTroId)
                 .input('anh_dai_dien', sql.VarChar(255), anh_dai_dien || null)
                 .query(`
-                    INSERT INTO Nguoi_Dung (ho_ten, email, so_dien_thoai, mat_khau, MaVaiTro, anh_dai_dien)
-                    OUTPUT INSERTED.id, INSERTED.ho_ten, INSERTED.email, INSERTED.so_dien_thoai, INSERTED.MaVaiTro, INSERTED.anh_dai_dien
-                    VALUES (@ho_ten, @email, @so_dien_thoai, @mat_khau, @MaVaiTro, @anh_dai_dien)
+                    INSERT INTO Nguoi_Dung (ho_ten, ten_dang_nhap, email, so_dien_thoai, mat_khau, MaVaiTro, anh_dai_dien)
+                    OUTPUT INSERTED.id, INSERTED.ho_ten, INSERTED.ten_dang_nhap, INSERTED.email, INSERTED.so_dien_thoai, INSERTED.MaVaiTro, INSERTED.anh_dai_dien
+                    VALUES (@ho_ten, @ten_dang_nhap, @email, @so_dien_thoai, @mat_khau, @MaVaiTro, @anh_dai_dien)
                 `);
 
             return res.status(201).json({
@@ -148,16 +158,17 @@ export const dangKy = async (req: AuthRequest, res: Response) => {
  */
 export const dangNhap = async (req: AuthRequest, res: Response) => {
     try {
-        const { email, mat_khau, chi_quan_tri } = req.body;
+        const { email, ten_dang_nhap, tai_khoan, mat_khau, chi_quan_tri } = req.body;
+        const loginInput = email || ten_dang_nhap || tai_khoan || '';
 
-        if (!email || !mat_khau) {
+        if (!String(loginInput).trim() || !mat_khau) {
             return res.status(400).json({
                 success: false,
-                message: 'Vui lòng nhập đầy đủ Email và Mật khẩu!'
+                message: 'Vui lòng nhập đầy đủ Tên đăng nhập / Email và Mật khẩu!'
             });
         }
 
-        const normalizedEmail = (email || '').trim();
+        const normalizedEmail = String(loginInput).trim();
         const pool = await poolPromise;
         let user: any = null;
 
@@ -249,7 +260,8 @@ export const dangNhap = async (req: AuthRequest, res: Response) => {
         // Tạo JWT Token
         const payload = {
             id: user.id,
-            email: user.email,
+            email: user.email || user.ten_dang_nhap || '',
+            ten_dang_nhap: user.ten_dang_nhap || null,
             ho_ten: user.ho_ten,
             vai_tro: userRole
         };
@@ -483,16 +495,22 @@ export const layThongTinCaNhan = async (req: AuthRequest, res: Response) => {
  */
 export const layDanhSachNguoiDung = async (req: AuthRequest, res: Response) => {
     try {
+        const portalMode = req.query.portal_mode ? String(req.query.portal_mode).trim().toUpperCase() : null;
+        const maChuSan = req.query.ma_chu_san && !isNaN(Number(req.query.ma_chu_san)) ? Number(req.query.ma_chu_san) : null;
+
         const pool = await poolPromise;
         let users: any[] = [];
         try {
-            const result = await pool.request().execute('sp_LayDanhSachNguoiDung');
+            const reqList = pool.request();
+            if (portalMode) reqList.input('portal_mode', sql.VarChar(20), portalMode);
+            if (maChuSan && maChuSan > 0) reqList.input('ma_chu_san', sql.Int, maChuSan);
+            const result = await reqList.execute('sp_LayDanhSachNguoiDung');
             users = result.recordset || [];
         } catch (procErr: any) {
             console.warn('sp_LayDanhSachNguoiDung không thực thi được, fallback query:', procErr.message);
             const fallbackRes = await pool.request().query(`
-                SELECT nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.anh_dai_dien,
-                       nd.MaVaiTro, ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS vai_tro, ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS TenVaiTro
+                SELECT nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, nd.anh_dai_dien,
+                       nd.MaVaiTro, nd.ma_chu_san_quan_ly, ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS vai_tro, ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS TenVaiTro
                 FROM Nguoi_Dung nd
                 LEFT JOIN Vai_Tro vt ON nd.MaVaiTro = vt.MaVaiTro
                 ORDER BY nd.id DESC
@@ -527,7 +545,16 @@ export const layDanhSachNguoiDung = async (req: AuthRequest, res: Response) => {
 export const suaNguoiDung = async (req: AuthRequest, res: Response) => {
     try {
         const id = String(req.params.id);
-        const { ho_ten, email, so_dien_thoai, vai_tro, mat_khau, anh_dai_dien, diaChi, dia_chi, ma_chu_san_quan_ly } = req.body;
+        const { ho_ten, ten_dang_nhap, email, so_dien_thoai, vai_tro, mat_khau, anh_dai_dien, diaChi, dia_chi, ma_chu_san_quan_ly } = req.body;
+        const cleanHoTen = ho_ten ? String(ho_ten).trim() : '';
+        const normalizedEmail = email && String(email).trim() ? String(email).toLowerCase().trim() : null;
+        const normalizedUsername = ten_dang_nhap && String(ten_dang_nhap).trim() ? String(ten_dang_nhap).trim() : null;
+        if (!cleanHoTen || (!normalizedEmail && !normalizedUsername)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vui lòng nhập Họ tên và ít nhất Tên đăng nhập hoặc Gmail/Email!'
+            });
+        }
         const rawDiaChi = dia_chi !== undefined ? dia_chi : diaChi;
         const userDiaChi = rawDiaChi !== undefined ? (rawDiaChi ? String(rawDiaChi).trim() : null) : null;
 
@@ -541,8 +568,9 @@ export const suaNguoiDung = async (req: AuthRequest, res: Response) => {
         try {
             const reqEdit = pool.request()
                 .input('id', sql.Int, parseInt(id, 10))
-                .input('ho_ten', sql.NVarChar(100), ho_ten)
-                .input('email', sql.VarChar(255), email)
+                .input('ho_ten', sql.NVarChar(100), cleanHoTen)
+                .input('email', sql.VarChar(255), normalizedEmail)
+                .input('ten_dang_nhap', sql.NVarChar(100), normalizedUsername)
                 .input('so_dien_thoai', sql.VarChar(15), so_dien_thoai || null)
                 .input('vai_tro', sql.VarChar(50), vai_tro || null)
                 .input('mat_khau', sql.VarChar(255), hashedPassword)
@@ -565,13 +593,19 @@ export const suaNguoiDung = async (req: AuthRequest, res: Response) => {
                 data: { ...result.recordset[0], anh_dai_dien: anh_dai_dien !== undefined ? anh_dai_dien : result.recordset[0]?.anh_dai_dien }
             });
         } catch (procErr: any) {
+            if (Number(procErr?.number) >= 50000) {
+                return res.status(400).json({
+                    success: false,
+                    message: procErr.message || 'Không thể cập nhật người dùng'
+                });
+            }
             let vaiTroId = 3;
             if (vai_tro) {
                 const vtRes = await pool.request().input('ten', sql.NVarChar(50), vai_tro).query(`SELECT MaVaiTro FROM Vai_Tro WHERE TenVaiTro = @ten`);
                 if (vtRes.recordset.length > 0) vaiTroId = vtRes.recordset[0].MaVaiTro;
             }
 
-            let q = `UPDATE Nguoi_Dung SET ho_ten = @ho_ten, email = @email, so_dien_thoai = @so_dien_thoai, MaVaiTro = @MaVaiTro`;
+            let q = `UPDATE Nguoi_Dung SET ho_ten = @ho_ten, ten_dang_nhap = @ten_dang_nhap, email = @email, so_dien_thoai = @so_dien_thoai, MaVaiTro = @MaVaiTro`;
             if (hashedPassword) q += `, mat_khau = @mat_khau`;
             if (anh_dai_dien !== undefined) q += `, anh_dai_dien = @anh_dai_dien`;
             if (userDiaChi !== null) q += `, dia_chi = @dia_chi`;
@@ -579,8 +613,9 @@ export const suaNguoiDung = async (req: AuthRequest, res: Response) => {
 
             const reqDb = pool.request()
                 .input('id', sql.Int, parseInt(id, 10))
-                .input('ho_ten', sql.NVarChar(100), ho_ten)
-                .input('email', sql.VarChar(255), email)
+                .input('ho_ten', sql.NVarChar(100), cleanHoTen)
+                .input('ten_dang_nhap', sql.NVarChar(100), normalizedUsername)
+                .input('email', sql.VarChar(255), normalizedEmail)
                 .input('so_dien_thoai', sql.VarChar(15), so_dien_thoai || null)
                 .input('MaVaiTro', sql.Int, vaiTroId);
             if (hashedPassword) reqDb.input('mat_khau', sql.VarChar(255), hashedPassword);
@@ -590,7 +625,7 @@ export const suaNguoiDung = async (req: AuthRequest, res: Response) => {
             await reqDb.query(q);
 
             const updatedRes = await pool.request().input('id', sql.Int, parseInt(id, 10)).query(`
-                SELECT nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.dia_chi, nd.MaVaiTro, vt.TenVaiTro AS vai_tro, nd.anh_dai_dien
+                SELECT nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, nd.dia_chi, nd.MaVaiTro, vt.TenVaiTro AS vai_tro, nd.anh_dai_dien
                 FROM Nguoi_Dung nd LEFT JOIN Vai_Tro vt ON nd.MaVaiTro = vt.MaVaiTro WHERE nd.id = @id
             `);
 

@@ -6,6 +6,7 @@
 
 import express, { Router } from 'express';
 import * as datSanController from '../controllers/datSanController';
+import { verifyToken } from '../middlewares/authMiddleware';
 
 const router: Router = express.Router();
 
@@ -13,24 +14,24 @@ const router: Router = express.Router();
 router.get('/danh-sach-san', datSanController.layDanhSachSan);
 router.get('/san-bong', datSanController.layDanhSachSan);
 
-// Lấy, thêm, sửa, xóa loại sân (Loai_San)
+// Lấy, thêm, sửa, xóa loại sân (Loai_San - Chỉ Admin Sàn được thêm/sửa/xóa)
 router.get('/loai-san', datSanController.layDanhSachLoaiSan);
-router.post('/loai-san', datSanController.themLoaiSan);
-router.put('/loai-san/:id', datSanController.suaLoaiSan);
-router.delete('/loai-san/:id', datSanController.xoaLoaiSan);
+router.post('/loai-san', verifyToken, datSanController.themLoaiSan);
+router.put('/loai-san/:id', verifyToken, datSanController.suaLoaiSan);
+router.delete('/loai-san/:id', verifyToken, datSanController.xoaLoaiSan);
 
 // Thêm, sửa, xóa sân bóng (San_Bong)
 router.post('/san-bong', datSanController.themSanBong);
 router.put('/san-bong/:id', datSanController.suaSanBong);
 router.delete('/san-bong/:id', datSanController.xoaSanBong);
 
-// Lấy danh sách khung giờ từ CSDL
+// Lấy danh sách khung giờ từ CSDL (Chỉnh sửa khung giờ hệ thống chỉ dành cho Admin)
 router.get('/khung-gio', datSanController.layDanhSachKhungGio);
 router.get('/khung-gio/all', datSanController.layTatCaKhungGioAdmin);
-router.post('/khung-gio', datSanController.themKhungGio);
-router.put('/khung-gio/:id', datSanController.suaKhungGio);
-router.delete('/khung-gio/:id', datSanController.xoaKhungGio);
-router.post('/khung-gio/reset', datSanController.resetKhungGio);
+router.post('/khung-gio', verifyToken, datSanController.themKhungGio);
+router.put('/khung-gio/:id', verifyToken, datSanController.suaKhungGio);
+router.delete('/khung-gio/:id', verifyToken, datSanController.xoaKhungGio);
+router.post('/khung-gio/reset', verifyToken, datSanController.resetKhungGio);
 
 // Lấy danh sách khung giờ giá
 router.get('/khung-gio-gia', datSanController.layKhungGioGia);

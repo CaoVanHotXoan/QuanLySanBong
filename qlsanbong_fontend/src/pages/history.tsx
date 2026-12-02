@@ -45,7 +45,9 @@ import {
   Search,
   ChevronDown,
   Ban,
-  Menu
+  Menu,
+  Building2,
+  MapPin
 } from 'lucide-react';
 
 // 1. Định nghĩa Interface đơn đặt sân lấy từ CSDL SQL Server
@@ -53,6 +55,9 @@ export interface IDonDatSan {
   id: number;
   ma_don: string;
   ma_san: number;
+  ma_co_so?: number;
+  ten_co_so?: string;
+  dia_chi_co_so?: string;
   ten_san: string;
   ten_loai?: string;
   ngay_da: string;
@@ -1863,9 +1868,13 @@ export default function History() {
       : (order.tien_thieu && order.tien_thieu > 0 ? order.tien_thieu : (order.tong_tien || 10000));
 
     try {
+      const token = typeof window !== 'undefined' ? (localStorage.getItem('auth_token') || localStorage.getItem('token') || '') : '';
       const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/tao-link`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
           ma_don_dat: order.id,
           so_tien: amountToPay,
@@ -2429,8 +2438,14 @@ export default function History() {
                               : isDarkMode ? 'hover:bg-slate-800/60' : 'hover:bg-slate-50/90'
                           }`}
                         >
-                          {/* Tên sân */}
+                          {/* Tên sân & Cơ sở */}
                           <td className="py-4 px-4 whitespace-nowrap">
+                            {item.ten_co_so && (
+                              <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-500 mb-0.5">
+                                <Building2 className="w-3 h-3 shrink-0" />
+                                <span>{item.ten_co_so}</span>
+                              </div>
+                            )}
                             <div className={`font-bold transition-colors ${
                               isPast 
                                 ? isDarkMode ? 'text-slate-300 group-hover:text-white' : 'text-slate-700 group-hover:text-slate-900'
@@ -2703,9 +2718,15 @@ export default function History() {
                           : isDarkMode ? 'bg-slate-900/90 border-slate-800 shadow-black/40' : 'bg-white border-slate-200 shadow-slate-200/50'
                       }`}
                     >
-                      {/* Dòng 1: Tên sân + Badge Trạng thái */}
+                      {/* Dòng 1: Tên cơ sở + Tên sân + Badge Trạng thái */}
                       <div className="flex items-start justify-between gap-2 mb-2.5">
                         <div className="min-w-0">
+                          {item.ten_co_so && (
+                            <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-500 mb-0.5 truncate">
+                              <Building2 className="w-3 h-3 shrink-0" />
+                              <span className="truncate">{item.ten_co_so}</span>
+                            </div>
+                          )}
                           <h3 className={`font-bold text-sm sm:text-base leading-tight truncate ${
                             isDarkMode ? 'text-white' : 'text-slate-900'
                           }`}>
@@ -3231,6 +3252,21 @@ export default function History() {
                   Thông Tin Trận Đấu
                 </div>
                 <div className="grid grid-cols-2 gap-2">
+                  {selectedOrderForDetail.ten_co_so && (
+                    <div className="col-span-2">
+                      <span className={`block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-semibold'}`}>Cơ sở sân:</span>
+                      <span className="font-bold text-sm text-emerald-500 flex items-center gap-1.5">
+                        <Building2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>{selectedOrderForDetail.ten_co_so}</span>
+                      </span>
+                      {selectedOrderForDetail.dia_chi_co_so && (
+                        <span className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{selectedOrderForDetail.dia_chi_co_so}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div>
                     <span className={`block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-semibold'}`}>Sân bóng:</span>
                     <span className={`font-bold text-sm ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{selectedOrderForDetail.ten_san}</span>

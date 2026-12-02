@@ -146,7 +146,7 @@ export const contentService = {
   },
 
   // --- VOUCHER & KHUYẾN MÃI (ADMIN / CHỦ SÂN) ---
-  getVouchersAdmin: async (params?: { tu_khoa?: string; trang_thai?: number; ma_chu_san?: number }) => {
+  getVouchersAdmin: async (params?: { tu_khoa?: string; trang_thai?: number; ma_chu_san?: number; ma_co_so?: number }) => {
     return api.get<{ success: boolean; message?: string; data: VoucherAdminItem[] }>('/khuyen-mai/admin', params);
   },
   createVoucher: async (data: Partial<VoucherAdminItem>) => {
@@ -179,6 +179,8 @@ export interface VoucherAdminItem {
   ngay_ket_thuc?: string | null;
   trang_thai: boolean | number;
   ma_chu_san?: number | null;
+  ma_co_so?: number | null;
+  ten_co_so?: string | null;
 }
 
 export default contentService;

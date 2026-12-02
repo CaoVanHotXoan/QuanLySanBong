@@ -64,6 +64,7 @@ import {
   Tag,
   Ticket,
   Percent,
+  Crown,
 } from 'lucide-react';
 import Login, { AuthUser } from './Login/login';
 import { useBookingSync } from '../hooks/useBookingSync';
@@ -1082,7 +1083,13 @@ export default function ManagementSystem() {
         emailStr === 'admin@gmail.com' ||
         emailStr === 'xoancao2.0@gmail.com';
       const isChuSanOnly = !isAdminUser && (roleStr === 'CHU_SAN' || roleStr === 'CHUSAN' || maVaiTroVal === 4);
-      return { isChuSanOnly, userId: activeUser?.id ? Number(activeUser.id) : null };
+      const isNhanVien = !isAdminUser && (roleStr === 'NHAN_VIEN' || roleStr === 'NHANVIEN' || roleStr === 'STAFF' || maVaiTroVal === 2);
+      const ownerId = isChuSanOnly
+        ? (activeUser?.id ? Number(activeUser.id) : null)
+        : isNhanVien
+          ? ((activeUser as any)?.ma_chu_san_quan_ly ? Number((activeUser as any).ma_chu_san_quan_ly) : null)
+          : null;
+      return { isChuSanOnly: Boolean((isChuSanOnly || isNhanVien) && ownerId), userId: ownerId };
     } catch (_e) {
       return { isChuSanOnly: false, userId: null };
     }
@@ -1099,7 +1106,11 @@ export default function ManagementSystem() {
       if (data.success && Array.isArray(data.data)) {
         setCoSoList(data.data);
         if (isChuSanOnly && data.data.length > 0) {
-          setSelectedCoSoId((prev) => (prev === 'ALL' ? data.data[0].id : prev));
+          setSelectedCoSoId((prev) =>
+            prev === 'ALL' || !data.data.some((c: any) => Number(c.id) === Number(prev))
+              ? data.data[0].id
+              : prev
+          );
         }
       }
     } catch (err) {
@@ -2754,8 +2765,28 @@ export default function ManagementSystem() {
     return Math.max(0, grandTotal - soTienDaTra);
   }, [grandTotal, loadedBookingState, selectedPitches.length, totalServicePrice, discountAmount]);
 
+  const checkVoucherAllowedForCoSo = (): boolean => {
+    const r = (currentUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
+    const em = (currentUser?.email || '').trim().toLowerCase();
+    const mv = (currentUser as any)?.MaVaiTro;
+    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1 || em === 'admin@gmail.com' || em === 'xoancao2.0@gmail.com';
+    if (isAdmin) return true;
+    const cs = selectedCoSoId !== 'ALL' ? coSoList.find((c) => Number(c.id) === Number(selectedCoSoId)) || coSoList[0] : coSoList[0];
+    if (!cs) return true;
+    if (cs.ngay_het_han_goi && new Date(cs.ngay_het_han_goi).getTime() < Date.now()) {
+      showToast(`Gói phần mềm của cơ sở "${cs.ten_co_so}" đã hết hạn.`, 'warning', 'Hết Hạn Gói');
+      return false;
+    }
+    if (Number(cs.co_voucher ?? 1) === 0) {
+      showToast(`Tính năng Voucher chỉ mở ở Gói 3 - Toàn Diện (cơ sở đang dùng ${cs.ten_goi || 'Gói thấp hơn'}).`, 'warning', 'Cần Nâng Cấp Gói 3');
+      return false;
+    }
+    return true;
+  };
+
   // Xử lý áp dụng voucher trực tiếp từ danh sách CSDL
   const handleApplyVoucherFromList = async (v: any) => {
+    if (!checkVoucherAllowedForCoSo()) return;
     const rawOrderTotal = (selectedPitches.length === 0 && !loadedBookingState)
       ? totalServicePrice
       : (totalPitchPrice + totalServicePrice);
@@ -2813,6 +2844,7 @@ export default function ManagementSystem() {
 
   // Xử lý áp dụng mã tự nhập
   const handleApplyCustomCode = async () => {
+    if (!checkVoucherAllowedForCoSo()) return;
     const code = customVoucherInput.trim().toUpperCase();
     if (!code) {
       showToast('Vui lòng nhập mã giảm giá!', 'warning', 'Chưa Nhập Mã');
@@ -4431,6 +4463,93 @@ export default function ManagementSystem() {
               className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-colors cursor-pointer"
             >
               Về Trang Chủ Khách Hàng
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const posRoleStr = (currentUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
+  const posEmailStr = (currentUser?.email || '').trim().toLowerCase();
+  const posMaVaiTro = (currentUser as any)?.MaVaiTro;
+  const activePosIsAdmin =
+    posRoleStr === 'ADMIN' ||
+    posRoleStr === 'QUAN_TRI_VIEN' ||
+    posMaVaiTro === 1 ||
+    posEmailStr === 'admin@gmail.com' ||
+    posEmailStr === 'xoancao2.0@gmail.com';
+  const activePosCoSo: any =
+    selectedCoSoId !== 'ALL'
+      ? coSoList.find((c) => Number(c.id) === Number(selectedCoSoId)) || coSoList[0] || null
+      : coSoList[0] || null;
+  const isPosPkgExpired = Boolean(
+    activePosCoSo?.ngay_het_han_goi && new Date(activePosCoSo.ngay_het_han_goi).getTime() < Date.now()
+  );
+  const isPosPkgLocked =
+    !isLoadingData &&
+    !activePosIsAdmin &&
+    Boolean(activePosCoSo) &&
+    (Number(activePosCoSo.co_man_hinh_quay_pos ?? 1) === 0 || isPosPkgExpired);
+
+  if (isPosPkgLocked && activePosCoSo) {
+    return (
+      <div className="min-h-screen bg-[#070b14] flex flex-col items-center justify-center p-6 text-center text-white select-none">
+        <Head>
+          <title>Cần Nâng Cấp Gói Phần Mềm - Màn Hình Quầy POS</title>
+        </Head>
+        <div className="max-w-lg w-full p-8 rounded-3xl bg-slate-900/95 border border-amber-500/30 shadow-2xl backdrop-blur-xl space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center mx-auto shadow-inner">
+            <Crown className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-xl font-black text-white mb-2">
+              {isPosPkgExpired
+                ? `Gói Phần Mềm Cơ Sở "${activePosCoSo.ten_co_so}" Đã Hết Hạn`
+                : 'Màn Hình Quầy POS Mở Từ Gói 2 - Tiêu Chuẩn'}
+            </h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Cơ sở <strong>{activePosCoSo.ten_co_so}</strong> hiện đang sử dụng{' '}
+              <strong className="text-amber-400">{activePosCoSo.ten_goi || 'Gói 1 - Cơ Bản'}</strong>.{' '}
+              {isPosPkgExpired
+                ? 'Vui lòng liên hệ Quản trị viên gia hạn gói cho cơ sở này để tiếp tục sử dụng màn hình thu ngân.'
+                : 'Gói 1 chỉ hỗ trợ Dashboard Chủ Sân quản lý lịch đặt & doanh thu. Hãy nâng cấp cơ sở lên Gói 2 - Tiêu Chuẩn hoặc Gói 3 - Toàn Diện để mở Màn hình quầy POS cho nhân viên.'}
+            </p>
+          </div>
+
+          {coSoList.length > 1 && (
+            <div className="text-left bg-slate-950/70 p-3 rounded-2xl border border-slate-800">
+              <label className="text-[11px] font-bold text-slate-400 block mb-1.5">
+                Chuyển sang cơ sở khác của bạn:
+              </label>
+              <select
+                value={selectedCoSoId}
+                onChange={(e) => setSelectedCoSoId(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white outline-none"
+              >
+                {coSoList.map((cs) => (
+                  <option key={cs.id} value={cs.id}>
+                    {cs.ten_co_so} ({cs.ten_goi || 'Chưa gán gói'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="space-y-2.5 pt-1">
+            <a
+              href="/phan-mem#bang-gia"
+              className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
+            >
+              <Crown className="w-4 h-4" />
+              <span>Xem Bảng Giá & Nâng Cấp Gói Cơ Sở</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => router.replace('/chusan-dashboard')}
+              className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition-colors cursor-pointer"
+            >
+              Quay Lại Dashboard Chủ Sân
             </button>
           </div>
         </div>

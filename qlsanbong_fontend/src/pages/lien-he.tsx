@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { 
   Phone, 
   Mail, 
@@ -15,7 +16,8 @@ import {
   Sparkles,
   Loader2,
   CalendarCheck2,
-  UserCheck
+  UserCheck,
+  ArrowLeft
 } from 'lucide-react';
 import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
@@ -24,11 +26,19 @@ import { contentService, LienHePayload, AboutUsData } from '@/services/contentSe
 import { AuthUser } from '@/pages/Login/login';
 
 export default function LienHePage() {
+  const router = useRouter();
   const { isDarkMode } = useAppTheme(true);
   const [aboutData, setAboutData] = useState<AboutUsData | null>(null);
 
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [useAccountInfo, setUseAccountInfo] = useState<boolean>(false);
+
+  const [targetCoSo, setTargetCoSo] = useState<{ id: number; ten_co_so: string; dia_chi?: string; tinh?: string } | null>(null);
+  const [conciergeTime, setConciergeTime] = useState({
+    ngay_da: new Date().toISOString().split('T')[0],
+    gio_bat_dau: '18:00',
+    thoi_luong_phut: 60
+  });
 
   const [formData, setFormData] = useState<LienHePayload>({
     ho_ten: '',
@@ -64,6 +74,25 @@ export default function LienHePage() {
       console.warn('Lỗi đọc auth_user:', e);
     }
   }, []);
+
+  React.useEffect(() => {
+    if (!router.isReady) return;
+    const coSoId = router.query.co_so_id ? Number(router.query.co_so_id) : 0;
+    const tenCoSo = router.query.ten_co_so ? String(router.query.ten_co_so) : '';
+    const diaChi = router.query.dia_chi ? String(router.query.dia_chi) : '';
+    const tinh = router.query.tinh ? String(router.query.tinh) : '';
+
+    if (coSoId > 0) {
+      setTargetCoSo({ id: coSoId, ten_co_so: tenCoSo || `Cơ sở #${coSoId}`, dia_chi: diaChi, tinh });
+      setFormData((prev) => ({
+        ...prev,
+        tieu_de: `Đặt hộ / Liên hệ sân: ${tenCoSo || `#${coSoId}`}`,
+        noi_dung: prev.noi_dung || `Tôi muốn liên hệ đặt sân tại ${tenCoSo || `Cơ sở #${coSoId}`}.`
+      }));
+    } else {
+      setTargetCoSo(null);
+    }
+  }, [router.isReady, router.query.co_so_id, router.query.ten_co_so, router.query.dia_chi, router.query.tinh]);
 
   const handleToggleUseAccountInfo = (checked: boolean) => {
     setUseAccountInfo(checked);
@@ -128,7 +157,22 @@ export default function LienHePage() {
 
     setIsSubmitting(true);
     try {
-      const res = await contentService.sendLienHe(formData);
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const res = targetCoSo
+        ? await fetch(`${apiBase}/co-so/yeu-cau-dat-ho`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ma_co_so: targetCoSo.id,
+              ten_khach_hang: formData.ho_ten.trim(),
+              so_dien_thoai: phoneDigits,
+              ngay_da: conciergeTime.ngay_da,
+              gio_bat_dau: conciergeTime.gio_bat_dau,
+              thoi_luong_phut: conciergeTime.thoi_luong_phut,
+              ghi_chu: formData.noi_dung.trim()
+            })
+          }).then((r) => r.json())
+        : await contentService.sendLienHe(formData);
       if (res?.success) {
         setSubmitStatus({
           type: 'success',
@@ -213,6 +257,23 @@ export default function LienHePage() {
                   <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
                 )}
                 <span>{submitStatus.message}</span>
+              </div>
+            )}
+
+            {targetCoSo && (
+              <div className={`mb-5 p-4 rounded-2xl border flex items-start justify-between gap-3 ${
+                isDarkMode ? 'bg-amber-950/25 border-amber-500/40' : 'bg-amber-50 border-amber-300'
+              }`}>
+                <div className="text-xs">
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-black text-[10px] mb-1">
+                    LIÊN HỆ ĐẶT HỘ SÂN TỪ BẢN ĐỒ
+                  </span>
+                  <div className="font-black text-sm">{targetCoSo.ten_co_so}</div>
+                  {targetCoSo.dia_chi && <div className="text-slate-400 mt-0.5">{targetCoSo.dia_chi}</div>}
+                </div>
+                <Link href="/ban-do" className="text-[11px] font-bold text-emerald-400 hover:underline flex items-center gap-1 shrink-0">
+                  <ArrowLeft className="w-3.5 h-3.5" /> Bản đồ
+                </Link>
               </div>
             )}
 
@@ -333,9 +394,56 @@ export default function LienHePage() {
                     <option value="Tìm đối thủ đá giao hữu">Tìm đối thủ đá giao hữu</option>
                     <option value="Khiếu nại / Góp ý dịch vụ">Khiếu nại / Góp ý dịch vụ</option>
                     <option value="Khác">Nhu cầu khác</option>
+                    {targetCoSo && (
+                      <option value={`Đặt hộ / Liên hệ sân: ${targetCoSo.ten_co_so}`}>
+                        Đặt hộ / Liên hệ sân: {targetCoSo.ten_co_so}
+                      </option>
+                    )}
                   </select>
                 </div>
               </div>
+
+              {targetCoSo && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className={`block text-xs font-bold mb-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Ngày dự kiến đá</label>
+                    <input
+                      type="date"
+                      value={conciergeTime.ngay_da}
+                      min={new Date().toISOString().split('T')[0]}
+                      onChange={(e) => setConciergeTime({ ...conciergeTime, ngay_da: e.target.value })}
+                      className={`w-full px-3 py-2.5 rounded-xl text-xs border outline-none ${
+                        isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-xs font-bold mb-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Giờ bắt đầu</label>
+                    <input
+                      type="time"
+                      value={conciergeTime.gio_bat_dau}
+                      onChange={(e) => setConciergeTime({ ...conciergeTime, gio_bat_dau: e.target.value })}
+                      className={`w-full px-3 py-2.5 rounded-xl text-xs border outline-none ${
+                        isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-xs font-bold mb-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Thời lượng</label>
+                    <select
+                      value={conciergeTime.thoi_luong_phut}
+                      onChange={(e) => setConciergeTime({ ...conciergeTime, thoi_luong_phut: Number(e.target.value) })}
+                      className={`w-full px-3 py-2.5 rounded-xl text-xs border outline-none ${
+                        isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-900'
+                      }`}
+                    >
+                      <option value={60}>60 phút</option>
+                      <option value={90}>90 phút</option>
+                      <option value={120}>120 phút</option>
+                    </select>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className={`block text-xs font-bold mb-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
@@ -446,7 +554,7 @@ export default function LienHePage() {
                 Xem ma trận lịch trống và giữ chỗ tự động chỉ trong 30 giây trên trang chủ.
               </p>
               <Link
-                href="/#ma-tran-lich-san"
+                href="/dat-san"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all shadow-md shadow-emerald-500/20"
               >
                 📅 Xem Lịch Sân Trống

@@ -32,10 +32,14 @@ router.put('/yeu-cau-chu-san/:id', coSoController.duyetYeuCauChuSan);
 // Quản lý chủ sân dành cho Dashboard Admin
 router.get('/admin/thong-ke', coSoController.layThongKeSanAdmin);
 router.get('/admin/chu-san', coSoController.layDanhSachChuSan);
+router.get('/admin/goi-dich-vu', coSoController.layDanhSachCoSoGoiDichVu);
 router.put('/admin/chu-san/:id', coSoController.capNhatChuSan);
 
 // Khách hàng đặt sân của Chủ Sân (/chusan-dashboard)
 router.get('/chu-san/khach-hang', coSoController.layKhachHangTheoChuSan);
+
+// Thống kê bản đồ 3 miền - 63 tỉnh thành - môn thể thao
+router.get('/ban-do/thong-ke', coSoController.layDuLieuBanDoTongHop);
 
 // Lấy danh sách cơ sở (lọc theo tỉnh thành, liên kết/tham khảo, từ khóa, GPS)
 router.get('/', coSoController.layDanhSachCoSo);
@@ -45,6 +49,7 @@ router.get('/:id', coSoController.layChiTietCoSo);
 
 // Thêm, sửa, xóa cơ sở (Chủ sân / Admin)
 router.post('/', coSoController.themCoSo);
+router.put('/:id/goi-dich-vu', coSoController.capNhatGoiDichVuCoSo);
 router.put('/:id', coSoController.suaCoSo);
 router.delete('/:id', coSoController.xoaCoSo);
 

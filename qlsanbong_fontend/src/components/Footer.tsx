@@ -238,7 +238,7 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/#ma-tran-lich-san" className="inline-flex items-center gap-2 hover:text-emerald-400 transition-colors">
+                <Link href="/dat-san" className="inline-flex items-center gap-2 hover:text-emerald-400 transition-colors">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                   <span>Đặt sân trực tuyến</span>
                 </Link>

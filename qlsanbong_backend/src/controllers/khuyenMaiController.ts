@@ -18,13 +18,16 @@ import { AuthRequest } from '../types';
 export const layDanhSachVoucher = async (req: AuthRequest, res: Response) => {
     try {
         const ma_nguoi_dung = req.user?.id || (req.query.ma_nguoi_dung ? parseInt(String(req.query.ma_nguoi_dung), 10) : null);
-        const { ma_chu_san } = req.query;
+        const { ma_chu_san, ma_co_so } = req.query;
 
         const pool = await poolPromise;
         const request = pool.request()
             .input('ma_nguoi_dung', sql.Int, ma_nguoi_dung);
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
         const result = await request.execute('sp_LayDanhSachVoucherKhaDung');
 
@@ -50,7 +53,7 @@ export const layDanhSachVoucher = async (req: AuthRequest, res: Response) => {
  */
 export const kiemTraVoucher = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_code, tong_tien, ngay_da, gio_bat_dau } = req.body;
+        const { ma_code, tong_tien, ngay_da, gio_bat_dau, ma_co_so } = req.body;
         const ma_nguoi_dung = req.user?.id || req.body.ma_nguoi_dung || null;
 
         if (!ma_code || String(ma_code).trim() === '') {
@@ -68,13 +71,16 @@ export const kiemTraVoucher = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const checkReq = pool.request()
             .input('ma_code', sql.VarChar(30), String(ma_code).trim())
             .input('ma_nguoi_dung', sql.Int, ma_nguoi_dung ? parseInt(String(ma_nguoi_dung), 10) : null)
             .input('tong_tien', sql.Decimal(10, 2), parseFloat(String(tong_tien)))
             .input('ngay_da', sql.Date, ngay_da || null)
-            .input('gio_bat_dau', sql.VarChar(8), gio_bat_dau ? String(gio_bat_dau).trim() : null)
-            .execute('sp_KiemTraVaApDungVoucher');
+            .input('gio_bat_dau', sql.VarChar(8), gio_bat_dau ? String(gio_bat_dau).trim() : null);
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            checkReq.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await checkReq.execute('sp_KiemTraVaApDungVoucher');
 
         const voucherResult = result.recordset && result.recordset[0] ? result.recordset[0] : null;
 
@@ -105,7 +111,7 @@ export const kiemTraVoucher = async (req: AuthRequest, res: Response) => {
  */
 export const layDanhSachVoucherAdmin = async (req: AuthRequest, res: Response) => {
     try {
-        const { tu_khoa, trang_thai, ma_chu_san } = req.query;
+        const { tu_khoa, trang_thai, ma_chu_san, ma_co_so } = req.query;
 
         const pool = await poolPromise;
         const request = pool.request()
@@ -113,6 +119,9 @@ export const layDanhSachVoucherAdmin = async (req: AuthRequest, res: Response) =
             .input('trang_thai', sql.Int, trang_thai !== undefined && trang_thai !== null && trang_thai !== '' ? parseInt(String(trang_thai), 10) : -1);
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
         const result = await request.execute('sp_LayDanhSachVoucherAdmin');
 
@@ -141,7 +150,7 @@ export const themVoucher = async (req: AuthRequest, res: Response) => {
             ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam,
             giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi,
             gio_bat_dau, gio_ket_thuc, thu_trong_tuan,
-            so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san
+            so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so
         } = req.body;
 
         if (!ma_code || !tieu_de || gia_tri_giam === undefined || gia_tri_giam === null) {
@@ -170,6 +179,9 @@ export const themVoucher = async (req: AuthRequest, res: Response) => {
             .input('trang_thai', sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1);
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             reqAdd.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqAdd.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
         const result = await reqAdd.execute('sp_ThemVoucher');
 
@@ -203,7 +215,7 @@ export const suaVoucher = async (req: AuthRequest, res: Response) => {
             ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam,
             giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi,
             gio_bat_dau, gio_ket_thuc, thu_trong_tuan,
-            so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san
+            so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so
         } = req.body;
 
         const pool = await poolPromise;
@@ -226,6 +238,9 @@ export const suaVoucher = async (req: AuthRequest, res: Response) => {
             .input('trang_thai', sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1);
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             reqUpd.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqUpd.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
         const result = await reqUpd.execute('sp_SuaVoucher');
 

@@ -25,6 +25,7 @@ GO
 -- 2. XÓA BẢNG CŨ NẾU ĐÃ TỒN TẠI (THEO THỨ TỰ RÀNG BUỘC KHÓA NGOẠI)
 -- =====================================================================
 IF OBJECT_ID('Lich_Su_Dung_Voucher', 'U') IS NOT NULL DROP TABLE Lich_Su_Dung_Voucher;
+IF OBJECT_ID('Lich_Su_Cap_Goi_Co_So', 'U') IS NOT NULL DROP TABLE Lich_Su_Cap_Goi_Co_So;
 IF OBJECT_ID('Khuyen_Mai', 'U') IS NOT NULL DROP TABLE Khuyen_Mai;
 IF OBJECT_ID('Chi_Tiet_Don_Dat', 'U') IS NOT NULL DROP TABLE Chi_Tiet_Don_Dat;
 IF OBJECT_ID('Chi_Tiet_Dich_Vu', 'U') IS NOT NULL DROP TABLE Chi_Tiet_Dich_Vu;
@@ -38,6 +39,7 @@ IF OBJECT_ID('Yeu_Cau_Chu_San', 'U') IS NOT NULL DROP TABLE Yeu_Cau_Chu_San;
 IF OBJECT_ID('Yeu_Cau_Dat_Ho', 'U') IS NOT NULL DROP TABLE Yeu_Cau_Dat_Ho;
 IF OBJECT_ID('San', 'U') IS NOT NULL DROP TABLE San;
 IF OBJECT_ID('Co_So', 'U') IS NOT NULL DROP TABLE Co_So;
+IF OBJECT_ID('Goi_Dich_Vu', 'U') IS NOT NULL DROP TABLE Goi_Dich_Vu;
 IF OBJECT_ID('Tinh_Thanh', 'U') IS NOT NULL DROP TABLE Tinh_Thanh;
 IF OBJECT_ID('Khung_Gio', 'U') IS NOT NULL DROP TABLE Khung_Gio;
 IF OBJECT_ID('Khung_Gio_Gia', 'U') IS NOT NULL DROP TABLE Khung_Gio_Gia;
@@ -69,7 +71,8 @@ GO
 CREATE TABLE Nguoi_Dung (
     id INT IDENTITY(1,1) PRIMARY KEY,
     ho_ten NVARCHAR(100) NULL,
-    email VARCHAR(255) UNIQUE NULL,
+    ten_dang_nhap NVARCHAR(100) NULL,
+    email VARCHAR(255) NULL,
     so_dien_thoai VARCHAR(20) NULL,
     dia_chi NVARCHAR(255) NULL,
     mat_khau VARCHAR(255) NULL,
@@ -78,6 +81,10 @@ CREATE TABLE Nguoi_Dung (
     ma_chu_san_quan_ly INT NULL, -- Chủ sân quản lý (dành cho nhân viên thuộc chủ sân)
     FOREIGN KEY (MaVaiTro) REFERENCES Vai_Tro(MaVaiTro) ON DELETE NO ACTION
 );
+GO
+CREATE UNIQUE INDEX UX_Nguoi_Dung_Email ON Nguoi_Dung(email) WHERE email IS NOT NULL;
+GO
+CREATE UNIQUE INDEX UX_Nguoi_Dung_TenDangNhap ON Nguoi_Dung(ten_dang_nhap) WHERE ten_dang_nhap IS NOT NULL;
 GO
 
 -- 3.3. Bảng Loai_San (Danh mục phân loại sân 5, 7, 11 người)
@@ -101,6 +108,26 @@ CREATE TABLE Tinh_Thanh (
 );
 GO
 
+-- 3.3b. Bảng Goi_Dich_Vu (Bảng giá 3 gói phần mềm quản lý sân dành cho Chủ Sân)
+CREATE TABLE Goi_Dich_Vu (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    ma_goi VARCHAR(30) UNIQUE NOT NULL,
+    ten_goi NVARCHAR(120) NOT NULL,
+    mo_ta_ngan NVARCHAR(300) NULL,
+    gia_thang DECIMAL(12, 0) NOT NULL DEFAULT 0,
+    so_san_toi_da INT NULL, -- NULL = Không giới hạn sân
+    co_dashboard_chu_san BIT DEFAULT 1,
+    co_bao_cao_doanh_thu BIT DEFAULT 1,
+    co_man_hinh_quay_pos BIT DEFAULT 0,
+    co_voucher BIT DEFAULT 0,
+    danh_sach_tinh_nang NVARCHAR(MAX) NULL,
+    noi_bat BIT DEFAULT 0,
+    thu_tu INT DEFAULT 1,
+    trang_thai BIT DEFAULT 1,
+    ngay_tao DATETIME DEFAULT GETDATE()
+);
+GO
+
 -- 3.4. Bảng Co_So (Cơ sở / Trung tâm thể thao đa địa điểm thuộc quyền sở hữu của Chủ sân hoặc tham khảo bản đồ)
 CREATE TABLE Co_So (
     id INT IDENTITY(1,1) PRIMARY KEY,
@@ -119,9 +146,37 @@ CREATE TABLE Co_So (
     loai_san_chinh NVARCHAR(100) DEFAULT N'Bóng Đá',
     ma_chu_san INT NULL,
     da_lien_ket BIT DEFAULT 0, -- 1 = Đối tác đặt Online (Nhóm 1), 0 = Sân tham khảo bản đồ (Nhóm 2)
+    ma_goi_dich_vu INT NULL,
+    ngay_het_han_goi DATETIME NULL,
+    che_do_thanh_toan VARCHAR(20) DEFAULT 'SAN_THU_HO', -- 'SAN_THU_HO' (Cach 1) | 'PAYOS_RIENG' (Cach 2)
+    ty_le_phi_san DECIMAL(5, 2) DEFAULT 0,
+    ten_ngan_hang NVARCHAR(100) NULL,
+    ma_bin_ngan_hang VARCHAR(20) NULL,
+    so_tai_khoan VARCHAR(50) NULL,
+    ten_chu_tai_khoan NVARCHAR(100) NULL,
+    payos_client_id NVARCHAR(120) NULL,
+    payos_api_key NVARCHAR(120) NULL,
+    payos_checksum_key NVARCHAR(120) NULL,
     trang_thai BIT DEFAULT 1,
     ngay_tao DATETIME DEFAULT GETDATE(),
-    FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL
+    FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL,
+    FOREIGN KEY (ma_goi_dich_vu) REFERENCES Goi_Dich_Vu(id) ON DELETE SET NULL
+);
+GO
+
+-- 3.4d. Bảng Lich_Su_Cap_Goi_Co_So (Lịch sử cấp / gia hạn / nâng cấp gói phần mềm theo từng Cơ Sở)
+CREATE TABLE Lich_Su_Cap_Goi_Co_So (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    ma_co_so INT NOT NULL,
+    ma_goi_dich_vu INT NOT NULL,
+    so_thang INT NOT NULL DEFAULT 1,
+    so_tien DECIMAL(12, 0) NOT NULL DEFAULT 0,
+    tu_ngay DATETIME NOT NULL DEFAULT GETDATE(),
+    den_ngay DATETIME NULL,
+    ghi_chu NVARCHAR(300) NULL,
+    ngay_tao DATETIME DEFAULT GETDATE(),
+    FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE CASCADE,
+    FOREIGN KEY (ma_goi_dich_vu) REFERENCES Goi_Dich_Vu(id)
 );
 GO
 
@@ -146,6 +201,7 @@ CREATE TABLE Yeu_Cau_Chu_San (
     id INT IDENTITY(1,1) PRIMARY KEY,
     ma_co_so INT NOT NULL,
     ma_nguoi_dung INT NULL,
+    ma_goi_dich_vu INT NULL,
     ho_ten NVARCHAR(100) NOT NULL,
     so_dien_thoai VARCHAR(20) NOT NULL,
     email VARCHAR(255) NULL,
@@ -153,7 +209,8 @@ CREATE TABLE Yeu_Cau_Chu_San (
     trang_thai VARCHAR(30) DEFAULT 'CHO_DUYET',
     ngay_tao DATETIME DEFAULT GETDATE(),
     FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE CASCADE,
-    FOREIGN KEY (ma_nguoi_dung) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL
+    FOREIGN KEY (ma_nguoi_dung) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL,
+    FOREIGN KEY (ma_goi_dich_vu) REFERENCES Goi_Dich_Vu(id) ON DELETE SET NULL
 );
 GO
 
@@ -165,7 +222,7 @@ CREATE TABLE San (
     ten_san NVARCHAR(50) NOT NULL, 
     hinh_anh VARCHAR(255),
     don_gia_phut DECIMAL(10, 2) NOT NULL DEFAULT 5000.00,
-    trang_thai VARCHAR(20) CHECK (trang_thai IN ('SAN_SANG', 'BAO_TRI')) DEFAULT 'SAN_SANG',
+    trang_thai VARCHAR(20) CHECK (trang_thai IN ('SAN_SANG', 'BAO_TRI', 'KHOA_SAN')) DEFAULT 'SAN_SANG',
     tien_ich NVARCHAR(MAX) NULL,
     FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE SET NULL,
     FOREIGN KEY (ma_loai_san) REFERENCES Loai_San(id) ON DELETE CASCADE
@@ -244,6 +301,12 @@ CREATE TABLE Thanh_Toan (
     ma_giao_dich VARCHAR(100) NULL,
     noi_dung_chuyen_khoan NVARCHAR(255) NULL,
     trang_thai_gd VARCHAR(20) CHECK (trang_thai_gd IN ('DANG_CHO', 'CHO_XU_LY', 'THANH_CONG', 'THAT_BAI', 'HOAN_TIEN')) DEFAULT 'THANH_CONG',
+    ma_co_so INT NULL,
+    kenh_thu VARCHAR(20) DEFAULT 'SAN_THU_HO', -- 'SAN_THU_HO' | 'PAYOS_RIENG' | 'TAI_SAN'
+    so_tien_phi_san DECIMAL(10, 2) DEFAULT 0,
+    so_tien_chu_san DECIMAL(10, 2) NULL,
+    trang_thai_doi_soat VARCHAR(25) DEFAULT 'CHUA_DOI_SOAT', -- 'TRUC_TIEP_CHU_SAN' | 'CHUA_DOI_SOAT' | 'CHO_CHI_TRA' | 'DA_CHI_TRA'
+    ma_yeu_cau_rut INT NULL,
     ngay_thanh_toan DATETIME DEFAULT GETDATE(),
     FOREIGN KEY (ma_don_dat) REFERENCES Don_Dat_San(id) ON DELETE CASCADE
 );
@@ -264,6 +327,29 @@ CREATE TABLE Lich_Su_Hoan_Tien (
     ngay_chuyen_khoan DATETIME NULL,
     ghi_chu_admin NVARCHAR(255) NULL,
     FOREIGN KEY (ma_don_dat) REFERENCES Don_Dat_San(id) ON DELETE CASCADE
+);
+GO
+
+-- 3.8b. Bảng Yeu_Cau_Rut_Tien (Cách 1: Đối soát Sàn thu hộ & Chi trả về ngân hàng Chủ sân)
+CREATE TABLE Yeu_Cau_Rut_Tien (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    ma_chu_san INT NOT NULL,
+    ma_co_so INT NULL,
+    tong_doanh_thu DECIMAL(12, 2) NOT NULL,
+    phi_san DECIMAL(12, 2) DEFAULT 0,
+    so_tien_rut DECIMAL(12, 2) NOT NULL,
+    ten_ngan_hang NVARCHAR(100) NOT NULL,
+    ma_bin_ngan_hang VARCHAR(20) NULL,
+    so_tai_khoan VARCHAR(50) NOT NULL,
+    ten_chu_tai_khoan NVARCHAR(100) NOT NULL,
+    trang_thai VARCHAR(30) DEFAULT 'CHO_DUYET' CHECK (trang_thai IN ('CHO_DUYET', 'DA_CHUYEN_KHOAN', 'TU_CHOI')),
+    ma_giao_dich_chi VARCHAR(100) NULL,
+    ghi_chu_chu_san NVARCHAR(255) NULL,
+    ghi_chu_admin NVARCHAR(255) NULL,
+    ngay_tao DATETIME DEFAULT GETDATE(),
+    ngay_xu_ly DATETIME NULL,
+    FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id) ON DELETE CASCADE,
+    FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE NO ACTION
 );
 GO
 
@@ -479,6 +565,7 @@ GO
 CREATE TABLE Khuyen_Mai (
     id INT IDENTITY(1,1) PRIMARY KEY,
     ma_chu_san INT NULL,
+    ma_co_so INT NULL,
     ma_code VARCHAR(30) NOT NULL UNIQUE,
     tieu_de NVARCHAR(100) NOT NULL,
     mo_ta NVARCHAR(255) NULL,
@@ -495,7 +582,8 @@ CREATE TABLE Khuyen_Mai (
     ngay_bat_dau DATETIME DEFAULT GETDATE(),
     ngay_ket_thuc DATETIME NULL,
     trang_thai BIT DEFAULT 1,
-    FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL
+    FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL,
+    FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE SET NULL
 );
 GO
 
@@ -867,7 +955,7 @@ BEGIN
 
     INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
     VALUES
-        (
+(
             N'Sân bóng',
             N'Sân bóng, Đường 2 chiều, Phường Dương Nội, Hà Nội, 12114, Việt Nam',
             N'Phường Dương Nội',
@@ -879,7 +967,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Hàng Đẫy',
             N'Sân vận động Hàng Đẫy, 9, Phố Trịnh Hoài Đức, Tổ dân phố 1, Phường Ô Chợ Dừa, Hà Nội, 11511, Việt Nam',
             N'Phường Ô Chợ Dừa',
@@ -891,7 +979,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá',
             N'Sân bóng đá, Ngõ 52 đường Cổ Bi, Voi Phục, Cổ Bi, Xã Gia Lâm, Hà Nội, 12428, Việt Nam',
             N'Xã Gia Lâm',
@@ -903,7 +991,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'sân bóng',
             N'sân bóng, Ngô Thị Nhạn, Khu phố 40, Phường Tân Thuận, Thành phố Hồ Chí Minh, 72917, Việt Nam',
             N'Phường Tân Thuận',
@@ -915,7 +1003,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động',
             N'Sân vận động, Đường D6, Khu phố 30, Phường Tân Hưng, Thành phố Hồ Chí Minh, 72912, Việt Nam',
             N'Phường Tân Hưng',
@@ -927,7 +1015,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'sân bóng đá',
             N'sân bóng đá, Trần Đại Nghĩa, Khu đô thị Đại học Quốc gia Thành phố Hồ Chí Minh, Khu phố Tân Quý, Phường Đông Hòa, Thành phố Hồ Chí Minh, 75308, Việt Nam',
             N'Phường Đông Hòa',
@@ -939,7 +1027,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Goden Hill',
             N'Sân bóng Goden Hill, Đường A-02, Tổ dân phố Nam Ô 1, Phường Hải Vân, Thành phố Đà Nẵng, Việt Nam',
             N'Phường Hải Vân',
@@ -951,7 +1039,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng rổ Quân Khu 5',
             N'Sân bóng rổ Quân Khu 5, Đường Nguyễn Sơn Hà, Tổ dân phố 34, Phường Hòa Cường, Thành phố Đà Nẵng, 50219, Việt Nam',
             N'Phường Hòa Cường',
@@ -963,7 +1051,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Đối Diện Sân Bóng Mini Tiên Sơn',
             N'Đối Diện Sân Bóng Mini Tiên Sơn, Xô Viết Nghệ Tĩnh, Tổ dân phố 53, Phường Hòa Cường, Thành phố Đà Nẵng, 50219, Việt Nam',
             N'Phường Hòa Cường',
@@ -975,7 +1063,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Khu Sân Bóng Đá Tiên Sơn',
             N'Khu Sân Bóng Đá Tiên Sơn, Xô Viết Nghệ Tĩnh, Tổ dân phố 43, Phường Hòa Cường, Thành phố Đà Nẵng, 50219, Việt Nam',
             N'Phường Hòa Cường',
@@ -987,7 +1075,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Chi Lăng',
             N'Sân vận động Chi Lăng, Tổ dân phố 31 Hải Châu, Phường Hải Châu, Thành phố Đà Nẵng, 50206, Việt Nam',
             N'Phường Hải Châu',
@@ -999,7 +1087,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Tam Kỳ',
             N'Sân vận động Tam Kỳ, Ngô Thì Nhậm, Phường Hương Trà, Tam Kỳ, Thành phố Đà Nẵng, 51122, Việt Nam',
             N'Phường Hư��ng Trà',
@@ -1011,7 +1099,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Nhà Thi đấu Đa Năng',
             N'Nhà Thi đấu Đa Năng, Nguyễn An Ninh, Khu phố 6, Phường Tam Thắng, Thành phố Hồ Chí Minh, 76666, Việt Nam',
             N'Phường Tam Thắng',
@@ -1023,7 +1111,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Nhà thi đấu Đa Năng Núi Béo',
             N'Nhà thi đấu Đa Năng Núi Béo, Phố Hải Đông, Hồng Hà, Phường Hạ Long, Thành phố Quảng Ninh, 01010, Việt Nam',
             N'Phường Hạ Long',
@@ -1035,7 +1123,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng PVA',
             N'Sân Bóng PVA, Quang Trung, Phường Hải Dương, Thành phố Hải Phòng, 03127, Việt Nam',
             N'Hải Phòng',
@@ -1047,7 +1135,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Nhân Tạo Hàng Hải',
             N'Sân Bóng Nhân Tạo Hàng Hải, lối vào ktx, Kênh Dương, Phường Lê Chân, Thành phố Hải Phòng, 04721, Việt Nam',
             N'Phường Lê Chân',
@@ -1059,7 +1147,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Đông Hải',
             N'Sân bóng Đông Hải, Ngõ 9/271 Bùi Thị Tự Nhiên, Phường Đông Hải, Thành phố Hải Phòng, 04815, Việt Nam',
             N'Phường Đông Hải',
@@ -1071,7 +1159,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Đá Cỏ Nhân Tạo',
             N'Sân Bóng Đá Cỏ Nhân Tạo, Phố Phan Hiền, Xã An Lão, Thành phố Hải Phòng, 04506, Việt Nam',
             N'Xã An Lão',
@@ -1083,7 +1171,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá chuyên Trần Phú',
             N'Sân bóng đá chuyên Trần Phú, Phố Đoàn Kết, Phường Hải An, Thành phố Hải Phòng, 04814, Việt Nam',
             N'Phường Hải An',
@@ -1095,7 +1183,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'sân bóng Dương Quan',
             N'sân bóng Dương Quan, xóm giữa Dương Quan, Đầu Cầu, Phường Thủy Nguyên, Thành phố Hải Phòng, 04344, Việt Nam',
             N'Phường Thủy Nguyên',
@@ -1107,7 +1195,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng thiếu nhi - Rio Club',
             N'Sân bóng thiếu nhi - Rio Club, Đường vòng Hồ An Biên, Lạch Tray, Phường Gia Viên, Thành phố Hải Phòng, 04213, Việt Nam',
             N'Phường Gia Viên',
@@ -1119,7 +1207,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'CLB bóng đá sân cỏ nhân tạo,Thể Dục Thể Thao thanh Niên',
             N'CLB bóng đá sân cỏ nhân tạo,Thể Dục Thể Thao thanh Niên, Phố Thiên Lôi, Vĩnh Niệm, Phường An Biên, Phường Lê Chân, Thành phố Hải Phòng, 04707, Việt Nam',
             N'Phường Lê Chân',
@@ -1131,7 +1219,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Nhân Tạo dân lập',
             N'Sân Bóng Nhân Tạo dân lập, Đường Kênh Dư��ng (Quán Nam), Kênh Dương, Phường Gia Viên, Phường Lê Chân, Thành phố Hải Phòng, 04721, Việt Nam',
             N'Phường Lê Chân',
@@ -1143,7 +1231,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'sân bóng đá mini',
             N'sân bóng đá mini, Đường Hùng Vương, Sở Dầu, Phường Hồng An, Phường Hồng Bàng, Thành phố Hải Phòng, 04117, Việt Nam',
             N'Phường Hồng Bàng',
@@ -1155,7 +1243,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng',
             N'Sân bóng, Phường Tân An, Thành phố Cần Thơ, Việt Nam',
             N'Phường Tân An',
@@ -1167,7 +1255,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Cần Thơ',
             N'Sân vận động Cần Thơ, Trần Văn Khéo, Phường Cái Khế, Thành phố Cần Thơ, 94111, Việt Nam',
             N'Phường Cái Khế',
@@ -1179,7 +1267,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá',
             N'Sân bóng đá, Cách Mạng Tháng 8, Phường Bình Thủy, Thành phố Cần Thơ, 94108, Việt Nam',
             N'Phường Bình Thủy',
@@ -1191,7 +1279,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Bình Đa',
             N'Sân bóng đá Bình Đa, Đường Vũ Hồng Phô, Khu phố 2, Phường Tam Hiệp, Đồng Nai, Thành phố Đồng Nai, 76109, Việt Nam',
             N'Phường Tam Hiệp',
@@ -1203,7 +1291,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Biên Hòa',
             N'Sân bóng đá Biên Hòa, 79, Đường Huỳnh Văn Lũy, Khu phố Hòa Bình, Phường Trấn Biên, Đồng Nai, Thành phố Đồng Nai, 76137, Việt Nam',
             N'Phường Trấn Biên',
@@ -1215,7 +1303,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Tân Phong',
             N'Sân bóng đá Tân Phong, Hẻm 41 Đường Nguyễn Văn Hoài, Khu phố Tân Thành, Phường Tân Triều, Đồng Nai, Thành phố Đồng Nai, 76139, Việt Nam',
             N'Phường Tân Triều',
@@ -1227,7 +1315,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Phạm Nguyễn',
             N'Sân bóng đá Phạm Nguyễn, Hẻm 179 Đường Nguyễn Văn Tiên, Khu phố Tân Thành, Phường Tân Triều, Đồng Nai, Thành phố Đồng Nai, 76139, Việt Nam',
             N'Phường Tân Triều',
@@ -1239,7 +1327,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng đá mini Phòng Cháy',
             N'Sân Bóng đá mini Phòng Cháy, Hẻm 620 Đường Đồng Khởi, Khu phố 1, Phường Trảng Dài, Đồng Nai, Thành phố Đồng Nai, 76116, Việt Nam',
             N'Phường Trảng Dài',
@@ -1251,7 +1339,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Lê Hoàng',
             N'Sân bóng đá Lê Hoàng, Hẻm 34 Đường Nguyễn Văn Tiên, Khu phố Tân Thịnh, Phường Tân Triều, Đồng Nai, Thành phố Đồng Nai, 76139, Việt Nam',
             N'Phường Tân Triều',
@@ -1263,7 +1351,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đa mini Dona',
             N'Sân bóng đa mini Dona, Hẻm 1077 Đường Nguyễn Ái Quốc, Khu phố 8, Phường Tam Hiệp, Đồng Nai, Thành phố Đồng Nai, 76109, Việt Nam',
             N'Phường Tam Hiệp',
@@ -1275,7 +1363,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Mini Hoa Lư',
             N'Sân bóng Mini Hoa Lư, Hẻm 1186 Phạm Văn Thuận, Khu phố 10, Phường Tam Hiệp, Đồng Nai, Thành phố Đồng Nai, 76109, Việt Nam',
             N'Phường Tam Hiệp',
@@ -1287,7 +1375,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng chợ Hera',
             N'Sân bóng chợ Hera, Đường cao tốc Biên Hòa – Vũng Tàu, Thiên Bình, Phường Tam Phước, Thanh Nguyên, Thành phố Đồng Nai, 76133, Việt Nam',
             N'Phường Tam Phước',
@@ -1299,7 +1387,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Tân Tiến',
             N'Sân bóng đá Tân Tiến, Hẻm 1377  Nguyễn Ái Quốc, Khu phố 9, Phường Tam Hiệp, Đồng Nai, Thành phố Đồng Nai, 76109, Việt Nam',
             N'Phường Tam Hiệp',
@@ -1311,7 +1399,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'sân bóng',
             N'sân bóng, Đường số 16, Khu phố Nhị Đồng 2, Phường Dĩ An, Thành phố Hồ Chí Minh, 75306, Việt Nam',
             N'Phường Dĩ An',
@@ -1323,7 +1411,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Ninh Bình',
             N'Sân vận động Ninh Bình, Đường Cát Linh, Đông Thành, P. Hoa Lư, Phường Hoa Lư, Tỉnh Ninh Bình, 08000, Việt Nam',
             N'P. Hoa Lư',
@@ -1335,7 +1423,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động',
             N'Sân vận động, Đường Võ Thị Sáu, Ấp Hải Hà 2, Xã Long Hải, Thành phố Hồ Chí Minh, Việt Nam',
             N'Xã Long Hải',
@@ -1347,7 +1435,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'SVĐ tỉnh Hòa Bình',
             N'SVĐ tỉnh Hòa Bình, Đường Ngô Thì Nhậm, Phường Hòa Bình, Tỉnh Phú Thọ, 36107, Việt Nam',
             N'Phường Hòa Bình',
@@ -1359,19 +1447,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'sân bóng đá',
-            N'sân bóng đá, Trần Đại Nghĩa, Khu đô thị Đại học Quốc gia Thành phố Hồ Chí Minh, Khu phố Tân Quý, Phường Đông Hòa, Thành phố Hồ Chí Minh, 75308, Việt Nam',
-            N'Phường Đông Hòa',
-            N'Bình Dương',
-            106.7758437,
-            10.8836335,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Lam Sơn',
             N'Sân vận động Lam Sơn, 15, Đường Lê Lợi, Khu phố 21, Phường Vũng Tàu, Thành phố Hồ Chí Minh, 78223, Việt Nam',
             N'Phường Vũng Tàu',
@@ -1383,19 +1459,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'sân bóng đá',
-            N'sân bóng đá, Trần Đại Nghĩa, Khu đô thị Đại học Quốc gia Thành phố Hồ Chí Minh, Khu phố Tân Quý, Phường Đông Hòa, Thành phố Hồ Chí Minh, 75308, Việt Nam',
-            N'Phường Đông Hòa',
-            N'Bà Rịa - Vũng Tàu',
-            106.7758437,
-            10.8836335,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'sân bóng',
             N'sân bóng, Ấp 8, Xã Giồng Riềng, Tỉnh An Giang, Việt Nam',
             N'Xã Giồng Riềng',
@@ -1407,7 +1471,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động',
             N'Sân Vận Động, Võ Văn Kiệt, Phường Tân Châu, Tân Châu, Tỉnh An Giang, 90420, Việt Nam',
             N'Phường Tân Châu',
@@ -1419,7 +1483,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng đá',
             N'Sân Bóng đá, Nguyễn Thị Minh Khai, Núi Sập, Xã Thoại Sơn, Tỉnh An Giang, 90973, Việt Nam',
             N'Núi Sập',
@@ -1431,7 +1495,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Bắc Giang',
             N'Sân vận động Bắc Giang, Đường Xương Giang, Ngô Quyền, Phường Bắc Giang, Thành phố Bắc Ninh, 26000, Việt Nam',
             N'Ngô Quyền',
@@ -1443,19 +1507,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá',
-            N'Sân bóng đá, Ngõ 52 đường Cổ Bi, Voi Phục, Cổ Bi, Xã Gia Lâm, Hà Nội, 12428, Việt Nam',
-            N'Xã Gia Lâm',
-            N'Bắc Giang',
-            105.9406274,
-            21.023204,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân Bóng Phương Cầu',
             N'Sân Bóng Phương Cầu, Phố Trần Bình Trọng, Phương Cầu, Phường Phương Liễu, Kinh Bắc, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Phương Liễu',
@@ -1466,11 +1518,8 @@ BEGIN
             0,
             NULL,
             1
-        );
-
-    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
-    VALUES
-        (
+        ),
+(
             N'Sân bóng Mao Lại',
             N'Sân bóng Mao Lại, Phố Mao Lại 2, Mao Lại, Phường Phương Liễu, Quế Võ, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Phương Liễu',
@@ -1482,7 +1531,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Tây Hồ',
             N'Sân bóng Tây Hồ, Phố Lưu Trọng Lư, Khu đô thị Phượng Mao Green City, Phường Phương Liễu, Quế Võ, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Phương Liễu',
@@ -1494,7 +1543,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Mao Trung',
             N'Sân Bóng Mao Trung, Ngõ 181 Đường Nguyễn Phong Sắc, Mao Trung, Phường Phương Liễu, Quế Võ, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Phương Liễu',
@@ -1505,8 +1554,11 @@ BEGIN
             0,
             NULL,
             1
-        ),
-        (
+        );
+
+    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
+    VALUES
+(
             N'sân bóng đá làng Hạ Tân',
             N'sân bóng đá làng Hạ Tân, Đường cao tốc vành đai 4 vùng thủ đô Hà Nội, Thiện Dũ, Phường Ninh Xá, Thuận Thành, Thành phố Bắc Ninh, 17609, Việt Nam',
             N'Phường Ninh Xá',
@@ -1518,7 +1570,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Bạc Liêu',
             N'Sân vận động Bạc Liêu, Đường 23 Tháng 8, Bạc Liêu, Phường Bạc Liêu, Tỉnh Cà Mau, 97000, Việt Nam',
             N'Phường Bạc Liêu',
@@ -1530,7 +1582,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Đông Ngàn',
             N'Sân Bóng Đông Ngàn, Đường Lê Quang Đạo, Khu đô thị Phú Điền, Lê Hồng Phong, Phường Từ Sơn, Từ Sơn, Thành phố Bắc Ninh, 16300, Việt Nam',
             N'Phường Từ Sơn',
@@ -1542,7 +1594,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng chuyền Tổ dân phố Dương Lôi',
             N'Sân bóng chuyền Tổ dân phố Dương Lôi, Ngách 23/28 Phố Dương Lôi, Dương Lôi, Phường Từ Sơn, Từ Sơn, Thành phố Bắc Ninh, 16300, Việt Nam',
             N'Phường Từ Sơn',
@@ -1554,7 +1606,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Vệ An',
             N'Sân bóng đá Vệ An, Đường Thiên Đức, Khu tâp thể Trường Sĩ quan Chính trị, Tổ dân phố Vệ An, Phường Kinh Bắc, Kinh Bắc, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Kinh Bắc',
@@ -1566,7 +1618,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Y Na',
             N'Sân bóng Y Na, 63, Đường Âu Cơ, Thị Chung, Tổ dân phố Y Na, Phường Kinh Bắc, Kinh Bắc, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Kinh Bắc',
@@ -1578,19 +1630,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng Phương Cầu',
-            N'Sân Bóng Phương Cầu, Phố Trần Bình Trọng, Phương Cầu, Phường Phương Liễu, Kinh Bắc, Thành phố Bắc Ninh, Việt Nam',
-            N'Phường Phương Liễu',
-            N'Bắc Ninh',
-            106.1022668,
-            21.1756335,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân Bóng Đá Trung Tâm Đối Ngoại Quốc Tế',
             N'Sân Bóng Đá Trung Tâm Đối Ngoại Quốc Tế, Đường Hàn Thuyên, Suối Hoa 3, Tổ dân phố Suối Hoa, Phường Kinh Bắc, Kinh Bắc, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Kinh Bắc',
@@ -1602,19 +1642,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng Tây Hồ',
-            N'Sân bóng Tây Hồ, Phố Lưu Trọng Lư, Khu đô thị Phượng Mao Green City, Phường Phương Liễu, Quế Võ, Thành phố Bắc Ninh, Việt Nam',
-            N'Phường Phương Liễu',
-            N'Bắc Ninh',
-            106.1427305,
-            21.1585757,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Trường Trung học phổ thông Chuyên Bắc Ninh',
             N'Sân bóng Trường Trung học phổ thông Chuyên Bắc Ninh, Đường Ngô Sĩ Liên, Yên Mẫn, Tổ dân phố Yên Chung, Phường Kinh Bắc, Kinh Bắc, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Kinh Bắc',
@@ -1626,7 +1654,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Hồng Nguyên Phát',
             N'Sân bóng đá Hồng Nguyên Phát, Ấp Bắc, Xã Tân Tập, Tỉnh Tây Ninh, Việt Nam',
             N'Bắc Ninh',
@@ -1638,7 +1666,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Đá Long Bình Sao Mai',
             N'Sân Bóng Đá Long Bình Sao Mai, Đường số 8, Phường Bến Tre, Tỉnh Vĩnh Long, 86116, Việt Nam',
             N'Phường Bến Tre',
@@ -1650,7 +1678,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Bến Tre',
             N'Sân Vận Động Bến Tre, Chợ Chùa - Hữu Định, Phường Phú Tân, Tỉnh Vĩnh Long, 86116, Việt Nam',
             N'Phường Phú Tân',
@@ -1662,7 +1690,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá',
             N'Sân bóng đá, Nguyễn Hữu Thọ, Ấp 27, Xã Nhà Bè, Thành phố Hồ Chí Minh, 73206, Việt Nam',
             N'Xã Nhà Bè',
@@ -1674,7 +1702,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Bồng Sơn',
             N'Sân Vận Động Bồng Sơn, Đường Phan Đình Tuyển, Khu phố 5, Phường Bồng Sơn, Tỉnh Gia Lai, 820000, Việt Nam',
             N'Phường Bồng Sơn',
@@ -1686,31 +1714,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'sân bóng',
-            N'sân bóng, Đường số 16, Khu phố Nhị Đồng 2, Phường Dĩ An, Thành phố Hồ Chí Minh, 75306, Việt Nam',
-            N'Phường Dĩ An',
-            N'Bình Định',
-            106.7640465,
-            10.8884705,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân vận động',
-            N'Sân vận động, Đường Võ Thị Sáu, Ấp Hải Hà 2, Xã Long Hải, Thành phố Hồ Chí Minh, Việt Nam',
-            N'Xã Long Hải',
-            N'Bình Định',
-            107.2247739,
-            10.4028629,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng đá',
             N'Sân bóng đá, Lê Phước Thọ, Phường Bình Thủy, Thành phố Cần Thơ, 94108, Việt Nam',
             N'Phường Bình Thủy',
@@ -1722,19 +1726,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng chợ Hera',
-            N'Sân bóng chợ Hera, Đường cao tốc Biên Hòa – Vũng Tàu, Thiên Bình, Phường Tam Phước, Thanh Nguyên, Thành phố Đồng Nai, 76133, Việt Nam',
-            N'Phường Tam Phước',
-            N'Bình Phước',
-            106.9256853,
-            10.8650821,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân Bóng Đá Kim Long An Thạnh',
             N'Sân Bóng Đá Kim Long An Thạnh, Đường Vành đai 4 Thành phố Hồ Chí Minh, Ấp 4, Xã Bến Lức, Xã Thạnh Lợi, Tỉnh Tây Ninh, Việt Nam',
             N'Xã Bến Lức',
@@ -1746,19 +1738,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân vận động',
-            N'Sân vận động, Đường Võ Thị Sáu, Ấp Hải Hà 2, Xã Long Hải, Thành phố Hồ Chí Minh, Việt Nam',
-            N'Xã Long Hải',
-            N'Bình Phước',
-            107.2247739,
-            10.4028629,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân Bóng MiNi',
             N'Sân Bóng MiNi, 74C, Đường Hải Thượng Lãn Ông, Phường Phan Thiết, Phan Thiết, Tỉnh Lâm Đồng, 77120, Việt Nam',
             N'Phường Phan Thiết',
@@ -1770,7 +1750,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Phan Thiết',
             N'Sân vận động Phan Thiết, Đường Hải Thượng Lãn Ông, Phường Phan Thiết, Phan Thiết, Tỉnh Lâm Đồng, 77120, Việt Nam',
             N'Phường Phan Thiết',
@@ -1782,7 +1762,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá nhân tạo Hồng Tước',
             N'Sân bóng đá nhân tạo Hồng Tước, Đường N4, Khu công nghiệp Hàm Kiệm I, Dân Phú, Xã Tuyên Quang, Tỉnh Lâm Đồng, Việt Nam',
             N'Xã Tuyên Quang',
@@ -1794,7 +1774,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá mini',
             N'Sân bóng đá mini, Nguyễn Gia Tú, Phường Phú Thủy, Phan Thiết, Tỉnh Lâm Đồng, 77120, Việt Nam',
             N'Phường Phú Thủy',
@@ -1806,7 +1786,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Hoàng Y',
             N'Sân Bóng Hoàng Y, Hương Lộ Láng Trâm - Gành Hào, Xã Định Thành, Tỉnh Cà Mau, Việt Nam',
             N'Xã Định Thành',
@@ -1818,7 +1798,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Minh Hùng',
             N'Sân bóng Minh Hùng, Hương Lộ Láng Trâm - Gành Hào, Xã Định Thành, Tỉnh Cà Mau, Việt Nam',
             N'Xã Định Thành',
@@ -1830,7 +1810,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng mini Minh Thư',
             N'Sân bóng mini Minh Thư, Trùm Thuật - Bác Ba Phi, Xã Khánh Hưng, Tỉnh Cà Mau, Việt Nam',
             N'Xã Khánh Hưng',
@@ -1842,7 +1822,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Hưng Thành số 1',
             N'Sân vận động Hưng Thành số 1, Xã Hưng Hội, Tỉnh Cà Mau, Việt Nam',
             N'Xã Hưng Hội',
@@ -1854,19 +1834,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân vận động Bạc Liêu',
-            N'Sân vận động Bạc Liêu, Đường 23 Tháng 8, Bạc Liêu, Phường Bạc Liêu, Tỉnh Cà Mau, 97000, Việt Nam',
-            N'Phường Bạc Liêu',
-            N'Cà Mau',
-            105.7179138,
-            9.2983452,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Mini Xuân Yên',
             N'Sân bóng Mini Xuân Yên, Lê Thành Phương, Phường Sông Cầu, Sông Cầu, Tỉnh Đắk Lắk, Việt Nam',
             N'Phường Sông Cầu',
@@ -1878,7 +1846,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Khánh Minh',
             N'Sân bóng Khánh Minh, Quốc lộ 25, Mỹ Thành, Phú Hòa, Xã Phú Hòa 1, Tỉnh Đắk Lắk, Việt Nam',
             N'Phú Hòa',
@@ -1890,7 +1858,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Thành Tiến',
             N'Sân bóng Thành Tiến, Quốc lộ 29, Xê Đăng, Xã Tam Giang, Tỉnh Đắk Lắk, Việt Nam',
             N'Xã Tam Giang',
@@ -1902,7 +1870,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Buôn Ma Thuột',
             N'Sân vận động Buôn Ma Thuột, Nguyễn Công Trứ, Tổ dân phố 12, Phường Buôn Ma Thuột, Buôn Ma Thuột, Tỉnh Đắk Lắk, 63107, Việt Nam',
             N'Tổ dân phố 12',
@@ -1914,7 +1882,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Easiên',
             N'Sân Vận Động Easiên, Đường tỉnh 699D, Phường Cư Bao, Thôn 7C, Xã Ea Phê, Tỉnh Đắk Lắk, Việt Nam',
             N'Xã Ea Phê',
@@ -1926,7 +1894,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Lê Trung Kiên',
             N'Sân Vận Động Lê Trung Kiên, Nguyễn Huệ, Phường Tuy Hòa, Tuy Hòa, Tỉnh Đắk Lắk, 62000, Việt Nam',
             N'Phường Tuy Hòa',
@@ -1938,7 +1906,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Sông Cầu',
             N'Sân Vận Động Sông Cầu, Lý Thường Kiệt, Phường Sông Cầu, Sông Cầu, Tỉnh Đắk Lắk, Việt Nam',
             N'Phường Sông Cầu',
@@ -1950,7 +1918,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Củng Sơn',
             N'Sân Vận Động Củng Sơn, Đường 24 Tháng 3, Củng Sơn, Xã Sơn Hòa, Tỉnh Đắk Lắk, Việt Nam',
             N'Củng Sơn',
@@ -1962,7 +1930,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động M''Đrăk',
             N'Sân vận động M''Đrăk, Tuyến tránh M''Rắk, Tổ dân phố 9, Thôn 2, Xã M''Drắk, Tỉnh Đắk Lắk, Việt Nam',
             N'Xã M''Drắk',
@@ -1974,7 +1942,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Quảng trường huyện Đắk R''Lấp',
             N'Quảng trường huyện Đắk R''Lấp, Nguyễn Huệ, Thôn 2, Xã Kiến Đức, Tỉnh Lâm Đồng, Việt Nam',
             N'Xã Kiến Đức',
@@ -1986,7 +1954,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Trường Trung học phổ thông Bảo Lâm',
             N'Sân bóng đá Trường Trung học phổ thông Bảo Lâm, Đường Lê Duẩn, Thôn 9 Lộc Thắng, Lộc Thắng, Xã Bảo Lâm 1, Tỉnh Lâm Đồng, Việt Nam',
             N'Lộc Thắng',
@@ -1998,7 +1966,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá mini - Trường Trung học cơ sở Nguyễn Du',
             N'Sân bóng đá mini - Trường Trung học cơ sở Nguyễn Du, Nguyễn Tri Phương, Thôn 18 Lộc Thắng, Lộc Thắng, Xã Bảo Lâm 1, Tỉnh Lâm Đồng, Việt Nam',
             N'Lộc Thắng',
@@ -2010,7 +1978,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá - Ban CHQS Xã Đam Rông 2',
             N'Sân bóng đá - Ban CHQS Xã Đam Rông 2, Đường tỉnh 722B, Thôn 2, Xã Đam Rông 2, Tỉnh Lâm Đồng, Việt Nam',
             N'Xã Đam Rông 2',
@@ -2022,7 +1990,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Đắk Ru',
             N'Sân bóng đá Đắk Ru, Tân Phú, Xã Quảng Tín, Tỉnh Lâm Đồng, Việt Nam',
             N'Xã Quảng Tín',
@@ -2034,7 +2002,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Sunrise',
             N'Sân bóng đá Sunrise, Ngõ 76 Nguyễn Trường Tộ, Điện Biên, Phường Hạc Thành, Tỉnh Thanh Hóa, 45000, Việt Nam',
             N'Điện Biên',
@@ -2046,7 +2014,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Điện Biên Phủ',
             N'Sân vận động Điện Biên Phủ, Đường Phan Đình Giót, Mường Thanh, Điện Biên Phủ, Phường Điện Biên Phủ, Tỉnh Điện Biên, Việt Nam',
             N'Phường Điện Biên Phủ',
@@ -2058,7 +2026,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động huyện Mường Chà',
             N'Sân vận động huyện Mường Chà, Quốc lộ 4H, Na Sang, Xã Na Sang, Tỉnh Điện Biên, Việt Nam',
             N'Na Sang',
@@ -2069,11 +2037,8 @@ BEGIN
             0,
             NULL,
             1
-        );
-
-    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
-    VALUES
-        (
+        ),
+(
             N'Sân vận động Cao Lãnh',
             N'Sân vận động Cao Lãnh, Thủ Khoa Huân, Khu phố Mỹ Tây, Phường Mỹ Trà, Cao Lãnh, Tỉnh Đồng Tháp, Việt Nam',
             N'Phường Mỹ Trà',
@@ -2085,7 +2050,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Cai Lậy',
             N'Sân vận động Cai Lậy, Mỹ Trang, Phường Cai Lậy, Tỉnh Đồng Tháp, Việt Nam',
             N'Phường Cai Lậy',
@@ -2097,7 +2062,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận động Hồng Ngự',
             N'Sân Vận động Hồng Ngự, Tôn Đức Thắng, Phường An Bình, Hồng Ngự, Tỉnh Đồng Tháp, Việt Nam',
             N'Phường An Bình',
@@ -2109,7 +2074,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Tân Hồng',
             N'Sân vận động Tân Hồng, Gò Tự Do, Sa Rài, Xã Tân Hồng, Tỉnh Đồng Tháp, Việt Nam',
             N'Sa Rài',
@@ -2121,7 +2086,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Lai Vung',
             N'Sân vận động Lai Vung, TL3, Ấp Tân Lộc, Xã Lai Vung, Tỉnh Đồng Tháp, 81768, Việt Nam',
             N'Xã Lai Vung',
@@ -2133,7 +2098,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động huyện Thanh Bình',
             N'Sân vận động huyện Thanh Bình, Ba Tháng Hai, Thanh Bình, Xã Thanh Bình, Tỉnh Đồng Tháp, 90225, Việt Nam',
             N'Thanh Bình',
@@ -2145,19 +2110,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá',
-            N'Sân bóng đá, Cách Mạng Tháng 8, Phường Bình Thủy, Thành phố Cần Thơ, 94108, Việt Nam',
-            N'Phường Bình Thủy',
-            N'Đồng Tháp',
-            105.7610825,
-            10.0625076,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Mini Tin Tin',
             N'Sân bóng Mini Tin Tin, Quốc lộ 25, Xã Uar, Tỉnh Gia Lai, Việt Nam',
             N'Xã Uar',
@@ -2169,7 +2122,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá 2 - Công viên Phạm Văn Đồng',
             N'Sân bóng đá 2 - Công viên Phạm Văn Đồng, Đường Nguyễn Thiện Thuật, Xã Chư Sê, Tỉnh Gia Lai, Việt Nam',
             N'Xã Chư Sê',
@@ -2181,7 +2134,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá 1 - Công viên Phạm Văn Đồng',
             N'Sân bóng đá 1 - Công viên Phạm Văn Đồng, Đường Nguyễn Thiện Thuật, Xã Chư Sê, Tỉnh Gia Lai, Việt Nam',
             N'Xã Chư Sê',
@@ -2193,7 +2146,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng chuyền - Thể dục Trường',
             N'Sân Bóng chuyền - Thể dục Trường, Đường Thôn 16, Khu Kinh Tế Mới, Thôn 16, Xã Bờ Ngoong, Tỉnh Gia Lai, Việt Nam',
             N'Xã Bờ Ngoong',
@@ -2204,20 +2157,11 @@ BEGIN
             0,
             NULL,
             1
-        ),
-        (
-            N'Sân Vận Động Bồng Sơn',
-            N'Sân Vận Động Bồng Sơn, Đường Phan Đình Tuyển, Khu phố 5, Phường Bồng Sơn, Tỉnh Gia Lai, 820000, Việt Nam',
-            N'Phường Bồng Sơn',
-            N'Gia Lai',
-            109.0132202,
-            14.4327764,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+        );
+
+    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
+    VALUES
+(
             N'Sân vận động Pleiku',
             N'Sân vận động Pleiku, Quang Trung, Tổ dân phố 1, Phường Pleiku, Pleiku, Tỉnh Gia Lai, 61111, Việt Nam',
             N'Phường Pleiku',
@@ -2229,7 +2173,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Quy Nhơn',
             N'Sân vận động Quy Nhơn, Hẻm 165 Phan Bội Châu, Tổ dân phố 7, Phường Quy Nhơn, Quy Nhơn, Tỉnh Gia Lai, 55114, Việt Nam',
             N'Phường Quy Nhơn',
@@ -2241,7 +2185,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động huyện Ia Grai',
             N'Sân vận động huyện Ia Grai, Ia Kha, Xã Ia Grai, Tỉnh Gia Lai, Việt Nam',
             N'Ia Kha',
@@ -2253,7 +2197,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Thành Công',
             N'Sân bóng Thành Công, 926, Đường Kim Giang, Vực, Phường Thanh Liệt, Hữu Lê, Hà Nội, 12510, Việt Nam',
             N'Phường Thanh Liệt',
@@ -2265,7 +2209,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'SVĐ tỉnh Hà Giang',
             N'SVĐ tỉnh Hà Giang, Phố Lý Công Uẩn, Phường Hà Giang 2, Hà Giang, Tỉnh Tuyên Quang, 20152, Việt Nam',
             N'Phường Hà Giang 2',
@@ -2277,7 +2221,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Nhà thi đấu TDTT Hà Giang',
             N'Nhà thi đấu TDTT Hà Giang, Đường Xuân Thuỷ, Tổ 4, Lùng Càng, Phường Hà Giang 2, Hà Giang, Tỉnh Tuyên Quang, 20152, Việt Nam',
             N'Phường Hà Giang 2',
@@ -2289,7 +2233,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng',
             N'Sân bóng, Trường Chinh, Tổ dân phố 9, Phường Nam Đông Hà, Tỉnh Quảng Trị, Việt Nam',
             N'Phường Nam Đông Hà',
@@ -2301,7 +2245,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động tỉnh Hà Nam',
             N'Sân vận động tỉnh Hà Nam, Đường Lý Thái Tổ, Phường Phù Vân, Kiện Khê, Tỉnh Ninh Bình, Việt Nam',
             N'Kiện Khê',
@@ -2313,31 +2257,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá',
-            N'Sân bóng đá, Ngõ 52 đường Cổ Bi, Voi Phục, Cổ Bi, Xã Gia Lâm, Hà Nội, 12428, Việt Nam',
-            N'Xã Gia Lâm',
-            N'Hà Nam',
-            105.9406274,
-            21.023204,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng',
-            N'Sân bóng, Trường Chinh, Tổ dân phố 9, Phường Nam Đông Hà, Tỉnh Quảng Trị, Việt Nam',
-            N'Phường Nam Đông Hà',
-            N'Hà Tĩnh',
-            107.1069747,
-            16.806075,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Hà Tĩnh',
             N'Sân vận động Hà Tĩnh, 26 Tháng 3, Tổ dân phố 18, Phường Thành Sen, Hà Tĩnh, Tỉnh Hà Tĩnh, 45100, Việt Nam',
             N'Phường Thành Sen',
@@ -2349,19 +2269,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng PVA',
-            N'Sân Bóng PVA, Quang Trung, Phường Hải Dương, Thành phố Hải Phòng, 03127, Việt Nam',
-            N'Hải Dương',
-            N'Hải Dương',
-            106.3354702,
-            20.9449202,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Đô Lương',
             N'Sân bóng Đô Lương, Đại lộ Trần Hưng Đạo, Trần Hưng Đạo, Phường Hải Dương, Thành phố Hải Phòng, 03127, Việt Nam',
             N'Hải Dương',
@@ -2373,7 +2281,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Tân Phú Hưng',
             N'Sân bóng Tân Phú Hưng, Phố Bạch Thái Bưởi, Phường Tân Hưng, Thành phố Hải Dương, Thành phố Hải Phòng, 03120, Việt Nam',
             N'Phường Tân Hưng',
@@ -2385,7 +2293,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Tiến Linh',
             N'Sân bóng Tiến Linh, Đường Huyện 19, Cao Xá, Phường Việt Hòa, Thành phố Hải Dương, Thành phố Hải Phòng, 03125, Việt Nam',
             N'Phường Việt Hòa',
@@ -2397,7 +2305,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Phú An',
             N'Sân bóng Phú An, Đường Huyện 19, An Tĩnh, Phường Việt Hòa, Thành phố Hải Dương, Thành phố Hải Phòng, 03125, Việt Nam',
             N'Phường Việt Hòa',
@@ -2409,7 +2317,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Thành phố Hải Dương',
             N'Sân vận động Thành phố Hải Dương, Phố Đội Cấn, Quang Trung, Phường Tân Hưng, Phường Hải Dương, Thành phố Hải Phòng, 03127, Việt Nam',
             N'Phường Tân Hưng',
@@ -2421,7 +2329,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Tiền Tiến',
             N'Sân vận động Tiền Tiến, ĐT.390A, Tiền Tiến, Phường Nam Đồng, Thành phố Hải Dương, Thành phố Hải Phòng, 03121, Việt Nam',
             N'Phường Nam Đồng',
@@ -2433,7 +2341,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động xã Quyết Thắng',
             N'Sân vận động xã Quyết Thắng, Đường tỉnh 390, Quyết Thắng, Phường Ái Quốc, Thành phố Hải Dương, Thành phố Hải Phòng, 03122, Việt Nam',
             N'Phường Ái Quốc',
@@ -2445,19 +2353,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân vận động',
-            N'Sân vận động, Đường Võ Thị Sáu, Ấp Hải Hà 2, Xã Long Hải, Thành phố Hồ Chí Minh, Việt Nam',
-            N'Xã Long Hải',
-            N'Hải Dương',
-            107.2247739,
-            10.4028629,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động TT Tân Hiệp',
             N'Sân vận động TT Tân Hiệp, Thoại Ngọc Hầu, Ấp Đồng Hưng, Xã Tân Hiệp, Tỉnh An Giang, Việt Nam',
             N'Xã Tân Hiệp',
@@ -2469,7 +2365,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Đường sắt đô thị số 1 Hà Nội (Nội Bài - Yên Viên - Ga Hà Nội - Ngọc Hồi - Sân vận động VinFast Trống Đồng)',
             N'Đường sắt đô thị số 1 Hà Nội (Nội Bài - Yên Viên - Ga Hà Nội - Ngọc Hồi - Sân vận động VinFast Trống Đồng), Đê Hữu Sông Cà Lồ, Yên Tân, Xã Thư Lâm, Hà Nội, Thành phố Bắc Ninh, 12330, Việt Nam',
             N'Xã Thư Lâm',
@@ -2481,19 +2377,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá',
-            N'Sân bóng đá, Cách Mạng Tháng 8, Phường Bình Thủy, Thành phố Cần Thơ, 94108, Việt Nam',
-            N'Phường Bình Thủy',
-            N'Hậu Giang',
-            105.7610825,
-            10.0625076,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Đối diện sân bóng An Lư',
             N'Đối diện sân bóng An Lư, Đường 25 tháng 10, Rúp, Phường Hòa Bình, Thành phố Hải Phòng, 04308, Việt Nam',
             N'Phường Hòa Bình',
@@ -2505,7 +2389,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng An Lư',
             N'Sân bóng An Lư, Đường 25 tháng 10, Rúp, Phường Hòa Bình, Thành phố Hải Phòng, 04308, Việt Nam',
             N'Phường Hòa Bình',
@@ -2517,19 +2401,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá Biên Hòa',
-            N'Sân bóng đá Biên Hòa, 79, Đường Huỳnh Văn Lũy, Khu phố Hòa Bình, Phường Trấn Biên, Đồng Nai, Thành phố Đồng Nai, 76137, Việt Nam',
-            N'Phường Trấn Biên',
-            N'Hòa Bình',
-            106.8126857,
-            10.9488182,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Quảng Trường Hòa Bình',
             N'Quảng Trường Hòa Bình, Phạm Hồng Thái, P. Nam Định, Phường Nam Định, Tỉnh Ninh Bình, 42000, Việt Nam',
             N'P. Nam Định',
@@ -2541,7 +2413,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'SVĐ tỉnh Hòa Bình',
             N'SVĐ tỉnh Hòa Bình, Đường Điện Biên Phủ, Phương Lâm, Phường Hòa Bình, Tỉnh Phú Thọ, 36107, Việt Nam',
             N'Phường Hòa Bình',
@@ -2553,7 +2425,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động huyện Phong Thổ',
             N'Sân vận động huyện Phong Thổ, Đường Chu Văn An, Hòa Bình, Phong Thổ, Xã Phong Thổ, Tỉnh Lai Châu, Việt Nam',
             N'Phong Thổ',
@@ -2565,7 +2437,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Trảng Bàng',
             N'Sân vận động Trảng Bàng, Quốc lộ 22, Khu phố Tân Lộc, Phường Gia Lộc, Tỉnh Tây Ninh, 89150, Việt Nam',
             N'Phường Gia Lộc',
@@ -2577,7 +2449,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'SVĐ xã Hòa Hiệp',
             N'SVĐ xã Hòa Hiệp, Đường tỉnh 999, Phú Hòa, Xã Hòa Hiệp, Thành phố Hồ Chí Minh, 78512, Việt Nam',
             N'Xã Hòa Hiệp',
@@ -2589,7 +2461,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Trung tâm Văn hóa Thể thao huyện Châu Đức',
             N'Trung tâm Văn hóa Thể thao huyện Châu Đức, Quốc lộ 56, Đức Trung, Xã Ngãi Giao, Thành phố Hồ Chí Minh, 78606, Việt Nam',
             N'Xã Ngãi Giao',
@@ -2601,7 +2473,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Đông Mai',
             N'Sân Bóng Đông Mai, Tỉnh Hưng Yên, Chợ Đông Mai, Thôn Đông Mai, 17607, Việt Nam',
             N'Hưng Yên',
@@ -2613,7 +2485,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng công an huyện',
             N'Sân bóng công an huyện, Đường liên tỉnh Hà Nội - Hưng Yên, Tỉnh Hưng Yên, Nhân Vực, Sở Đông, 17660, Việt Nam',
             N'Hưng Yên',
@@ -2625,7 +2497,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng làng Thủ Pháp',
             N'Sân Bóng làng Thủ Pháp, Đại lộ Ngọc Trai, Tỉnh Hưng Yên, The Empire Vinhomes Ocean Park 2, Thủ Pháp, Nhân Thục, 17660, Việt Nam',
             N'Hưng Yên',
@@ -2637,7 +2509,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Nhà chờ bus Eco (sân bóng Edison)',
             N'Nhà chờ bus Eco (sân bóng Edison), Đại lộ Ecopark, Tỉnh Hưng Yên, Ecopark, Đại Đòng, 17659, Việt Nam',
             N'Hưng Yên',
@@ -2649,7 +2521,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Thôn Sở Đông',
             N'Sân bóng đá Thôn Sở Đông, Đường Đỗ Tông, Tỉnh Hưng Yên, Nhân Vực, Ngọc Bộ, 17660, Việt Nam',
             N'Hưng Yên',
@@ -2661,7 +2533,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Ngọc trai',
             N'Sân bóng đá Ngọc trai, Ngọc Trai 2, Tỉnh Hưng Yên, The Empire Vinhomes Ocean Park 2, Nhân Vực, Nhân Thục, 17660, Việt Nam',
             N'Hưng Yên',
@@ -2672,11 +2544,8 @@ BEGIN
             0,
             NULL,
             1
-        );
-
-    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
-    VALUES
-        (
+        ),
+(
             N'Đối diện sân bóng Edison',
             N'Đối diện sân bóng Edison, Đại lộ Ecopark, Tỉnh Hưng Yên, Ecopark, Đại Đòng, 17659, Việt Nam',
             N'Hưng Yên',
@@ -2688,7 +2557,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Hiến Nam',
             N'Sân bóng Hiến Nam, Phố Nguyễn Bỉnh Khiêm, Tỉnh Hưng Yên, Hiến Nam, Liên Phương, 17123, Việt Nam',
             N'Hiến Nam',
@@ -2700,7 +2569,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Chùa Nôm',
             N'Sân Bóng Chùa Nôm, ĐH.15, Tỉnh Hưng Yên, Chợ Bãi Sim, Thôn Đông Xá, Đại Đồng, 17609, Việt Nam',
             N'Đại Đồng',
@@ -2712,7 +2581,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Sầm Khúc',
             N'Sân Bóng Sầm Khúc, ĐH.16, Tỉnh Hưng Yên, Thôn Đồng Chung, Đại Đồng, Thành phố Bắc Ninh, 17609, Việt Nam',
             N'Đại Đồng',
@@ -2724,7 +2593,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Thi Sách',
             N'Sân bóng đá Thi Sách, Chí Linh, Phước Hòa, Phường Nha Trang, Nha Trang, Khánh Hòa, 57124, Việt Nam',
             N'Phước Hòa',
@@ -2736,7 +2605,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Đá Mini Mỹ Gia 3',
             N'Sân Bóng Đá Mini Mỹ Gia 3, Bùi Ngọc Dương, TDP Vĩnh Xuân, Phường Nam Nha Trang, Nha Trang, Khánh Hòa, 57124, Việt Nam',
             N'Phường Nam Nha Trang',
@@ -2748,7 +2617,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Mini Mỹ Gia 2',
             N'Sân bóng Mini Mỹ Gia 2, Đường Số 24, TDP Vĩnh Xuân, Phường Nam Nha Trang, Nha Trang, Khánh Hòa, 57124, Việt Nam',
             N'Phường Nam Nha Trang',
@@ -2760,7 +2629,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng chuyền Yến Sào',
             N'Sân bóng chuyền Yến Sào, Trần Phú, Phường Nha Trang, Nha Trang, Khánh Hòa, 57100, Việt Nam',
             N'Phường Nha Trang',
@@ -2772,7 +2641,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Lộc Phát',
             N'Sân bóng Lộc Phát, Phạm Văn Đồng, Cam Linh, Cam Ranh, Phường Cam Ranh, Khánh Hòa, Việt Nam',
             N'Cam Linh',
@@ -2784,7 +2653,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Đá Hoàn Mỹ',
             N'Sân Bóng Đá Hoàn Mỹ, Phạm Ngũ Lão, Phường Bảo An, Phan Rang – Tháp Chàm, Khánh Hòa, Việt Nam',
             N'Phường Bảo An',
@@ -2796,7 +2665,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá mini Ninh Hiệp',
             N'Sân bóng đá mini Ninh Hiệp, Võ Văn Ký, Phường Ninh Hòa, Ninh Hòa, Khánh Hòa, 57000, Việt Nam',
             N'Ninh Hòa',
@@ -2808,7 +2677,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Mini 14/8',
             N'Sân bóng Mini 14/8, Nguyễn Trãi, Xã Vạn Ninh, Vạn Giã, Khánh Hòa, Việt Nam',
             N'Vạn Giã',
@@ -2820,7 +2689,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Diên Khánh',
             N'Sân bóng đá Diên Khánh, Đường Chu Văn An, Xã Diên Khánh, Khánh Hòa, Việt Nam',
             N'Xã Diên Khánh',
@@ -2832,7 +2701,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Mini Hai Nhân Diên Sơn',
             N'Sân bóng Mini Hai Nhân Diên Sơn, Đường Trụ Sở Cũ 1, Xã Diên Điền, Nha Trang, Khánh Hòa, Việt Nam',
             N'Xã Diên Điền',
@@ -2844,7 +2713,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Nam Anh',
             N'Sân bóng Nam Anh, Ngô Thời Nhiệm, Kiên Lương, Xã Kiên Lương, Tỉnh An Giang, 91606, Việt Nam',
             N'Kiên Lương',
@@ -2856,19 +2725,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng đá',
-            N'Sân Bóng đá, Nguyễn Thị Minh Khai, Núi Sập, Xã Thoại Sơn, Tỉnh An Giang, 90973, Việt Nam',
-            N'Núi Sập',
-            N'Kiên Giang',
-            105.2668809,
-            10.2557735,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Tỉnh Kon Tum',
             N'Sân vận động Tỉnh Kon Tum, Trường Chinh, Tổ dân phố 17, Phường Kon Tum, Kon Tum, Tỉnh Quảng Ngãi, Việt Nam',
             N'Phường Kon Tum',
@@ -2880,7 +2737,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Cầu Lông Nhà Văn Hóa Lao Động Kon Tum',
             N'Sân Cầu Lông Nhà Văn Hóa Lao Động Kon Tum, 309, Nơ Trang Long, Tổ dân phố 19, Phường Kon Tum, Kon Tum, Tỉnh Quảng Ngãi, 60000, Việt Nam',
             N'Phường Kon Tum',
@@ -2892,7 +2749,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Thành phố Lai Châu',
             N'Sân vận động Thành phố Lai Châu, Phố Chiêu Tấn, Quyết Tiến, Làng Giảng, Phường Đoàn Kết, Tỉnh Lai Châu, Việt Nam',
             N'Phường Đoàn Kết',
@@ -2903,8 +2760,11 @@ BEGIN
             0,
             NULL,
             1
-        ),
-        (
+        );
+
+    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
+    VALUES
+(
             N'Sân vận động trung tâm huyện Tam Đường',
             N'Sân vận động trung tâm huyện Tam Đường, Đường Võ Nguyên Giáp, Mường Mới, Tam Đường, Xã Bình Lư, Tỉnh Lai Châu, Việt Nam',
             N'Tam Đường',
@@ -2916,19 +2776,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân vận động huyện Phong Thổ',
-            N'Sân vận động huyện Phong Thổ, Đường Chu Văn An, Hòa Bình, Phong Thổ, Xã Phong Thổ, Tỉnh Lai Châu, Việt Nam',
-            N'Phong Thổ',
-            N'Lai Châu',
-            103.2976607,
-            22.542259,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động huyện Mường Tè',
             N'Sân vận động huyện Mường Tè, Đường Chu Văn An, Nà Áng, Mường Tè, Xã Bum Tở, Tỉnh Lai Châu, Việt Nam',
             N'Mường Tè',
@@ -2940,7 +2788,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'khu vui chơi , sân bóng đá Xuân An',
             N'khu vui chơi , sân bóng đá Xuân An, 15C, Nhà Chung, Ấp Xuân An, Phường Xuân Hương - Đà Lạt, Đà Lạt, Tỉnh Lâm Đồng, 02633, Việt Nam',
             N'Phường Xuân Hương - Đà Lạt',
@@ -2952,55 +2800,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng MiNi',
-            N'Sân Bóng MiNi, 74C, Đường Hải Thượng Lãn Ông, Phường Phan Thiết, Phan Thiết, Tỉnh Lâm Đồng, 77120, Việt Nam',
-            N'Phường Phan Thiết',
-            N'Lâm Đồng',
-            108.0941845,
-            10.9340104,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá nhân tạo Hồng Tước',
-            N'Sân bóng đá nhân tạo Hồng Tước, Đường N4, Khu công nghiệp Hàm Kiệm I, Dân Phú, Xã Tuyên Quang, Tỉnh Lâm Đồng, Việt Nam',
-            N'Xã Tuyên Quang',
-            N'Lâm Đồng',
-            108.0269955,
-            10.9328632,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá Trường Trung học phổ thông Bảo Lâm',
-            N'Sân bóng đá Trường Trung học phổ thông Bảo Lâm, Đường Lê Duẩn, Thôn 9 Lộc Thắng, Lộc Thắng, Xã Bảo Lâm 1, Tỉnh Lâm Đồng, Việt Nam',
-            N'Lộc Thắng',
-            N'Lâm Đồng',
-            107.8315521,
-            11.6256009,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá mini',
-            N'Sân bóng đá mini, Nguyễn Gia Tú, Phường Phú Thủy, Phan Thiết, Tỉnh Lâm Đồng, 77120, Việt Nam',
-            N'Phường Phú Thủy',
-            N'Lâm Đồng',
-            108.1086989,
-            10.9437162,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng đá Trường trung học phổ thông Trường Chinh - Hòa Ninh',
             N'Sân bóng đá Trường trung học phổ thông Trường Chinh - Hòa Ninh, Trường THPT Trường Chinh - Hòa Ninh, Thôn 14, Xã Hòa Ninh, Tỉnh Lâm Đồng, Việt Nam',
             N'Xã Hòa Ninh',
@@ -3012,7 +2812,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá mini - Trường Trung học cơ sở Nguyễn Du',
             N'Sân bóng đá mini - Trường Trung học cơ sở Nguyễn Du, Ngô Tất Tố, Thôn 18 Lộc Thắng, Lộc Thắng, Xã Bảo Lâm 1, Tỉnh Lâm Đồng, Việt Nam',
             N'Lộc Thắng',
@@ -3024,19 +2824,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá - Ban CHQS Xã Đam Rông 2',
-            N'Sân bóng đá - Ban CHQS Xã Đam Rông 2, Đường tỉnh 722B, Thôn 2, Xã Đam Rông 2, Tỉnh Lâm Đồng, Việt Nam',
-            N'Xã Đam Rông 2',
-            N'Lâm Đồng',
-            108.1519671,
-            12.0597299,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Tuấn Đức',
             N'Sân bóng Tuấn Đức, 26, Nguyễn Trãi, Phường La Gi, La Gi, Tỉnh Lâm Đồng, 77650, Việt Nam',
             N'Phường La Gi',
@@ -3048,19 +2836,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá Đắk Ru',
-            N'Sân bóng đá Đắk Ru, Tân Phú, Xã Quảng Tín, Tỉnh Lâm Đồng, Việt Nam',
-            N'Xã Quảng Tín',
-            N'Lâm Đồng',
-            107.4182613,
-            11.9228857,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Đường chạy Sân vận động',
             N'Đường chạy Sân vận động, Văn Quan, Xã Văn Quan, Tỉnh Lạng Sơn, Việt Nam',
             N'Văn Quan',
@@ -3072,7 +2848,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động trung tâm xã Văn Quan',
             N'Sân vận động trung tâm xã Văn Quan, Đường Lê Quý Đôn, Văn Quan, Xã Văn Quan, Tỉnh Lạng Sơn, Việt Nam',
             N'Văn Quan',
@@ -3084,7 +2860,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Đường xóm Sân Vận Động',
             N'Đường xóm Sân Vận Động, Phường Yên Bái, Tỉnh Lào Cai, Việt Nam',
             N'Lào Cai',
@@ -3096,7 +2872,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Thanh Niên',
             N'Sân vận động Thanh Niên, Đường xóm Sân Vận Động, Phường Yên Bái, Tỉnh Lào Cai, 321800, Việt Nam',
             N'Lào Cai',
@@ -3108,7 +2884,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Tỉnh Yên Bái',
             N'Sân Vận Động Tỉnh Yên Bái, Đường Trần Hưng Đạo, Phường Yên Bái, Tỉnh Lào Cai, Việt Nam',
             N'Lào Cai',
@@ -3120,7 +2896,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Cam Đường',
             N'Sân vận động Cam Đường, Phố Hoàng Sào, Pom Hán, Phường Cam Đường, Thành phố Lào Cai, Tỉnh Lào Cai, Việt Nam',
             N'Phường Cam Đường',
@@ -3132,7 +2908,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Nghĩa Lộ',
             N'Sân vận động Nghĩa Lộ, Đường Hoa Ban, Bản Noọng, Bản Đêu, Phường Nghĩa Lộ, Tỉnh Lào Cai, 02163, Việt Nam',
             N'Lào Cai',
@@ -3144,7 +2920,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Si Ma Cai',
             N'Sân vận động Si Ma Cai, Phố Cũ, Si Ma Cai, Xã Si Ma Cai, Tỉnh Lào Cai, Việt Nam',
             N'Si Ma Cai',
@@ -3156,7 +2932,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động huyện Mường Khương',
             N'Sân vận động huyện Mường Khương, Đường Giải Phóng 11-11, Tung Chung Phố, Mường Khương, Xã Mường Khương, Tỉnh Lào Cai, Việt Nam',
             N'Mường Khương',
@@ -3168,7 +2944,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Văn Chấn',
             N'Sân vận động Văn Chấn, Quốc lộ 32, Văn Chấn, Xã Văn Chấn, Tỉnh Lào Cai, Việt Nam',
             N'Văn Chấn',
@@ -3180,7 +2956,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động huyện Trấn Yên',
             N'Sân vận động huyện Trấn Yên, Đường tỉnh 163, Phường Nam Cường, Cổ Phúc, Xã Trấn Yên, Tỉnh Lào Cai, Việt Nam',
             N'Cổ Phúc',
@@ -3192,7 +2968,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Mù Cang Chải',
             N'Sân vận động Mù Cang Chải, Quốc lộ 32, Xã Mù Cang Chải, Tỉnh Lào Cai, Việt Nam',
             N'Xã Mù Cang Chải',
@@ -3204,19 +2980,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng Đá Kim Long An Thạnh',
-            N'Sân Bóng Đá Kim Long An Thạnh, Đường Vành đai 4 Thành phố Hồ Chí Minh, Ấp 4, Xã Bến Lức, Xã Thạnh Lợi, Tỉnh Tây Ninh, Việt Nam',
-            N'Xã Bến Lức',
-            N'Long An',
-            106.4723587,
-            10.6527259,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Ngãi Cầu',
             N'Sân bóng Ngãi Cầu, Đường Chùa Tổng, Xã An Khánh, Hà Nội, 12008, Việt Nam',
             N'Xã An Khánh',
@@ -3228,7 +2992,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Yên Lũng',
             N'Sân bóng Yên Lũng, Đường Tây Vân Lũng, Yên Lũng, Xã An Khánh, Hà Nội, 12008, Việt Nam',
             N'Xã An Khánh',
@@ -3240,7 +3004,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Thôn An Thọ',
             N'Sân bóng đá Thôn An Thọ, Đông An Thọ, Khu đô thị Nam An Khánh, Xã An Khánh, Hà Nội, 12008, Việt Nam',
             N'Xã An Khánh',
@@ -3252,7 +3016,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'S1 Sân Bóng Dá 1',
             N'S1 Sân Bóng Dá 1, Ngõ 5 đường D, An Đào, Xã Gia Lâm, Hà Nội, 12428, Việt Nam',
             N'Xã Gia Lâm',
@@ -3264,7 +3028,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Cự Đà',
             N'Sân bóng đá Cự Đà, Ngách 341/6 Đường Ỷ Lan, Thôn Cự Đà, Đặng Xá, Xã Thuận An, Hà Nội, 12429, Việt Nam',
             N'Xã Thuận An',
@@ -3275,11 +3039,8 @@ BEGIN
             0,
             NULL,
             1
-        );
-
-    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
-    VALUES
-        (
+        ),
+(
             N'Pavilion Sân Bóng Rổ 1',
             N'Pavilion Sân Bóng Rổ 1, Đường Lý Thánh Tông, An Đào, Xã Gia Lâm, Hà Nội, 12428, Việt Nam',
             N'Xã Gia Lâm',
@@ -3291,7 +3052,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'S1 Sân Bóng Chuyền Hơi 4',
             N'S1 Sân Bóng Chuyền Hơi 4, Ngõ 5 đường D, An Đào, Xã Gia Lâm, Hà Nội, 12428, Việt Nam',
             N'Xã Gia Lâm',
@@ -3303,7 +3064,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Yên Viên',
             N'Sân bóng Yên Viên, Đường Đặng Công Chất, Thiên Đức, Thôn Thượng, Xã Phù Đổng, Hà Nội, 12413, Việt Nam',
             N'Xã Phù Đổng',
@@ -3315,7 +3076,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Thiên Trường',
             N'Sân vận động Thiên Trường, Đặng Xuân Thiều, P. Nam Định, Phường Nam Định, Tỉnh Ninh Bình, 42000, Việt Nam',
             N'P. Nam Định',
@@ -3327,7 +3088,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Dệt Nam Định',
             N'Sân vận động Dệt Nam Định, Trần Đăng Ninh, P. Nam Định, Phường Nam Định, Tỉnh Ninh Bình, 42000, Việt Nam',
             N'P. Nam Định',
@@ -3339,7 +3100,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Bóng Đá Ngọc Hòa',
             N'Sân Bóng Đá Ngọc Hòa, Đường Hoà Sơn, Ngọc Hòa, Phường Chương Mỹ, Hà Nội, 13400, Việt Nam',
             N'Phường Chương Mỹ',
@@ -3351,55 +3112,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá Thôn Sở Đông',
-            N'Sân bóng đá Thôn Sở Đông, Đường Đỗ Tông, Tỉnh Hưng Yên, Nhân Vực, Ngọc Bộ, 17660, Việt Nam',
-            N'Nam Định',
-            N'Nam Định',
-            105.9583391,
-            20.9309124,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân Bóng Đá Cỏ Nhân Tạo',
-            N'Sân Bóng Đá Cỏ Nhân Tạo, Phố Phan Hiền, Xã An Lão, Thành phố Hải Phòng, 04506, Việt Nam',
-            N'Xã An Lão',
-            N'Nam Định',
-            106.5537329,
-            20.8191906,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'sân bóng đá mini',
-            N'sân bóng đá mini, Đường Hùng Vương, Sở Dầu, Phường Hồng An, Phường Hồng Bàng, Thành phố Hải Phòng, 04117, Việt Nam',
-            N'Phường Hồng Bàng',
-            N'Nam Định',
-            106.6525949,
-            20.8741862,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'sân bóng đá làng Hạ Tân',
-            N'sân bóng đá làng Hạ Tân, Đường cao tốc vành đai 4 vùng thủ đô Hà Nội, Thiện Dũ, Phường Ninh Xá, Thuận Thành, Thành phố Bắc Ninh, 17609, Việt Nam',
-            N'Phường Ninh Xá',
-            N'Nam Định',
-            106.0060522,
-            20.9387185,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Yên Hòa',
             N'Sân bóng Yên Hòa, Phố Dương Đình Nghệ, Hạ Yên Quyết, Phường Yên Hòa, Hà Nội, 11312, Việt Nam',
             N'Phường Yên Hòa',
@@ -3411,7 +3124,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Vinh',
             N'Sân vận động Vinh, Đường Trần Xuân, Phường Thành Vinh, Tỉnh Nghệ An, Việt Nam',
             N'Nghệ An',
@@ -3423,7 +3136,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'SÂN VẬN ĐỘNG XÓM TRUNG CẦN',
             N'SÂN VẬN ĐỘNG XÓM TRUNG CẦN, Xã Thiên Nhẫn, Tỉnh Nghệ An, Việt Nam',
             N'Xã Thiên Nhẫn',
@@ -3435,7 +3148,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng phố đi bộ',
             N'Sân bóng phố đi bộ, Đường Tràng An, Đông Thành, P. Hoa Lư, Phường Hoa Lư, Tỉnh Ninh Bình, 08000, Việt Nam',
             N'P. Hoa Lư',
@@ -3447,7 +3160,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Ninh Bình',
             N'Sân vận động Ninh Bình, Đường Phúc Am, Vân Giang, P. Hoa Lư, Phường Hoa Lư, Tỉnh Ninh Bình, 08000, Việt Nam',
             N'P. Hoa Lư',
@@ -3459,19 +3172,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá Sunrise',
-            N'Sân bóng đá Sunrise, Ngõ 76 Nguyễn Trường Tộ, Điện Biên, Phường Hạc Thành, Tỉnh Thanh Hóa, 45000, Việt Nam',
-            N'Điện Biên',
-            N'Ninh Bình',
-            105.7785311,
-            19.8155495,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Chi Hồ - Tân Chi',
             N'Sân bóng Chi Hồ - Tân Chi, Quốc lộ 38, Chi Trung, Xã Tân Chi, Thuận Thành, Thành phố Bắc Ninh, 16400, Việt Nam',
             N'Xã Tân Chi',
@@ -3483,31 +3184,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'sân bóng đá làng Hạ Tân',
-            N'sân bóng đá làng Hạ Tân, Đường cao tốc vành đai 4 vùng thủ đô Hà Nội, Thiện Dũ, Phường Ninh Xá, Thuận Thành, Thành phố Bắc Ninh, 17609, Việt Nam',
-            N'Phường Ninh Xá',
-            N'Ninh Thuận',
-            106.0060522,
-            20.9387185,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân Bóng Đá Kim Long An Thạnh',
-            N'Sân Bóng Đá Kim Long An Thạnh, Đường Vành đai 4 Thành phố Hồ Chí Minh, Ấp 4, Xã Bến Lức, Xã Thạnh Lợi, Tỉnh Tây Ninh, Việt Nam',
-            N'Xã Bến Lức',
-            N'Ninh Thuận',
-            106.4723587,
-            10.6527259,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân Bóng Đá Hoàn Mỹ',
             N'Sân Bóng Đá Hoàn Mỹ, Nguyễn Trung Trực, Phường Bảo An, Phan Rang – Tháp Chàm, Khánh Hòa, Việt Nam',
             N'Phường Bảo An',
@@ -3519,7 +3196,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Văn Phú',
             N'Sân bóng Văn Phú, Quốc lộ 21 - Đường Hồ Chí Minh, Xã Xuân Mai, Hà Nội, Xã Lương Sơn, Tỉnh Phú Thọ, Việt Nam',
             N'Xã Xuân Mai',
@@ -3531,7 +3208,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng 29/12',
             N'Sân bóng 29/12, Phố Lê Xoay, Phường Vĩnh Phúc, Vĩnh Yên, Tỉnh Phú Thọ, Việt Nam',
             N'Phường Vĩnh Phúc',
@@ -3543,7 +3220,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động phường Phú Thọ',
             N'Sân vận động phường Phú Thọ, Đường Sa Đéc, Phường Phú Thọ, Phú Thọ, Tỉnh Phú Thọ, Việt Nam',
             N'Phường Phú Thọ',
@@ -3555,7 +3232,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Xã Văn Miếu',
             N'Sân Vận Động Xã Văn Miếu, dẹ 1, Xã Văn Miếu, Tỉnh Phú Thọ, Việt Nam',
             N'Xã Văn Miếu',
@@ -3567,7 +3244,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá',
             N'Sân bóng đá, Đường Liên Hà, Xã Thư Lâm, Hà Nội, 12330, Việt Nam',
             N'Xã Thư Lâm',
@@ -3579,7 +3256,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng thôn Yên Phú',
             N'Sân bóng thôn Yên Phú, Đường Cửa Đình, Xóm 3, Xã Thường Tín, Hà Nội, 13606, Việt Nam',
             N'Xã Thường Tín',
@@ -3591,43 +3268,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng 29/12',
-            N'Sân bóng 29/12, Phố Lê Xoay, Phường Vĩnh Phúc, Vĩnh Yên, Tỉnh Phú Thọ, Việt Nam',
-            N'Phường Vĩnh Phúc',
-            N'Phú Yên',
-            105.5957112,
-            21.308848,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng Yên Lũng',
-            N'Sân bóng Yên Lũng, Đường Tây Vân Lũng, Yên Lũng, Xã An Khánh, Hà Nội, 12008, Việt Nam',
-            N'Xã An Khánh',
-            N'Phú Yên',
-            105.714068,
-            21.0056365,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng Yên Viên',
-            N'Sân bóng Yên Viên, Đường Đặng Công Chất, Thiên Đức, Thôn Thượng, Xã Phù Đổng, Hà Nội, 12413, Việt Nam',
-            N'Xã Phù Đổng',
-            N'Phú Yên',
-            105.9229591,
-            21.0894218,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Lã Côi',
             N'Sân bóng Lã Côi, Ngõ 41 Đường Đặng Phúc Thông, Yên Viên, Thôn Yên Viên, Xã Phù Đổng, Hà Nội, 12413, Việt Nam',
             N'Xã Phù Đổng',
@@ -3639,19 +3280,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng Đá Kim Long An Thạnh',
-            N'Sân Bóng Đá Kim Long An Thạnh, Đường Vành đai 4 Thành phố Hồ Chí Minh, Ấp 4, Xã Bến Lức, Xã Thạnh Lợi, Tỉnh Tây Ninh, Việt Nam',
-            N'Xã Bến Lức',
-            N'Phú Yên',
-            106.4723587,
-            10.6527259,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân Bóng Trần Hưng Đạo',
             N'Sân Bóng Trần Hưng Đạo, Quốc lộ 10, Xã Phụ Dực, 06649, Việt Nam',
             N'Xã Phụ Dực',
@@ -3663,7 +3292,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Đường sắt đô thị số 1 Hà Nội (Nội Bài - Yên Viên - Ga Hà Nội - Ngọc Hồi - Sân vận động VinFast Trống Đồng)',
             N'Đường sắt đô thị số 1 Hà Nội (Nội Bài - Yên Viên - Ga Hà Nội - Ngọc Hồi - Sân vận động VinFast Trống Đồng), Ngõ 78 Đường Yên Thường, Xã Phù Đổng, Hà Nội, 12413, Việt Nam',
             N'Xã Phù Đổng',
@@ -3675,7 +3304,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá Trần Phú',
             N'Sân bóng đá Trần Phú, Nguyễn Bình Khiêm, Tổ dân phố 12, Phường Nghĩa Lộ, Quảng Ngãi, Tỉnh Quảng Ngãi, Việt Nam',
             N'Phường Nghĩa Lộ',
@@ -3687,7 +3316,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Đại Hào',
             N'Sân bóng Đại Hào, Đường tỉnh 578B, Xã Triệu Bình, Tỉnh Quảng Trị, Việt Nam',
             N'Xã Triệu Bình',
@@ -3699,19 +3328,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Quảng Trường Hòa Bình',
-            N'Quảng Trường Hòa Bình, Phạm Hồng Thái, P. Nam Định, Phường Nam Định, Tỉnh Ninh Bình, 42000, Việt Nam',
-            N'P. Nam Định',
-            N'Quảng Bình',
-            106.1740214,
-            20.4256684,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng đá số 1',
             N'Sân bóng đá số 1, Nguyễn Hữu Dật, Tổ dân phố 9 Bắc Lý, P. Đồng Hới, Đồng Hới, Phường Đồng Hới, Tỉnh Quảng Trị, Việt Nam',
             N'Phường Đồng Hới',
@@ -3723,7 +3340,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá số 2',
             N'Sân bóng đá số 2, Ngõ 1  Vũ Trọng Phụng, P. Đồng Hới, Đồng Hới, Phường Đồng Hới, Tỉnh Quảng Trị, Việt Nam',
             N'Phường Đồng Hới',
@@ -3735,7 +3352,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng đá số 3',
             N'Sân bóng đá số 3, Ngõ 1  Vũ Trọng Phụng, P. Đồng Hới, Đồng Hới, Phường Đồng Hới, Tỉnh Quảng Trị, Việt Nam',
             N'Phường Đồng Hới',
@@ -3746,80 +3363,11 @@ BEGIN
             0,
             NULL,
             1
-        ),
-        (
-            N'Sân bóng',
-            N'Sân bóng, Trường Chinh, Tổ dân phố 9, Phường Nam Đông Hà, Tỉnh Quảng Trị, Việt Nam',
-            N'Phường Nam Đông Hà',
-            N'Quảng Nam',
-            107.1069747,
-            16.806075,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Quảng Trường Hòa Bình',
-            N'Quảng Trường Hòa Bình, Phạm Hồng Thái, P. Nam Định, Phường Nam Định, Tỉnh Ninh Bình, 42000, Việt Nam',
-            N'P. Nam Định',
-            N'Quảng Nam',
-            106.1740214,
-            20.4256684,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Khu Sân Bóng Đá Tiên Sơn',
-            N'Khu Sân Bóng Đá Tiên Sơn, Xô Viết Nghệ Tĩnh, Tổ dân phố 43, Phường Hòa Cường, Thành phố Đà Nẵng, 50219, Việt Nam',
-            N'Phường Hòa Cường',
-            N'Quảng Nam',
-            108.2280819,
-            16.03389,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá Trần Phú',
-            N'Sân bóng đá Trần Phú, Nguyễn Bình Khiêm, Tổ dân phố 12, Phường Nghĩa Lộ, Quảng Ngãi, Tỉnh Quảng Ngãi, Việt Nam',
-            N'Phường Nghĩa Lộ',
-            N'Quảng Nam',
-            108.7848901,
-            15.1252544,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá Trần Phú',
-            N'Sân bóng đá Trần Phú, Nguyễn Bình Khiêm, Tổ dân phố 12, Phường Nghĩa Lộ, Quảng Ngãi, Tỉnh Quảng Ngãi, Việt Nam',
-            N'Phường Nghĩa Lộ',
-            N'Quảng Ngãi',
-            108.7848901,
-            15.1252544,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân vận động Tỉnh Kon Tum',
-            N'Sân vận động Tỉnh Kon Tum, Trường Chinh, Tổ dân phố 17, Phường Kon Tum, Kon Tum, Tỉnh Quảng Ngãi, Việt Nam',
-            N'Phường Kon Tum',
-            N'Quảng Ngãi',
-            108.0163971,
-            14.3639932,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+        );
+
+    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
+    VALUES
+(
             N'Sân vận động xã Tịnh Hoà',
             N'Sân vận động xã Tịnh Hoà, Đường Hoàng Văn Thái, Thôn Mỹ Lại, Bình Châu, Xã Đông Sơn, Tỉnh Quảng Ngãi, Việt Nam',
             N'Xã Đông Sơn',
@@ -3831,7 +3379,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Nghĩa Lâm',
             N'Sân vận động Nghĩa Lâm, Đường Quảng Ngãi – Thạch Nham, Thạch Nham, Xã Trà Giang, Tỉnh Quảng Ngãi, Việt Nam',
             N'Xã Trà Giang',
@@ -3843,7 +3391,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Xã Sa Thầy',
             N'Sân vận động Xã Sa Thầy, Lê Duẩn, Thôn 1, Sa Sơn, Xã Sa Thầy, Tỉnh Quảng Ngãi, Việt Nam',
             N'Xã Sa Thầy',
@@ -3855,7 +3403,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động xã Hành Thuận',
             N'Sân vận động xã Hành Thuận, Đường Quảng Ngãi - Ba Động, Nghĩa Hành, Xã Nghĩa Hành, Tỉnh Quảng Ngãi, Việt Nam',
             N'Nghĩa Hành',
@@ -3867,7 +3415,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động xã Đăk Trăm',
             N'Sân vận động xã Đăk Trăm, Quốc lộ 40B, Đăk Trăm, Xã Kon Đào, Tỉnh Quảng Ngãi, Việt Nam',
             N'Xã Kon Đào',
@@ -3878,11 +3426,8 @@ BEGIN
             0,
             NULL,
             1
-        );
-
-    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
-    VALUES
-        (
+        ),
+(
             N'Sân vận động xã Đăk Rơ Nga',
             N'Sân vận động xã Đăk Rơ Nga, Quốc lộ 14 - Đường Hồ Chí Minh, Thôn 5, Bờ Y, Xã Bờ Y, Tỉnh Quảng Ngãi, Việt Nam',
             N'Bờ Y',
@@ -3894,19 +3439,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Cầu Lông Nhà Văn Hóa Lao Động Kon Tum',
-            N'Sân Cầu Lông Nhà Văn Hóa Lao Động Kon Tum, 309, Nơ Trang Long, Tổ dân phố 19, Phường Kon Tum, Kon Tum, Tỉnh Quảng Ngãi, 60000, Việt Nam',
-            N'Phường Kon Tum',
-            N'Quảng Ngãi',
-            108.0084353,
-            14.3723843,
-            N'Cầu Lông',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng đá Cao Sơn',
             N'Sân bóng đá Cao Sơn, Phố Cao Sơn, Cẩm Sơn, Phường Cửa Ông, Thành phố Quảng Ninh, 01250, Việt Nam',
             N'Phường Cửa Ông',
@@ -3918,7 +3451,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Trưng Vương',
             N'Sân bóng Trưng Vương, Phố Sông Uông, Phường Vàng Danh, Thành phố Quảng Ninh, 02306, Việt Nam',
             N'Phường Vàng Danh',
@@ -3930,7 +3463,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Cẩm Phả',
             N'Sân vận động Cẩm Phả, Phố Võ Huy Tâm, Cẩm Thành, Phường Cẩm Phả, Thành phố Quảng Ninh, 01250, Việt Nam',
             N'Quảng Ninh',
@@ -3942,7 +3475,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Phường Móng Cái 3',
             N'Sân vận động Phường Móng Cái 3, Đường Đoan Tĩnh, Phường Móng Cái 3, Móng Cái, Thành phố Quảng Ninh, 02033, Việt Nam',
             N'Phường Móng Cái 3',
@@ -3954,7 +3487,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Hà Lầm',
             N'Sân vận động Hà Lầm, Tân Lập, Hà Trung, Phường Hà Lầm, Thành phố Quảng Ninh, 01100, Việt Nam',
             N'Phường Hà Lầm',
@@ -3966,7 +3499,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Uông Bí',
             N'Sân vận động Uông Bí, Phố Trần Quang Diệu, Quang Trung, Thanh Sơn, Phường Uông Bí, Thành phố Quảng Ninh, 02306, Việt Nam',
             N'Thanh Sơn',
@@ -3978,7 +3511,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động thị xã Quảng Yên',
             N'Sân vận động thị xã Quảng Yên, Phố Đầm Bo, Yên Giang, Phường Quảng Yên, Quảng Yên, Thành phố Quảng Ninh, Việt Nam',
             N'Yên Giang',
@@ -3990,31 +3523,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Quảng Trường Hòa Bình',
-            N'Quảng Trường Hòa Bình, Phạm Hồng Thái, P. Nam Định, Phường Nam Định, Tỉnh Ninh Bình, 42000, Việt Nam',
-            N'P. Nam Định',
-            N'Quảng Ninh',
-            106.1740214,
-            20.4256684,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng',
-            N'Sân bóng, Trường Chinh, Tổ dân phố 9, Phường Nam Đông Hà, Tỉnh Quảng Trị, Việt Nam',
-            N'Phường Nam Đông Hà',
-            N'Quảng Trị',
-            107.1069747,
-            16.806075,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Cộn',
             N'Sân vận động Cộn, Đường Lý Thái Tổ, Phường Đồng Sơn, Tỉnh Quảng Trị, Việt Nam',
             N'Phường Đồng Sơn',
@@ -4026,7 +3535,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động - Trường Đại học Quảng Bình',
             N'Sân vận động - Trường Đại học Quảng Bình, Đường Nguyễn Văn Linh, Tổ dân phố 9 Bắc Lý, Phường Đồng Thuận, Đồng Hới, Phường Đồng Hới, Tỉnh Quảng Trị, Việt Nam',
             N'Phường Đồng Hới',
@@ -4038,7 +3547,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động huyện Hướng Hóa',
             N'Sân vận động huyện Hướng Hóa, Hùng Vương, Xã Khe Sanh, Tân Hợp, Tỉnh Quảng Trị, Việt Nam',
             N'Xã Khe Sanh',
@@ -4050,31 +3559,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá',
-            N'Sân bóng đá, Cách Mạng Tháng 8, Phường Bình Thủy, Thành phố Cần Thơ, 94108, Việt Nam',
-            N'Phường Bình Thủy',
-            N'Sóc Trăng',
-            105.7610825,
-            10.0625076,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân Bóng Đông Ngàn',
-            N'Sân Bóng Đông Ngàn, Đường Lê Quang Đạo, Khu đô thị Phú Điền, Lê Hồng Phong, Phường Từ Sơn, Từ Sơn, Thành phố Bắc Ninh, 16300, Việt Nam',
-            N'Phường Từ Sơn',
-            N'Sơn La',
-            105.9687563,
-            21.1202804,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Phù Lưu',
             N'Sân bóng Phù Lưu, Phố Phù Lưu, Hoàng Quốc Việt, Phường Từ Sơn, Từ Sơn, Thành phố Bắc Ninh, 16300, Việt Nam',
             N'Phường Từ Sơn',
@@ -4086,7 +3571,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Nam Hồng',
             N'Sân bóng Nam Hồng, Phố Đồng Kỵ 1, Thanh Nhàn, Phường Đồng Nguyên, Từ Sơn, Thành phố Bắc Ninh, 16300, Việt Nam',
             N'Phường Đồng Nguyên',
@@ -4098,19 +3583,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng chuyền Tổ dân phố Dương Lôi',
-            N'Sân bóng chuyền Tổ dân phố Dương Lôi, Ngách 23/28 Phố Dương Lôi, Dương Lôi, Phường Từ Sơn, Từ Sơn, Thành phố Bắc Ninh, 16300, Việt Nam',
-            N'Phường Từ Sơn',
-            N'Sơn La',
-            105.9759217,
-            21.114859,
-            N'Bóng Chuyền',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng đá',
             N'Sân bóng đá, Đường Nguyễn Quán Quang, Xóm Bé, Lễ Xuyên, Phường Đồng Nguyên, Từ Sơn, Thành phố Bắc Ninh, 16300, Việt Nam',
             N'Phường Đồng Nguyên',
@@ -4122,7 +3595,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng khu phố Tiêu Sơn',
             N'Sân bóng khu phố Tiêu Sơn, Phố Nghiêm Xá, Tiêu Sơn, Phường Tam Sơn, Từ Sơn, Thành phố Bắc Ninh, 16000, Việt Nam',
             N'Phường Tam Sơn',
@@ -4134,7 +3607,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Đoàn Kết',
             N'Sân bóng Đoàn Kết, Đường Phúc Sơn, Suối Hoa, Phường Vũ Ninh, Kinh Bắc, Thành phố Bắc Ninh, Việt Nam',
             N'Phường Vũ Ninh',
@@ -4146,7 +3619,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Saigontel',
             N'Sân bóng Saigontel, Đường N2-4, Khu công nghiệp Đại Đồng - Hoàn Sơn, Đại Vi, Thôn Đoài, Xã Đại Đồng, Thành phố Bắc Ninh, 16400, Việt Nam',
             N'Sơn La',
@@ -4158,7 +3631,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng Quan Độ',
             N'Sân bóng Quan Độ, Ngõ Cầu Sữa, Quan Độ, Xã Văn Môn, Yên Phong, Thành phố Bắc Ninh, 12330, Việt Nam',
             N'Xã Văn Môn',
@@ -4170,31 +3643,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá Hồng Nguyên Phát',
-            N'Sân bóng đá Hồng Nguyên Phát, Ấp Bắc, Xã Tân Tập, Tỉnh Tây Ninh, Việt Nam',
-            N'Tây Ninh',
-            N'Tây Ninh',
-            106.6830203,
-            10.5370737,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân Bóng Đá Kim Long An Thạnh',
-            N'Sân Bóng Đá Kim Long An Thạnh, Đường Vành đai 4 Thành phố Hồ Chí Minh, Ấp 4, Xã Bến Lức, Xã Thạnh Lợi, Tỉnh Tây Ninh, Việt Nam',
-            N'Xã Bến Lức',
-            N'Tây Ninh',
-            106.4723587,
-            10.6527259,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Long An',
             N'Sân vận động Long An, Bùi Chí Nhuận, Tân An, Phường Long An, Tỉnh Tây Ninh, Việt Nam',
             N'Phường Long An',
@@ -4206,7 +3655,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'SVĐ Tây Ninh',
             N'SVĐ Tây Ninh, Nam Kỳ Khởi Nghĩa, Khu phố 5, Thành phố Tây Ninh, Phường Tân Ninh, Tỉnh Tây Ninh, 84060, Việt Nam',
             N'Phường Tân Ninh',
@@ -4218,7 +3667,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Kiến Tường',
             N'Sân vận động Kiến Tường, Thiên Hộ Dương, Phường Kiến Tường, Tỉnh Tây Ninh, Việt Nam',
             N'Tây Ninh',
@@ -4230,7 +3679,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Hoa Tươi Sân Vận Động',
             N'Hoa Tươi Sân Vận Động, Trương Định, Tân An, Phường Long An, Tỉnh Tây Ninh, Việt Nam',
             N'Phường Long An',
@@ -4242,7 +3691,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Dương Minh Châu',
             N'Sân vận động Dương Minh Châu, Dương Minh Châu, Ấp Suối Đá, Xã Dương Minh Châu, Tỉnh Tây Ninh, Việt Nam',
             N'Xã Dương Minh Châu',
@@ -4254,7 +3703,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động xã Tân Hưng',
             N'Sân vận động xã Tân Hưng, Đường tỉnh 785, Tân Đông, Xã Tân Phú, Tỉnh Tây Ninh, Việt Nam',
             N'Xã Tân Phú',
@@ -4266,7 +3715,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Hòa Thành',
             N'Sân vận động Hòa Thành, Đường số 12, Phường Thanh Điền, Tỉnh Tây Ninh, 84060, Việt Nam',
             N'Phường Thanh Điền',
@@ -4278,19 +3727,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân vận động Trảng Bàng',
-            N'Sân vận động Trảng Bàng, Quốc lộ 22, Khu phố Tân Lộc, Phường Gia Lộc, Tỉnh Tây Ninh, 89150, Việt Nam',
-            N'Phường Gia Lộc',
-            N'Tây Ninh',
-            106.3453424,
-            11.0445584,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng Hoàng Huy LK',
             N'Sân bóng Hoàng Huy LK, Lý Thái Tổ, Khu phố Phú Bình, Phường Long Khánh, Long Khánh, Thành phố Đồng Nai, Việt Nam',
             N'Phường Long Khánh',
@@ -4302,115 +3739,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá Biên Hòa',
-            N'Sân bóng đá Biên Hòa, 79, Đường Huỳnh Văn Lũy, Khu phố Hòa Bình, Phường Trấn Biên, Đồng Nai, Thành phố Đồng Nai, 76137, Việt Nam',
-            N'Phường Trấn Biên',
-            N'Thái Bình',
-            106.8126857,
-            10.9488182,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân vận động xã Tịnh Hoà',
-            N'Sân vận động xã Tịnh Hoà, Đường Hoàng Văn Thái, Thôn Mỹ Lại, Bình Châu, Xã Đông Sơn, Tỉnh Quảng Ngãi, Việt Nam',
-            N'Xã Đông Sơn',
-            N'Thái Bình',
-            108.8859503,
-            15.2083759,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân vận động tỉnh Hà Nam',
-            N'Sân vận động tỉnh Hà Nam, Đường Lý Thái Tổ, Phường Phù Vân, Kiện Khê, Tỉnh Ninh Bình, Việt Nam',
-            N'Kiện Khê',
-            N'Thái Bình',
-            105.9055379,
-            20.536145,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá Ngọc trai',
-            N'Sân bóng đá Ngọc trai, Ngọc Trai 2, Tỉnh Hưng Yên, The Empire Vinhomes Ocean Park 2, Nhân Vực, Nhân Thục, 17660, Việt Nam',
-            N'Thái Bình',
-            N'Thái Bình',
-            105.989495,
-            20.9436602,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá Thôn Sở Đông',
-            N'Sân bóng đá Thôn Sở Đông, Đường Đỗ Tông, Tỉnh Hưng Yên, Nhân Vực, Ngọc Bộ, 17660, Việt Nam',
-            N'Thái Bình',
-            N'Thái Bình',
-            105.9583391,
-            20.9309124,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân Bóng Đá Cỏ Nhân Tạo',
-            N'Sân Bóng Đá Cỏ Nhân Tạo, Phố Phan Hiền, Xã An Lão, Thành phố Hải Phòng, 04506, Việt Nam',
-            N'Xã An Lão',
-            N'Thái Bình',
-            106.5537329,
-            20.8191906,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá chuyên Trần Phú',
-            N'Sân bóng đá chuyên Trần Phú, Phố Đoàn Kết, Phường Hải An, Thành phố Hải Phòng, 04814, Việt Nam',
-            N'Phường Hải An',
-            N'Thái Bình',
-            106.7123238,
-            20.8438175,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'CLB bóng đá sân cỏ nhân tạo,Thể Dục Thể Thao thanh Niên',
-            N'CLB bóng đá sân cỏ nhân tạo,Thể Dục Thể Thao thanh Niên, Phố Thiên Lôi, Vĩnh Niệm, Phường An Biên, Phường Lê Chân, Thành phố Hải Phòng, 04707, Việt Nam',
-            N'Phường Lê Chân',
-            N'Thái Bình',
-            106.6865651,
-            20.8256518,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'sân bóng đá mini',
-            N'sân bóng đá mini, Đường Hùng Vương, Sở Dầu, Phường Hồng An, Phường Hồng Bàng, Thành phố Hải Phòng, 04117, Việt Nam',
-            N'Phường Hồng Bàng',
-            N'Thái Bình',
-            106.6525949,
-            20.8741862,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng đá đội 12',
             N'Sân bóng đá đội 12, Dương Tươi, Tỉnh Hưng Yên, Thủ Pháp, Nhân Thục, 17660, Việt Nam',
             N'Thái Bình',
@@ -4422,19 +3751,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'sân bóng đá làng Hạ Tân',
-            N'sân bóng đá làng Hạ Tân, Đường cao tốc vành đai 4 vùng thủ đô Hà Nội, Thiện Dũ, Phường Ninh Xá, Thuận Thành, Thành phố Bắc Ninh, 17609, Việt Nam',
-            N'Phường Ninh Xá',
-            N'Thái Bình',
-            106.0060522,
-            20.9387185,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng thị trấn Chùa Hang',
             N'Sân bóng thị trấn Chùa Hang, Đường Thanh Niên, Chùa Hang, Phường Linh Sơn, Hóa Thượng, Thái Nguyên, Tỉnh Thái Nguyên, Việt Nam',
             N'Hóa Thượng',
@@ -4446,7 +3763,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Thái Nguyên',
             N'Sân vận động Thái Nguyên, Đường Phúc Trìu, Phường Quyết Thắng, Phúc Trìu, Xã Đại Phúc, Tỉnh Thái Nguyên, Việt Nam',
             N'Xã Đại Phúc',
@@ -4458,34 +3775,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng đá',
-            N'Sân bóng đá, Đường Liên Hà, Xã Thư Lâm, Hà Nội, 12330, Việt Nam',
-            N'Xã Thư Lâm',
-            N'Thái Nguyên',
-            105.8926327,
-            21.1530763,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá Sunrise',
-            N'Sân bóng đá Sunrise, Ngõ 76 Nguyễn Trường Tộ, Điện Biên, Phường Hạc Thành, Tỉnh Thanh Hóa, 45000, Việt Nam',
-            N'Điện Biên',
-            N'Thanh Hóa',
-            105.7785311,
-            19.8155495,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        );
-
-    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
-    VALUES
-        (
+(
             N'sân bóng lương nội',
             N'sân bóng lương nội, Xã Quý Lương, Tỉnh Thanh Hóa, Việt Nam',
             N'Xã Quý Lương',
@@ -4497,19 +3787,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng Đá Kim Long An Thạnh',
-            N'Sân Bóng Đá Kim Long An Thạnh, Đường Vành đai 4 Thành phố Hồ Chí Minh, Ấp 4, Xã Bến Lức, Xã Thạnh Lợi, Tỉnh Tây Ninh, Việt Nam',
-            N'Xã Bến Lức',
-            N'Thanh Hóa',
-            106.4723587,
-            10.6527259,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Thanh Hóa',
             N'Sân vận động Thanh Hóa, Lê Quý Đôn, Ba Đình, Phường Hạc Thành, Tỉnh Thanh Hóa, 45000, Việt Nam',
             N'Ba Đình',
@@ -4521,19 +3799,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng Đá Kim Long An Thạnh',
-            N'Sân Bóng Đá Kim Long An Thạnh, Đường Vành đai 4 Thành phố Hồ Chí Minh, Ấp 4, Xã Bến Lức, Xã Thạnh Lợi, Tỉnh Tây Ninh, Việt Nam',
-            N'Xã Bến Lức',
-            N'Huế',
-            106.4723587,
-            10.6527259,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Tự Do',
             N'Sân vận động Tự Do, Kiệt 64 Nguyễn Công Trứ, Tổ dân phố 1, Phường Thuận Hoá, Hương Thuỷ, Thành phố Huế, 49118, Việt Nam',
             N'Phường Thuận Hoá',
@@ -4545,7 +3811,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Thuỷ Biều',
             N'Sân Vận Động Thuỷ Biều, Ngô Hà, Thủy Biều, Tổ dân phố 20, Phường Thủy Xuân, Hương Thuỷ, Thành phố Huế, 54000, Việt Nam',
             N'Phường Thủy Xuân',
@@ -4557,43 +3823,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng Thành Tiến',
-            N'Sân bóng Thành Tiến, Quốc lộ 29, Xê Đăng, Xã Tam Giang, Tỉnh Đắk Lắk, Việt Nam',
-            N'Xã Tam Giang',
-            N'Tiền Giang',
-            108.4181389,
-            12.9572687,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Đường sắt đô thị số 1 Hà Nội (Nội Bài - Yên Viên - Ga Hà Nội - Ngọc Hồi - Sân vận động VinFast Trống Đồng)',
-            N'Đường sắt đô thị số 1 Hà Nội (Nội Bài - Yên Viên - Ga Hà Nội - Ngọc Hồi - Sân vận động VinFast Trống Đồng), Đê Hữu Sông Cà Lồ, Yên Tân, Xã Thư Lâm, Hà Nội, Thành phố Bắc Ninh, 12330, Việt Nam',
-            N'Xã Thư Lâm',
-            N'Tiền Giang',
-            105.8633381,
-            21.1838959,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá',
-            N'Sân bóng đá, Nguyễn Hữu Thọ, Ấp 27, Xã Nhà Bè, Thành phố Hồ Chí Minh, 73206, Việt Nam',
-            N'Xã Nhà Bè',
-            N'Tiền Giang',
-            106.704697,
-            10.7222427,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân Vận Động Trà Cú',
             N'Sân Vận Động Trà Cú, 2 Tháng 9, Trà Cú, Xã Trà Cú, Tỉnh Vĩnh Long, Việt Nam',
             N'Trà Cú',
@@ -4605,31 +3835,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng Đá Long Bình Sao Mai',
-            N'Sân Bóng Đá Long Bình Sao Mai, Đường số 8, Phường Bến Tre, Tỉnh Vĩnh Long, 86116, Việt Nam',
-            N'Phường Bến Tre',
-            N'Trà Vinh',
-            106.3617305,
-            10.2377806,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá nhân tạo Hồng Tước',
-            N'Sân bóng đá nhân tạo Hồng Tước, Đường N4, Khu công nghiệp Hàm Kiệm I, Dân Phú, Xã Tuyên Quang, Tỉnh Lâm Đồng, Việt Nam',
-            N'Xã Tuyên Quang',
-            N'Tuyên Quang',
-            108.0269955,
-            10.9328632,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'sân vận động xã Kháng Nhật',
             N'sân vận động xã Kháng Nhật, Đường tỉnh 185, Hop Hoa, Xã Tân Thanh, Tỉnh Tuyên Quang, Việt Nam',
             N'Xã Tân Thanh',
@@ -4641,7 +3847,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'sân vận động xã Tân Thanh (điểm tại xã kháng nhật cũ)',
             N'sân vận động xã Tân Thanh (điểm tại xã kháng nhật cũ), Đường tỉnh 185, Hop Hoa, Xã Tân Thanh, Tỉnh Tuyên Quang, Việt Nam',
             N'Xã Tân Thanh',
@@ -4653,7 +3859,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động Yên Trung',
             N'Sân vận động Yên Trung, Đường Lý Tự Trọng, Yên Bình, Xã Quang Bình, Tỉnh Tuyên Quang, Việt Nam',
             N'Yên Bình',
@@ -4665,7 +3871,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng chuyền',
             N'Sân bóng chuyền, Phường Hòa Thuận, Tỉnh Vĩnh Long, Việt Nam',
             N'Phường Hòa Thuận',
@@ -4677,19 +3883,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng Đá Long Bình Sao Mai',
-            N'Sân Bóng Đá Long Bình Sao Mai, Đường số 8, Phường Bến Tre, Tỉnh Vĩnh Long, 86116, Việt Nam',
-            N'Phường Bến Tre',
-            N'Vĩnh Long',
-            106.3617305,
-            10.2377806,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân bóng đá mini Vương Nam Hưng',
             N'Sân bóng đá mini Vương Nam Hưng, Nguyễn Văn Thảnh, Khóm 2, Bình Minh, Phường Cái Vồn, Tỉnh Vĩnh Long, 94111, Việt Nam',
             N'Phường Cái Vồn',
@@ -4701,7 +3895,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân bóng ấp 5',
             N'Sân bóng ấp 5, Cầu Đình, Xã Hưng Nhượng, Tỉnh Vĩnh Long, Việt Nam',
             N'Xã Hưng Nhượng',
@@ -4713,7 +3907,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động tỉnh Vĩnh Long',
             N'Sân vận động tỉnh Vĩnh Long, Đường Nguyễn Huệ, Phường Long Châu, Vĩnh Long, Tỉnh Vĩnh Long, 85067, Việt Nam',
             N'Vĩnh Long',
@@ -4725,19 +3919,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Vận Động Bến Tre',
-            N'Sân Vận Động Bến Tre, Chợ Chùa - Hữu Định, Phường Phú Tân, Tỉnh Vĩnh Long, 86116, Việt Nam',
-            N'Phường Phú Tân',
-            N'Vĩnh Long',
-            106.3635721,
-            10.2510827,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Thị xã Bình Minh',
             N'Sân vận động Thị xã Bình Minh, Phan Văn Năm, Khóm 2, Bình Minh, Phường Cái Vồn, Tỉnh Vĩnh Long, 94111, Việt Nam',
             N'Phường Cái Vồn',
@@ -4749,19 +3931,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Vận Động Trà Cú',
-            N'Sân Vận Động Trà Cú, 2 Tháng 9, Trà Cú, Xã Trà Cú, Tỉnh Vĩnh Long, Việt Nam',
-            N'Trà Cú',
-            N'Vĩnh Long',
-            106.2629272,
-            9.6927779,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Sân vận động Mỹ Thạnh',
             N'Sân vận động Mỹ Thạnh, Đường tỉnh 885, Xã Lương Phú, Tỉnh Vĩnh Long, 86200, Việt Nam',
             N'Xã Lương Phú',
@@ -4773,7 +3943,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân Vận Động Long Hòa',
             N'Sân Vận Động Long Hòa, Đường Sân Banh, Xã Châu Hưng, Tỉnh Vĩnh Long, Việt Nam',
             N'Xã Châu Hưng',
@@ -4785,7 +3955,7 @@ BEGIN
             NULL,
             1
         ),
-        (
+(
             N'Sân vận động xã Phước Thạnh',
             N'Sân vận động xã Phước Thạnh, Đường Huyện 14, Phường Phú Tân, Tỉnh Vĩnh Long, 86000, Việt Nam',
             N'Phường Phú Tân',
@@ -4796,8 +3966,11 @@ BEGIN
             0,
             NULL,
             1
-        ),
-        (
+        );
+
+    INSERT INTO Co_So (ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, loai_san_chinh, da_lien_ket, ma_chu_san, trang_thai)
+    VALUES
+(
             N'Sân Vận Động Hữu Định',
             N'Sân Vận Động Hữu Định, Lộ Vườn Hữu Định, Phường Phú Tân, Tỉnh Vĩnh Long, 86116, Việt Nam',
             N'Phường Phú Tân',
@@ -4809,31 +3982,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân bóng 29/12',
-            N'Sân bóng 29/12, Phố Lê Xoay, Phường Vĩnh Phúc, Vĩnh Yên, Tỉnh Phú Thọ, Việt Nam',
-            N'Phường Vĩnh Phúc',
-            N'Vĩnh Phúc',
-            105.5957112,
-            21.308848,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân bóng đá',
-            N'Sân bóng đá, Ngõ 52 đường Cổ Bi, Voi Phục, Cổ Bi, Xã Gia Lâm, Hà Nội, 12428, Việt Nam',
-            N'Xã Gia Lâm',
-            N'Vĩnh Phúc',
-            105.9406274,
-            21.023204,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Yên Bài (Cạnh sân bóng xã Yên Bài)',
             N'Yên Bài (Cạnh sân bóng xã Yên Bài), Đường Ba Vành, Xã Yên Bài, Hà Nội, 12630, Việt Nam',
             N'Xã Yên Bài',
@@ -4845,43 +3994,7 @@ BEGIN
             NULL,
             1
         ),
-        (
-            N'Sân Bóng Chùa Nôm',
-            N'Sân Bóng Chùa Nôm, ĐH.15, Tỉnh Hưng Yên, Chợ Bãi Sim, Thôn Đông Xá, Đại Đồng, 17609, Việt Nam',
-            N'Đại Đồng',
-            N'Yên Bái',
-            106.0813496,
-            20.9901845,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Sân vận động Thanh Niên',
-            N'Sân vận động Thanh Niên, Đường xóm Sân Vận Động, Phường Yên Bái, Tỉnh Lào Cai, 321800, Việt Nam',
-            N'Yên Bái',
-            N'Yên Bái',
-            104.9080142,
-            21.7280161,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
-            N'Đường xóm Sân Vận Động',
-            N'Đường xóm Sân Vận Động, Phường Yên Bái, Tỉnh Lào Cai, Việt Nam',
-            N'Yên Bái',
-            N'Yên Bái',
-            104.9077968,
-            21.7303338,
-            N'Bóng Đá',
-            0,
-            NULL,
-            1
-        ),
-        (
+(
             N'Nhà thi đấu đa năng',
             N'Nhà thi đấu đa năng, Quốc lộ 4A, Xã Bảo Lạc, Tỉnh Cao Bằng, Việt Nam',
             N'Cao Bằng',
@@ -4893,6 +4006,54 @@ BEGIN
             NULL,
             1
         );
-
 END;
+GO
+
+
+-- 5.5. Dữ liệu 3 Gói Dịch Vụ Phần Mềm Quản Lý Sân (Goi_Dich_Vu)
+IF NOT EXISTS (SELECT 1 FROM Goi_Dich_Vu)
+BEGIN
+    INSERT INTO Goi_Dich_Vu (
+        ma_goi, ten_goi, mo_ta_ngan, gia_thang, so_san_toi_da,
+        co_dashboard_chu_san, co_bao_cao_doanh_thu, co_man_hinh_quay_pos, co_voucher,
+        danh_sach_tinh_nang, noi_bat, thu_tu, trang_thai
+    )
+    VALUES
+    (
+        'GOI_1_CO_BAN',
+        N'Gói 1 - Cơ Bản',
+        N'Phù hợp cho chủ sân quy mô nhỏ từ 1 đến 2 sân cần quản lý lịch và theo dõi doanh thu.',
+        199000,
+        2,
+        1, 1, 0, 0,
+        N'["Dashboard Chủ Sân riêng biệt","Quản lý tối đa 1 đến 2 sân con","Báo cáo doanh thu theo ngày / tuần / tháng","Nhận đặt sân Online & thanh toán VietQR tự động","Hiển thị trên Bản đồ 63 tỉnh Sport247"]',
+        0, 1, 1
+    ),
+    (
+        'GOI_2_TIEU_CHUAN',
+        N'Gói 2 - Tiêu Chuẩn',
+        N'Lựa chọn tối ưu cho cụm sân 1 đến 6 sân kết hợp vận hành nhân viên tại quầy POS.',
+        399000,
+        6,
+        1, 1, 1, 0,
+        N'["Dashboard Chủ Sân toàn diện","Quản lý từ 1 đến 6 sân con","Báo cáo doanh thu & đối soát thu hộ chi tiết","Có Màn hình quầy POS cho nhân viên (Check-in, bán nước)","Quản lý nhân viên ca trực & kho dịch vụ"]',
+        1, 2, 1
+    ),
+    (
+        'GOI_3_TOAN_DIEN',
+        N'Gói 3 - Toàn Diện',
+        N'Giải pháp cao cấp không giới hạn số sân, đầy đủ quầy POS và công cụ Voucher giữ chân khách.',
+        699000,
+        NULL,
+        1, 1, 1, 1,
+        N'["Dashboard Chủ Sân & hỗ trợ đa cơ sở","Quản lý KHÔNG GIỚI HẠN số lượng sân","Báo cáo doanh thu chuyên sâu & hợp đồng lịch cố định","Có Màn hình quầy POS cho nhân viên","Thêm tính năng Voucher & mã khuyến mãi riêng theo cơ sở"]',
+        0, 3, 1
+    );
+END;
+GO
+
+-- Gán gói mặc định (Gói 3) cho các cơ sở đối tác khởi tạo ban đầu nếu chưa gắn gói
+UPDATE Co_So
+SET ma_goi_dich_vu = (SELECT TOP 1 id FROM Goi_Dich_Vu WHERE ma_goi = 'GOI_3_TOAN_DIEN')
+WHERE (ISNULL(da_lien_ket, 0) = 1 OR ma_chu_san IS NOT NULL) AND ma_goi_dich_vu IS NULL;
 GO

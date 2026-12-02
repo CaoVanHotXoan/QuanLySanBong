@@ -1,0 +1,2142 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Head from 'next/head';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import io from 'socket.io-client';
+import {
+  Search,
+  MapPin,
+  Clock,
+  Phone,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  CheckCircle2,
+  X,
+  ShoppingBag,
+  Tag,
+  QrCode,
+  ArrowRight,
+  RefreshCw,
+  Building2,
+  Mail,
+  Sparkles,
+  Plus,
+  Trash2,
+  Download
+} from 'lucide-react';
+import HeaderNav from '@/components/HeaderNav';
+import Footer from '@/components/Footer';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { getSportIcon } from '@/components/VietnamMap';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:5000';
+
+interface LoaiSanItem {
+  id: number;
+  ten_loai: string;
+  mo_ta?: string;
+  icon?: string;
+}
+
+interface TinhThanhItem {
+  id: number;
+  ten_tinh: string;
+  ten_ngan: string;
+  vung_mien: string;
+  so_co_so_trong_tinh: number;
+}
+
+interface CoSoItem {
+  id: number;
+  ten_co_so: string;
+  dia_chi: string;
+  quan_huyen?: string;
+  tinh_thanh?: string;
+  so_dien_thoai?: string;
+  hinh_anh?: string;
+  gio_mo_cua?: string;
+  gio_dong_cua?: string;
+  tien_ich?: string;
+  mo_ta?: string;
+  loai_san_chinh?: string;
+  ma_chu_san?: number | null;
+  da_lien_ket?: boolean;
+  so_luong_san?: number;
+  gia_thap_nhat?: number;
+  gia_cao_nhat?: number;
+}
+
+interface SanConItem {
+  id: number;
+  ten_san: string;
+  ma_loai_san: number;
+  ten_loai: string;
+  don_gia_phut: number;
+  don_gia_gio?: number;
+  trang_thai: string;
+  hinh_anh?: string;
+  tien_ich?: string;
+  ma_co_so?: number;
+}
+
+interface DichVuItem {
+  id: number;
+  ten_dich_vu: string;
+  don_gia: number;
+  don_vi_tinh: string;
+  ton_kho: number;
+  hinh_anh?: string;
+  ma_chu_san?: number | null;
+}
+
+interface CartItem {
+  id: string;
+  san: SanConItem;
+  slotStart: string;
+  slotEnd: string;
+  ngay_da: string;
+  durationMin: number;
+  gioKetThuc: string;
+  giaTien: number;
+  holdSlotKeys: string[];
+}
+
+const DEFAULT_HOURS = Array.from({ length: 18 }, (_, i) => {
+  const h = i + 6;
+  const start = `${String(h).padStart(2, '0')}:00`;
+  const end = `${String(h + 1).padStart(2, '0')}:00`;
+  return { start, end, label: `${h}h` };
+});
+
+function addMinutesToTime(timeStr: string, minutes: number): string {
+  const [h, m] = timeStr.split(':').map(Number);
+  const total = h * 60 + m + minutes;
+  const nh = Math.floor(total / 60);
+  const nm = total % 60;
+  return `${String(nh).padStart(2, '0')}:${String(nm).padStart(2, '0')}`;
+}
+
+function timeToMinutes(timeStr?: string | null, fallback = 0): number {
+  if (!timeStr) return fallback;
+  const clean = String(timeStr).trim();
+  if (clean === '24:00') return 24 * 60;
+  const parts = clean.split(':').map(Number);
+  if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return fallback;
+  return parts[0] * 60 + parts[1];
+}
+
+function isTimeOverlapping(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+function formatVietnameseDate(isoDate: string): string {
+  if (!isoDate) return '';
+  const d = new Date(`${isoDate}T00:00:00`);
+  const days = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  const dayName = days[d.getDay()];
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dayName}, ${dd}/${mm}/${yyyy}`;
+}
+
+export default function DatSanPage() {
+  const router = useRouter();
+  const { isDarkMode } = useAppTheme(true);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const listSectionRef = useRef<HTMLElement>(null);
+  const socketRef = useRef<any>(null);
+
+  const [currentUser, setCurrentUser] = useState<any>(null);
+
+  // Dữ liệu bộ lọc & phân trang cơ sở (10 cơ sở / trang)
+  const [loaiSanList, setLoaiSanList] = useState<LoaiSanItem[]>([]);
+  const [tinhList, setTinhList] = useState<TinhThanhItem[]>([]);
+  const [coSoList, setCoSoList] = useState<CoSoItem[]>([]);
+  const [coSoPage, setCoSoPage] = useState<number>(1);
+  const [coSoTotal, setCoSoTotal] = useState<number>(0);
+  const [coSoTotalPages, setCoSoTotalPages] = useState<number>(1);
+  const [isLoadingCoSo, setIsLoadingCoSo] = useState<boolean>(true);
+
+  // Trạng thái bộ lọc
+  const filterBarRef = useRef<HTMLDivElement>(null);
+  const [openFilterMenu, setOpenFilterMenu] = useState<'TINH' | 'SPORT' | null>(null);
+  const [tinhSearch, setTinhSearch] = useState<string>('');
+  const [searchKeyword, setSearchKeyword] = useState<string>('');
+  const [selectedTinh, setSelectedTinh] = useState<string>('ALL');
+  const [selectedSport, setSelectedSport] = useState<string>('ALL');
+  const [onlyOnline, setOnlyOnline] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!openFilterMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (filterBarRef.current && !filterBarRef.current.contains(e.target as Node)) {
+        setOpenFilterMenu(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenFilterMenu(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [openFilterMenu]);
+
+  // Cơ sở đang chọn & danh sách sân con + dịch vụ của cơ sở
+  const [selectedCoSo, setSelectedCoSo] = useState<CoSoItem | null>(null);
+  const [childCourts, setChildCourts] = useState<SanConItem[]>([]);
+  const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
+  const [dichVuList, setDichVuList] = useState<DichVuItem[]>([]);
+
+  // Lịch & Đặt sân
+  const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [courtFilterId, setCourtFilterId] = useState<string>('ALL');
+  const [onlyEmptySlots, setOnlyEmptySlots] = useState<boolean>(false);
+  const [timeSlots, setTimeSlots] = useState<{ start: string; end: string; label: string }[]>(DEFAULT_HOURS);
+  const [rawBookings, setRawBookings] = useState<any[]>([]);
+  const [lockedSlots, setLockedSlots] = useState<string[]>([]);
+  const [myLockedSlotIds, setMyLockedSlotIds] = useState<string[]>([]);
+
+  // Giỏ hàng & Thanh toán
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
+  const [checkoutStep, setCheckoutStep] = useState<'FORM' | 'QR' | 'SUCCESS'>('FORM');
+  const [bookingForm, setBookingForm] = useState({
+    ho_ten: '',
+    so_dien_thoai: '',
+    ghi_chu: '',
+    loai_thanh_toan: 'DAT_COC' as 'DAT_COC' | 'TRA_HET',
+    dich_vu_chon: {} as Record<number, number>
+  });
+
+  // Voucher
+  const [voucherCode, setVoucherCode] = useState<string>('');
+  const [appliedVoucher, setAppliedVoucher] = useState<any>(null);
+  const [voucherMsg, setVoucherMsg] = useState<string>('');
+  const [voucherStatusType, setVoucherStatusType] = useState<'success' | 'error' | ''>('');
+  const [availableVouchers, setAvailableVouchers] = useState<any[]>([]);
+  const [isCheckingVoucher, setIsCheckingVoucher] = useState<boolean>(false);
+
+  // PayOS QR, đếm ngược giữ chỗ 10 phút & Toast
+  const [payOSData, setPayOSData] = useState<any>(null);
+  const [isCreatingPayOS, setIsCreatingPayOS] = useState<boolean>(false);
+  const [isCheckingPayOS, setIsCheckingPayOS] = useState<boolean>(false);
+  const [holdSecondsLeft, setHoldSecondsLeft] = useState<number>(600);
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error' | 'info', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 4500);
+  }, []);
+
+  // Bộ đếm ngược 10 phút giữ chỗ đặt sân
+  useEffect(() => {
+    if (cart.length === 0) {
+      setHoldSecondsLeft(600);
+      return;
+    }
+    if (checkoutStep === 'SUCCESS') return;
+
+    const timer = setInterval(() => {
+      setHoldSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          socketRef.current?.emit('unlock_all');
+          setMyLockedSlotIds([]);
+          setCart([]);
+          setIsCheckoutOpen(false);
+          setPayOSData(null);
+          showToast('error', 'Đã hết 10 phút giữ chỗ đặt sân. Vui lòng chọn lại khung giờ!');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [cart.length, checkoutStep, showToast]);
+
+  // Đồng bộ user đang đăng nhập
+  useEffect(() => {
+    const syncUser = () => {
+      try {
+        const raw = localStorage.getItem('auth_user') || localStorage.getItem('soccer_current_user');
+        if (raw) {
+          const u = JSON.parse(raw);
+          setCurrentUser(u);
+          setBookingForm((p) => ({
+            ...p,
+            ho_ten: u.ho_ten || '',
+            so_dien_thoai: u.so_dien_thoai || ''
+          }));
+        } else {
+          setCurrentUser(null);
+        }
+      } catch (_e) {}
+    };
+    syncUser();
+    window.addEventListener('app:user-updated', syncUser);
+    window.addEventListener('storage', syncUser);
+    return () => {
+      window.removeEventListener('app:user-updated', syncUser);
+      window.removeEventListener('storage', syncUser);
+    };
+  }, []);
+
+  // Kết nối Socket.IO Real-time giữ chỗ & cập nhật lịch
+  useEffect(() => {
+    const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+    socketRef.current = socket;
+
+    socket.on('slots_updated', (keys: string[]) => {
+      if (Array.isArray(keys)) setLockedSlots(keys);
+    });
+
+    socket.on('booking_updated', () => {
+      fetchLichSan(selectedDate);
+    });
+
+    socket.on('payment_success', (payload: any) => {
+      if (payOSData?.orderCode && payload?.orderCode === payOSData.orderCode) {
+        setCheckoutStep('SUCCESS');
+        socketRef.current?.emit('unlock_all');
+        setMyLockedSlotIds([]);
+        setCart([]);
+        fetchLichSan(selectedDate);
+      }
+    });
+
+    const reloadMeta = () => {
+      fetch(`${API_BASE_URL}/dat-san/loai-san`)
+        .then((r) => r.json())
+        .then((res) => {
+          if (res.success && Array.isArray(res.data)) {
+            setLoaiSanList(res.data.filter((l: any) => !String(l.ten_loai || '').toLowerCase().includes('dự bị')));
+          }
+        })
+        .catch(() => {});
+      if (selectedCoSo?.id) {
+        fetch(`${API_BASE_URL}/co-so/${selectedCoSo.id}`)
+          .then((r) => r.json())
+          .then((res) => {
+            if (res.success && res.data) {
+              setSelectedCoSo(res.data);
+              setChildCourts(Array.isArray(res.data.danh_sach_san) ? res.data.danh_sach_san : []);
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    socket.on('data_updated', reloadMeta);
+    socket.on('pitch_updated', reloadMeta);
+
+    return () => {
+      try {
+        socket.emit('unlock_all');
+        socket.disconnect();
+      } catch (_e) {}
+    };
+  }, [selectedDate, payOSData?.orderCode, selectedCoSo?.id]);
+
+  // Nạp danh mục Loại sân, Tỉnh thành & Khung giờ
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/dat-san/loai-san`)
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && Array.isArray(res.data)) {
+          setLoaiSanList(res.data.filter((l: any) => !String(l.ten_loai || '').toLowerCase().includes('dự bị')));
+        }
+      })
+      .catch(() => {});
+
+    fetch(`${API_BASE_URL}/co-so/tinh-thanh`)
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && Array.isArray(res.data)) setTinhList(res.data);
+      })
+      .catch(() => {});
+
+    fetch(`${API_BASE_URL}/dat-san/khung-gio`)
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+          const hourSlots = res.data
+            .map((kg: any) => ({
+              start: (kg.gio_bat_dau || '').substring(0, 5),
+              end: (kg.gio_ket_thuc || '').substring(0, 5),
+              label: kg.nhan_hien_thi || `${parseInt(kg.gio_bat_dau.split(':')[0], 10)}h`
+            }))
+            .filter((s: any) => s.start.endsWith(':00'));
+          if (hourSlots.length > 0) setTimeSlots(hourSlots);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Nạp danh sách cơ sở theo bộ lọc & phân trang (10 cơ sở / trang)
+  const fetchCoSoList = useCallback(async () => {
+    setIsLoadingCoSo(true);
+    try {
+      const params = new URLSearchParams();
+      if (selectedTinh !== 'ALL') params.set('tinh_thanh', selectedTinh);
+      if (selectedSport !== 'ALL') params.set('loai_san_chinh', selectedSport);
+      if (onlyOnline) params.set('da_lien_ket', '1');
+      if (searchKeyword.trim()) params.set('tu_khoa', searchKeyword.trim());
+      params.set('page', String(coSoPage));
+      params.set('limit', '10');
+
+      const res = await fetch(`${API_BASE_URL}/co-so?${params.toString()}`);
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        setCoSoList(json.data);
+        const total = Number(json.total ?? json.data.length);
+        setCoSoTotal(total);
+        setCoSoTotalPages(Number(json.totalPages ?? Math.max(1, Math.ceil(total / 10))));
+      }
+    } catch (e) {
+      console.error('Lỗi tải danh sách cơ sở:', e);
+    } finally {
+      setIsLoadingCoSo(false);
+    }
+  }, [selectedTinh, selectedSport, onlyOnline, searchKeyword, coSoPage]);
+
+  useEffect(() => {
+    fetchCoSoList();
+  }, [fetchCoSoList]);
+
+  // Nạp chi tiết 1 cơ sở & danh sách sân con + dịch vụ của chủ sân đó
+  const handleSelectCoSo = useCallback(async (csId: number, autoScroll = true) => {
+    setIsLoadingDetail(true);
+    setCourtFilterId('ALL');
+    try {
+      const res = await fetch(`${API_BASE_URL}/co-so/${csId}`);
+      const json = await res.json();
+      const rawCoSo = json.data?.co_so || (json.data?.id ? json.data : null);
+      if (json.success && rawCoSo) {
+        const cs: CoSoItem = rawCoSo;
+        const courts: SanConItem[] = (json.data.danh_sach_san || []).map((c: any) => ({
+          ...c,
+          ma_co_so: cs.id
+        }));
+        setSelectedCoSo(cs);
+        setChildCourts(courts);
+
+        // Tải dịch vụ của chủ sân (hoặc chung)
+        const dvUrl = cs.ma_chu_san
+          ? `${API_BASE_URL}/dich-vu?ma_chu_san=${cs.ma_chu_san}`
+          : `${API_BASE_URL}/dich-vu`;
+        fetch(dvUrl)
+          .then((r) => r.json())
+          .then((dvJson) => {
+            if (dvJson.success && Array.isArray(dvJson.data)) setDichVuList(dvJson.data);
+          })
+          .catch(() => {});
+
+        if (autoScroll) {
+          setTimeout(() => {
+            detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 120);
+        }
+      }
+    } catch (e) {
+      console.error('Lỗi tải chi tiết cơ sở:', e);
+    } finally {
+      setIsLoadingDetail(false);
+    }
+  }, []);
+
+  // Reset voucher khi đổi cơ sở khác
+  useEffect(() => {
+    setVoucherCode('');
+    setAppliedVoucher(null);
+    setVoucherMsg('');
+    setVoucherStatusType('');
+  }, [selectedCoSo?.id]);
+
+  // Tải danh sách voucher riêng của cơ sở đang chọn
+  useEffect(() => {
+    if (!selectedCoSo?.id) {
+      setAvailableVouchers([]);
+      return;
+    }
+    const qs = new URLSearchParams({ ma_co_so: String(selectedCoSo.id) });
+    if (currentUser?.id) qs.set('ma_nguoi_dung', String(currentUser.id));
+    fetch(`${API_BASE_URL}/khuyen-mai?${qs.toString()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data)) {
+          setAvailableVouchers(json.data);
+        } else {
+          setAvailableVouchers([]);
+        }
+      })
+      .catch(() => setAvailableVouchers([]));
+  }, [selectedCoSo?.id, currentUser?.id, isCheckoutOpen]);
+
+  // Nhận query params từ Trang chủ (?sport=...) hoặc Bản đồ (?co_so_id=...)
+  useEffect(() => {
+    if (!router.isReady) return;
+    const qSport = router.query.sport ? String(router.query.sport) : '';
+    const qTinh = router.query.tinh ? String(router.query.tinh) : '';
+    const qCoSoId = router.query.co_so_id ? Number(router.query.co_so_id) : 0;
+
+    if (qSport) {
+      setSelectedSport(qSport);
+      setCoSoPage(1);
+    }
+    if (qTinh) {
+      setSelectedTinh(qTinh);
+      setCoSoPage(1);
+    }
+    if (qCoSoId > 0) {
+      handleSelectCoSo(qCoSoId, true);
+    }
+  }, [router.isReady, router.query.sport, router.query.tinh, router.query.co_so_id, handleSelectCoSo]);
+
+  // Nếu chưa chọn cơ sở cụ thể, tự chọn cơ sở đầu tiên trong danh sách kết quả để hiển thị ngay bên dưới
+  useEffect(() => {
+    if (!router.isReady) return;
+    if (router.query.co_so_id) return;
+    if (!selectedCoSo && coSoList.length > 0) {
+      const preferred = coSoList.find((c) => Boolean(c.da_lien_ket || c.ma_chu_san)) || coSoList[0];
+      if (preferred) handleSelectCoSo(preferred.id, false);
+    }
+  }, [router.isReady, router.query.co_so_id, coSoList, selectedCoSo, handleSelectCoSo]);
+
+  // Tải lịch đặt sân theo ngày
+  const fetchLichSan = useCallback(async (ngay: string) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/dat-san/lich-san?ngay_da=${ngay}`);
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        setRawBookings(json.data);
+      }
+    } catch (e) {
+      console.error('Lỗi tải lịch sân:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchLichSan(selectedDate);
+  }, [selectedDate, fetchLichSan]);
+
+  // Giờ mở cửa / đóng cửa của cơ sở (do Chủ sân quản lý trong Dashboard)
+  const facilityOpenMin = useMemo(
+    () => timeToMinutes(selectedCoSo?.gio_mo_cua || '06:00', 360),
+    [selectedCoSo?.gio_mo_cua]
+  );
+  const facilityCloseMin = useMemo(
+    () => timeToMinutes(selectedCoSo?.gio_dong_cua || '23:00', 23 * 60),
+    [selectedCoSo?.gio_dong_cua]
+  );
+
+  // Lọc các khung giờ bắt đầu hợp lệ nằm trong thời gian hoạt động trong ngày (VD: 06:00 -> 21:00 thì hiển thị 06:00..20:00)
+  const visibleTimeSlots = useMemo(() => {
+    return timeSlots.filter((s) => {
+      const sMin = timeToMinutes(s.start, -1);
+      const eMin = timeToMinutes(s.end, 9999);
+      return sMin >= facilityOpenMin && eMin <= facilityCloseMin;
+    });
+  }, [timeSlots, facilityOpenMin, facilityCloseMin]);
+
+  // Sân con hiển thị trên bảng lịch (giữ cả sân đang khóa để hiển thị trạng thái Khóa Sân rõ ràng)
+  const visibleCourts = useMemo(() => {
+    let list = [...childCourts];
+    if (selectedSport !== 'ALL') {
+      const matchedBySport = list.filter((s) => {
+        const l = (s.ten_loai || '').toLowerCase();
+        const f = selectedSport.toLowerCase();
+        return l === f || (f === 'tennis' && l === 'quần vợt') || (f === 'quần vợt' && l === 'tennis');
+      });
+      if (matchedBySport.length > 0) list = matchedBySport;
+    }
+    if (courtFilterId !== 'ALL') {
+      list = list.filter((s) => String(s.id) === courtFilterId);
+    }
+    return list;
+  }, [childCourts, selectedSport, courtFilterId]);
+
+  const isSlotPast = useCallback((slotStart: string) => {
+    const today = new Date().toISOString().split('T')[0];
+    if (selectedDate < today) return true;
+    if (selectedDate > today) return false;
+    const now = new Date();
+    const [h, m] = slotStart.split(':').map(Number);
+    return h * 60 + m <= now.getHours() * 60 + now.getMinutes();
+  }, [selectedDate]);
+
+  const getSlotStatus = useCallback((sanId: number, slotStart: string, slotEnd: string, sanTrangThai?: string) => {
+    if (sanTrangThai && sanTrangThai !== 'SAN_SANG') return 'LOCKED_PITCH';
+    if (timeToMinutes(slotStart, 0) < facilityOpenMin || timeToMinutes(slotEnd, 9999) > facilityCloseMin) return 'CLOSED';
+    if (isSlotPast(slotStart)) return 'PAST';
+    const booked = rawBookings.some((b) => {
+      if (b.ma_san !== sanId) return false;
+      const valid = ['DA_THANH_TOAN', 'DA_COC', 'DANG_DA', 'DA_CHOT', 'Da Thanh Toan', 'DA_DAT'];
+      if (!valid.includes(b.trang_thai)) return false;
+      const bs = (b.gio_bat_dau || '').substring(0, 5);
+      const be = (b.gio_ket_thuc || '').substring(0, 5);
+      return isTimeOverlapping(slotStart, slotEnd, bs, be);
+    });
+    if (booked) return 'BOOKED';
+
+    const lockKey = `${selectedDate}_${sanId}_${slotStart}`;
+    if (cart.some((c) => c.holdSlotKeys.includes(lockKey))) return 'SELECTED';
+    if (lockedSlots.includes(lockKey) && !myLockedSlotIds.includes(lockKey)) return 'LOCKED_OTHER';
+    return 'AVAILABLE';
+  }, [facilityOpenMin, facilityCloseMin, isSlotPast, rawBookings, selectedDate, cart, lockedSlots, myLockedSlotIds]);
+
+  const redirectToLoginForBooking = () => {
+    showToast('info', 'Vui lòng đăng nhập tài khoản để thực hiện đặt sân!');
+    setTimeout(() => {
+      router.push(`/?login=true`);
+    }, 650);
+  };
+
+  const handleToggleSlot = (san: SanConItem, slot: { start: string; end: string }) => {
+    if (san.trang_thai && san.trang_thai !== 'SAN_SANG') {
+      showToast('error', `${san.ten_san} hiện đang bị khóa hoặc bảo trì!`);
+      return;
+    }
+
+    // Bắt buộc đăng nhập trước khi chọn ca & đặt sân
+    if (!currentUser) {
+      redirectToLoginForBooking();
+      return;
+    }
+
+    const lockKey = `${selectedDate}_${san.id}_${slot.start}`;
+    const st = getSlotStatus(san.id, slot.start, slot.end, san.trang_thai);
+
+    if (st === 'PAST') {
+      showToast('error', `Khung giờ ${slot.start} hôm nay đã qua.`);
+      return;
+    }
+    if (st === 'CLOSED') {
+      showToast('error', `Ngoài giờ hoạt động của cơ sở (${selectedCoSo?.gio_mo_cua || '06:00'} – ${selectedCoSo?.gio_dong_cua || '23:00'}).`);
+      return;
+    }
+    if (st === 'BOOKED') {
+      showToast('error', `Khung giờ ${slot.start} của ${san.ten_san} đã có người đặt.`);
+      return;
+    }
+    if (st === 'LOCKED_OTHER') {
+      showToast('info', `Khung giờ ${slot.start} đang được khách khác giữ chỗ.`);
+      return;
+    }
+
+    const exists = cart.find((c) => c.id === `${san.id}_${selectedDate}_${slot.start}` || c.holdSlotKeys.includes(lockKey));
+    if (exists) {
+      const nextCart = cart.filter((c) => c.id !== exists.id);
+      setCart(nextCart);
+      const remainingKeys = nextCart.flatMap((i) => i.holdSlotKeys);
+      socketRef.current?.emit('unlock_all');
+      if (remainingKeys.length > 0) socketRef.current?.emit('lock_slots', remainingKeys);
+      setMyLockedSlotIds(remainingKeys);
+      return;
+    }
+
+    // Tự động khóa tối đa 2 tiếng (2 ô liên tiếp x 60 phút) nếu các ô thời gian đó trống & chưa quá giờ đóng cửa
+    const holdSlotKeys: string[] = [lockKey];
+    const nextHourStart = addMinutesToTime(slot.start, 60);
+    const nextHourEnd = addMinutesToTime(slot.start, 120);
+    if (
+      timeToMinutes(nextHourEnd, 9999) <= facilityCloseMin &&
+      getSlotStatus(san.id, nextHourStart, nextHourEnd, san.trang_thai) === 'AVAILABLE'
+    ) {
+      holdSlotKeys.push(`${selectedDate}_${san.id}_${nextHourStart}`);
+    }
+
+    const durationMin = 60;
+    const donGiaPhut = Number(san.don_gia_phut) || 5000;
+    const item: CartItem = {
+      id: `${san.id}_${selectedDate}_${slot.start}`,
+      san,
+      slotStart: slot.start,
+      slotEnd: slot.end,
+      ngay_da: selectedDate,
+      durationMin,
+      gioKetThuc: addMinutesToTime(slot.start, durationMin),
+      giaTien: durationMin * donGiaPhut,
+      holdSlotKeys
+    };
+
+    const nextCart = [...cart, item];
+    if (cart.length === 0) setHoldSecondsLeft(600);
+    setCart(nextCart);
+    const allKeys = nextCart.flatMap((i) => i.holdSlotKeys);
+    socketRef.current?.emit('lock_slots', allKeys);
+    setMyLockedSlotIds(allKeys);
+  };
+
+  const handleChangeDuration = (itemId: string, minutes: number) => {
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const endStr = addMinutesToTime(item.slotStart, minutes);
+        if (timeToMinutes(endStr, 9999) > facilityCloseMin) {
+          showToast('error', `Cơ sở đóng cửa lúc ${selectedCoSo?.gio_dong_cua || '23:00'}. Không thể chọn ${minutes} phút!`);
+          return item;
+        }
+        if (minutes > 60 && item.holdSlotKeys.length < 2) {
+          showToast('error', `Ca tiếp theo lúc ${addMinutesToTime(item.slotStart, 60)} không trống để kéo dài ${minutes} phút.`);
+          return item;
+        }
+        const donGiaPhut = Number(item.san.don_gia_phut) || 5000;
+        return {
+          ...item,
+          durationMin: minutes,
+          gioKetThuc: endStr,
+          giaTien: minutes * donGiaPhut
+        };
+      })
+    );
+  };
+
+  // Tính tổng tiền
+  const tienSanTong = useMemo(() => cart.reduce((s, c) => s + c.giaTien, 0), [cart]);
+  const tienDichVuTong = useMemo(() => {
+    return Object.entries(bookingForm.dich_vu_chon).reduce((sum, [idStr, qty]) => {
+      const dv = dichVuList.find((d) => d.id === Number(idStr));
+      return sum + (dv ? Number(dv.don_gia) * qty : 0);
+    }, 0);
+  }, [bookingForm.dich_vu_chon, dichVuList]);
+  const tienGiamVoucher = Number(appliedVoucher?.tien_giam || 0);
+  const tongThanhToan = Math.max(0, tienSanTong + tienDichVuTong - tienGiamVoucher);
+  const soTienThanhToan =
+    bookingForm.loai_thanh_toan === 'DAT_COC' ? Math.round(tongThanhToan * 0.3) : tongThanhToan;
+
+  const cancelPendingPayOSOrder = useCallback(async (orderCode?: number | string | null) => {
+    if (!orderCode) return;
+    try {
+      await fetch(`${API_BASE_URL}/thanh-toan/payos/huy-don-tam`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderCode })
+      });
+    } catch (_e) {}
+  }, []);
+
+  const handleApplyVoucher = async (overrideCode?: string) => {
+    const codeToCheck = (typeof overrideCode === 'string' ? overrideCode : voucherCode).trim().toUpperCase();
+    if (!codeToCheck) {
+      setAppliedVoucher(null);
+      setVoucherStatusType('error');
+      setVoucherMsg(
+        availableVouchers.length > 0
+          ? 'Vui lòng nhập mã voucher hoặc chọn nhanh ưu đãi của cơ sở bên dưới.'
+          : 'Vui lòng nhập mã voucher trước khi bấm Áp dụng.'
+      );
+      return;
+    }
+    setVoucherCode(codeToCheck);
+    setIsCheckingVoucher(true);
+    try {
+      const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(`${API_BASE_URL}/khuyen-mai/kiem-tra`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ma_code: codeToCheck,
+          tong_tien: tienSanTong + tienDichVuTong,
+          ngay_da: selectedDate,
+          gio_bat_dau: cart[0]?.slotStart || '18:00',
+          ma_nguoi_dung: currentUser?.id || null,
+          ma_co_so: selectedCoSo?.id || null
+        })
+      });
+      const json = await res.json();
+      if (json.success && json.data?.hop_le) {
+        setAppliedVoucher(json.data);
+        setVoucherStatusType('success');
+        setVoucherMsg(`Áp dụng thành công (${codeToCheck}): giảm ${Number(json.data.tien_giam || 0).toLocaleString('vi-VN')} đ`);
+      } else {
+        setAppliedVoucher(null);
+        setVoucherStatusType('error');
+        setVoucherMsg(json.data?.ly_do || json.message || 'Mã giảm giá không hợp lệ hoặc không áp dụng cho cơ sở này.');
+      }
+    } catch (_e) {
+      setVoucherStatusType('error');
+      setVoucherMsg('Không thể kiểm tra mã giảm giá.');
+    } finally {
+      setIsCheckingVoucher(false);
+    }
+  };
+
+  const handleCreatePayOS = async () => {
+    if (cart.length === 0) return;
+    const token = typeof window !== 'undefined' ? (localStorage.getItem('auth_token') || localStorage.getItem('token') || '') : '';
+    if (!currentUser || !token) {
+      redirectToLoginForBooking();
+      return;
+    }
+
+    setIsCreatingPayOS(true);
+    try {
+      const isDeposit = bookingForm.loai_thanh_toan === 'DAT_COC';
+      const danhSachSanPayload = cart.map((item) => ({
+        ma_san: item.san.id,
+        ngay_da: item.ngay_da,
+        gio_bat_dau: item.slotStart,
+        gio_ket_thuc: item.gioKetThuc,
+        tien_san: item.giaTien
+      }));
+
+      const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/tao-link`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          ma_co_so: selectedCoSo?.id || null,
+          so_tien: soTienThanhToan,
+          amount: soTienThanhToan,
+          tong_tien: tongThanhToan,
+          loai_thanh_toan: isDeposit ? 'DAT_COC' : 'TRA_HET',
+          ghi_chu: bookingForm.ghi_chu || null,
+          danh_sach_san: danhSachSanPayload,
+          dich_vu_chon: bookingForm.dich_vu_chon,
+          ma_voucher: appliedVoucher?.ma_code || undefined,
+          tien_giam_gia: tienGiamVoucher || 0
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.data) {
+        showToast('error', data.message || 'Không thể khởi tạo mã thanh toán VietQR.');
+        return;
+      }
+      setPayOSData(data.data);
+      setCheckoutStep('QR');
+    } catch (_e) {
+      showToast('error', 'Lỗi kết nối máy chủ thanh toán.');
+    } finally {
+      setIsCreatingPayOS(false);
+    }
+  };
+
+  // Polling tự động kiểm tra trạng thái PayOS
+  useEffect(() => {
+    if (checkoutStep !== 'QR' || !payOSData?.orderCode) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/trang-thai/${payOSData.orderCode}`);
+        const data = await res.json();
+        if (data.success && (data.isPaid || data.status === 'PAID')) {
+          setCheckoutStep('SUCCESS');
+          socketRef.current?.emit('unlock_all');
+          setMyLockedSlotIds([]);
+          setCart([]);
+          fetchLichSan(selectedDate);
+        }
+      } catch (_e) {}
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [checkoutStep, payOSData?.orderCode, selectedDate, fetchLichSan]);
+
+  const handleManualCheckPayOS = async () => {
+    if (!payOSData?.orderCode) return;
+    setIsCheckingPayOS(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/trang-thai/${payOSData.orderCode}`);
+      const data = await res.json();
+      if (data.success && (data.isPaid || data.status === 'PAID')) {
+        setCheckoutStep('SUCCESS');
+        socketRef.current?.emit('unlock_all');
+        setMyLockedSlotIds([]);
+        setCart([]);
+        fetchLichSan(selectedDate);
+      } else {
+        showToast('info', 'Chưa ghi nhận giao dịch chuyển khoản. Vui lòng quét mã QR và thử lại sau vài giây.');
+      }
+    } catch (_e) {
+      showToast('error', 'Lỗi kiểm tra thanh toán.');
+    } finally {
+      setIsCheckingPayOS(false);
+    }
+  };
+
+  const shiftDate = (days: number) => {
+    const d = new Date(`${selectedDate}T00:00:00`);
+    d.setDate(d.getDate() + days);
+    const today = new Date().toISOString().split('T')[0];
+    const nextIso = d.toISOString().split('T')[0];
+    if (nextIso < today) return;
+    setSelectedDate(nextIso);
+    setCart([]);
+    socketRef.current?.emit('unlock_all');
+    setMyLockedSlotIds([]);
+  };
+
+  const isSelectedOnline = Boolean(selectedCoSo && (selectedCoSo.da_lien_ket || selectedCoSo.ma_chu_san) && childCourts.length > 0);
+
+  return (
+    <div className={`min-h-screen flex flex-col transition-colors duration-300 ${
+      isDarkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+    }`}>
+      <Head>
+        <title>Đặt Sân Thể Thao Trực Tuyến | Sport247</title>
+        <meta name="description" content="Tìm kiếm, lọc theo tỉnh thành và môn thể thao để xem thông tin chi tiết cơ sở và đặt sân trực tuyến 24/7." />
+      </Head>
+
+      <HeaderNav activeTab="schedule" />
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed top-24 right-4 z-[9999] max-w-sm">
+          <div className={`px-4 py-3 rounded-2xl border shadow-2xl text-xs font-bold backdrop-blur-xl ${
+            toast.type === 'success'
+              ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200'
+              : toast.type === 'error'
+                ? 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+                : 'bg-slate-900/95 border-blue-500/50 text-blue-200'
+          }`}>
+            {toast.message}
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1 pt-24 lg:pt-[120px] pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+        {/* 1. TIÊU ĐỀ & 4 BỘ LỌC NẰM CÙNG 1 HÀNG TINH GỌN */}
+        <section className={`rounded-2xl border p-3.5 sm:p-4 shadow-lg ${
+          isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
+        }`}>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg sm:text-xl font-black tracking-tight">
+                Tìm & Đặt Sân Thể Thao
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[10px] font-black">
+                <Sparkles className="w-3 h-3" /> 24/7
+              </span>
+            </div>
+            <Link
+              href="/ban-do"
+              className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition-colors"
+            >
+              <MapPin className="w-3.5 h-3.5" /> Bản Đồ 63 Tỉnh
+            </Link>
+          </div>
+
+          {/* 4 nút: Tìm kiếm | Lọc tỉnh | Lọc môn thể thao | Hiện đặt online trên cùng 1 hàng */}
+          <div ref={filterBarRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+            {/* 1. Tìm kiếm */}
+            <div className={`lg:col-span-4 h-10 flex items-center gap-2 px-3 rounded-xl border ${
+              isDarkMode ? 'bg-slate-950 border-slate-800 focus-within:border-emerald-500' : 'bg-slate-50 border-slate-300 focus-within:border-emerald-500'
+            }`}>
+              <Search className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <input
+                type="text"
+                value={searchKeyword}
+                onChange={(e) => {
+                  setSearchKeyword(e.target.value);
+                  setCoSoPage(1);
+                }}
+                placeholder="Tìm cơ sở, tên sân, quận/huyện..."
+                className="w-full bg-transparent text-xs font-semibold outline-none placeholder:text-slate-400"
+              />
+              {searchKeyword && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchKeyword('');
+                    setCoSoPage(1);
+                  }}
+                  className="text-slate-400 hover:text-rose-400 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* 2. Lọc tỉnh (Popover đẹp & tìm nhanh tỉnh) */}
+            {(() => {
+              const activeTinh = tinhList.find((t) => t.ten_ngan === selectedTinh);
+              const filteredTinhs = tinhList.filter((t) =>
+                !tinhSearch.trim() ||
+                t.ten_tinh.toLowerCase().includes(tinhSearch.trim().toLowerCase()) ||
+                t.ten_ngan.toLowerCase().includes(tinhSearch.trim().toLowerCase())
+              );
+              return (
+                <div className="lg:col-span-3 relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFilterMenu((m) => (m === 'TINH' ? null : 'TINH'))}
+                    className={`w-full h-10 px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                      selectedTinh !== 'ALL'
+                        ? 'border-emerald-500/70 bg-emerald-500/10 text-emerald-500'
+                        : isDarkMode
+                          ? 'bg-slate-950 border-slate-800 text-slate-200 hover:border-emerald-500/60'
+                          : 'bg-slate-50 border-slate-300 text-slate-800 hover:border-emerald-500/60'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                      <span className="truncate">
+                        {activeTinh ? `${activeTinh.ten_tinh} (${activeTinh.so_co_so_trong_tinh})` : 'Tất cả 63 Tỉnh/TP'}
+                      </span>
+                    </span>
+                    <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${openFilterMenu === 'TINH' ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {openFilterMenu === 'TINH' && (
+                    <div className={`absolute left-0 top-full mt-1.5 w-full sm:w-80 z-50 rounded-2xl border shadow-2xl p-2 ${
+                      isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+                    }`}>
+                      <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border mb-2 ${
+                        isDarkMode ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'
+                      }`}>
+                        <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <input
+                          type="text"
+                          value={tinhSearch}
+                          onChange={(e) => setTinhSearch(e.target.value)}
+                          placeholder="Tìm nhanh tỉnh / thành phố..."
+                          autoFocus
+                          className="w-full bg-transparent text-xs outline-none placeholder:text-slate-400"
+                        />
+                        {tinhSearch && (
+                          <button type="button" onClick={() => setTinhSearch('')} className="text-slate-400 hover:text-rose-400 cursor-pointer">
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-64 overflow-y-auto space-y-0.5 pr-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTinh('ALL');
+                            setCoSoPage(1);
+                            setOpenFilterMenu(null);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer transition-colors ${
+                            selectedTinh === 'ALL'
+                              ? 'bg-emerald-600 text-white'
+                              : isDarkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          <span>📍 Tất cả 63 Tỉnh / Thành phố</span>
+                          {selectedTinh === 'ALL' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                        {filteredTinhs.map((t) => {
+                          const isCurrent = selectedTinh === t.ten_ngan;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedTinh(t.ten_ngan);
+                                setCoSoPage(1);
+                                setOpenFilterMenu(null);
+                              }}
+                              className={`w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                isCurrent
+                                  ? 'bg-emerald-600 text-white font-bold'
+                                  : isDarkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              <span className="truncate">{t.ten_tinh}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                                isCurrent
+                                  ? 'bg-white/20 text-white'
+                                  : isDarkMode ? 'bg-slate-800 text-emerald-400' : 'bg-emerald-50 text-emerald-700'
+                              }`}>
+                                {t.so_co_so_trong_tinh} sân
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {filteredTinhs.length === 0 && (
+                          <div className="py-4 text-center text-xs text-slate-400">Không tìm thấy tỉnh phù hợp</div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* 3. Lọc môn thể thao (Popover gọn đẹp cùng hàng) */}
+            {(() => {
+              const activeSportObj = loaiSanList.find(
+                (l) => l.ten_loai.toLowerCase() === selectedSport.toLowerCase()
+              );
+              const renderSportIcon = (loai?: LoaiSanItem | null, nameFallback?: string) => {
+                const name = loai?.ten_loai || nameFallback || '';
+                const rawIcon = (loai?.icon || '').trim();
+                const isImg =
+                  rawIcon.startsWith('http://') ||
+                  rawIcon.startsWith('https://') ||
+                  rawIcon.startsWith('/') ||
+                  rawIcon.startsWith('data:image');
+                if (isImg) {
+                  return <img src={rawIcon} alt={name} className="w-3.5 h-3.5 object-contain rounded-sm shrink-0" />;
+                }
+                return <span className="shrink-0">{rawIcon && !rawIcon.includes('-') ? rawIcon : getSportIcon(name)}</span>;
+              };
+              return (
+                <div className="lg:col-span-3 relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFilterMenu((m) => (m === 'SPORT' ? null : 'SPORT'))}
+                    className={`w-full h-10 px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                      selectedSport !== 'ALL'
+                        ? 'border-emerald-500/70 bg-emerald-500/10 text-emerald-500'
+                        : isDarkMode
+                          ? 'bg-slate-950 border-slate-800 text-slate-200 hover:border-emerald-500/60'
+                          : 'bg-slate-50 border-slate-300 text-slate-800 hover:border-emerald-500/60'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      {selectedSport === 'ALL' ? (
+                        <>
+                          <span className="shrink-0">🏅</span>
+                          <span className="truncate">Tất cả môn thể thao</span>
+                        </>
+                      ) : (
+                        <>
+                          {renderSportIcon(activeSportObj, selectedSport)}
+                          <span className="truncate">{activeSportObj?.ten_loai || selectedSport}</span>
+                        </>
+                      )}
+                    </span>
+                    <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${openFilterMenu === 'SPORT' ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {openFilterMenu === 'SPORT' && (
+                    <div className={`absolute left-0 top-full mt-1.5 w-full sm:w-72 z-50 rounded-2xl border shadow-2xl p-2 ${
+                      isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+                    }`}>
+                      <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 px-2 pb-1.5">
+                        Chọn môn thể thao
+                      </div>
+                      <div className="grid grid-cols-1 gap-1 max-h-72 overflow-y-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSport('ALL');
+                            setCoSoPage(1);
+                            setOpenFilterMenu(null);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer transition-colors ${
+                            selectedSport === 'ALL'
+                              ? 'bg-emerald-600 text-white'
+                              : isDarkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <span>🏅</span>
+                            <span>Tất cả môn thể thao</span>
+                          </span>
+                          {selectedSport === 'ALL' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                        {loaiSanList.map((loai) => {
+                          const isCurrent = selectedSport.toLowerCase() === loai.ten_loai.toLowerCase();
+                          return (
+                            <button
+                              key={loai.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedSport(loai.ten_loai);
+                                setCoSoPage(1);
+                                setOpenFilterMenu(null);
+                              }}
+                              className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                isCurrent
+                                  ? 'bg-emerald-600 text-white'
+                                  : isDarkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                {renderSportIcon(loai)}
+                                <span className="truncate">{loai.ten_loai}</span>
+                              </span>
+                              {isCurrent && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* 4. Hiện đặt online */}
+            <div className="lg:col-span-2">
+              <button
+                type="button"
+                aria-pressed={onlyOnline}
+                onClick={() => {
+                  setOnlyOnline((v) => !v);
+                  setCoSoPage(1);
+                }}
+                className={`w-full h-10 px-3 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
+                  onlyOnline
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/20'
+                    : isDarkMode
+                      ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500'
+                      : 'bg-slate-50 border-slate-300 text-slate-700 hover:border-emerald-500'
+                }`}
+              >
+                <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${onlyOnline ? 'text-white' : 'text-emerald-500'}`} />
+                <span>Hiện đặt online</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. DANH SÁCH CƠ SỞ PHÙ HỢP */}
+        <section ref={listSectionRef} className="space-y-3 scroll-mt-24">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-base sm:text-lg font-black">
+              {isLoadingCoSo ? 'Đang tìm cơ sở...' : `Danh Sách Cơ Sở (${coSoTotal} kết quả)`}
+            </h2>
+            {(selectedTinh !== 'ALL' || selectedSport !== 'ALL' || searchKeyword || onlyOnline) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchKeyword('');
+                  setSelectedTinh('ALL');
+                  setSelectedSport('ALL');
+                  setOnlyOnline(false);
+                  setCoSoPage(1);
+                }}
+                className="text-xs font-bold text-emerald-500 hover:underline cursor-pointer"
+              >
+                Xóa bộ lọc
+              </button>
+            )}
+          </div>
+
+          {!isLoadingCoSo && coSoList.length === 0 ? (
+            <div className={`p-10 rounded-3xl border text-center text-sm ${
+              isDarkMode ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
+            }`}>
+              Không tìm thấy cơ sở thể thao phù hợp với bộ lọc hiện tại.
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {coSoList.map((cs) => {
+                  const isPartner = Boolean(cs.da_lien_ket || cs.ma_chu_san);
+                  const isSelected = selectedCoSo?.id === cs.id;
+                  return (
+                    <div
+                      key={cs.id}
+                      onClick={() => handleSelectCoSo(cs.id, true)}
+                      className={`rounded-2xl border p-4 cursor-pointer transition-all flex flex-col justify-between hover:-translate-y-0.5 ${
+                        isSelected
+                          ? 'border-emerald-500 ring-2 ring-emerald-500/25 bg-emerald-500/5 shadow-xl'
+                          : isDarkMode
+                            ? 'bg-slate-900/80 border-slate-800 hover:border-emerald-500/50'
+                            : 'bg-white border-slate-200 hover:border-emerald-500 shadow-sm'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                            isPartner ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-500/15 text-slate-400'
+                          }`}>
+                            {isPartner ? '✅ Đặt Online' : '📍 Sân Tham Khảo'}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-400">
+                            {getSportIcon(cs.loai_san_chinh)} {cs.loai_san_chinh || 'Bóng Đá'}
+                          </span>
+                        </div>
+                        <h3 className="text-sm sm:text-base font-black line-clamp-1">{cs.ten_co_so}</h3>
+                        <p className="text-xs text-slate-400 mt-1 line-clamp-2 flex items-start gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                          <span>{cs.dia_chi}</span>
+                        </p>
+                      </div>
+
+                      <div className="mt-3 pt-3 border-t border-slate-800/30 flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-400">
+                          {cs.so_luong_san && cs.so_luong_san > 0
+                            ? `${cs.so_luong_san} sân • Từ ${Number(cs.gia_thap_nhat || 0).toLocaleString('vi-VN')}đ/h`
+                            : cs.tinh_thanh || 'Việt Nam'}
+                        </span>
+                        <span className="font-black text-emerald-500 flex items-center gap-1">
+                          <span>{isSelected ? 'Đang xem' : 'Chọn cơ sở'}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Thanh phân trang danh sách cơ sở (10 sân / trang) */}
+              {coSoTotal > 0 && (() => {
+                const startIdx = (coSoPage - 1) * 10 + 1;
+                const endIdx = Math.min((coSoPage - 1) * 10 + coSoList.length, coSoTotal);
+                const pageItems: (number | '...')[] = [];
+                if (coSoTotalPages <= 7) {
+                  for (let p = 1; p <= coSoTotalPages; p++) pageItems.push(p);
+                } else {
+                  pageItems.push(1);
+                  if (coSoPage > 3) pageItems.push('...');
+                  const fromP = Math.max(2, coSoPage - 1);
+                  const toP = Math.min(coSoTotalPages - 1, coSoPage + 1);
+                  for (let p = fromP; p <= toP; p++) pageItems.push(p);
+                  if (coSoPage < coSoTotalPages - 2) pageItems.push('...');
+                  pageItems.push(coSoTotalPages);
+                }
+                const goToPage = (target: number) => {
+                  const next = Math.max(1, Math.min(coSoTotalPages, target));
+                  if (next === coSoPage) return;
+                  setCoSoPage(next);
+                  setTimeout(() => {
+                    listSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }, 60);
+                };
+
+                return (
+                  <div className={`mt-4 pt-3 border-t flex flex-col sm:flex-row items-center justify-between gap-3 ${
+                    isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
+                  }`}>
+                    <div className="text-xs font-bold text-slate-400">
+                      Hiển thị <span className={isDarkMode ? 'text-white' : 'text-slate-900'}>{startIdx}–{endIdx}</span> trên tổng <span className={isDarkMode ? 'text-white' : 'text-slate-900'}>{coSoTotal}</span> cơ sở • Trang <span className="text-emerald-500">{coSoPage}/{coSoTotalPages}</span>
+                    </div>
+
+                    {coSoTotalPages > 1 && (
+                      <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                        <button
+                          type="button"
+                          onClick={() => goToPage(coSoPage - 1)}
+                          disabled={coSoPage <= 1}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition-all ${
+                            coSoPage <= 1
+                              ? 'opacity-40 cursor-not-allowed'
+                              : 'cursor-pointer hover:border-emerald-500'
+                          } ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700'}`}
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          <span>Trước</span>
+                        </button>
+
+                        {pageItems.map((item, idx) =>
+                          item === '...' ? (
+                            <span key={`dots-${idx}`} className="px-2 text-xs font-bold text-slate-500">
+                              ...
+                            </span>
+                          ) : (
+                            <button
+                              key={item}
+                              type="button"
+                              onClick={() => goToPage(item)}
+                              className={`min-w-[34px] h-8 px-2.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${
+                                item === coSoPage
+                                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/20'
+                                  : isDarkMode
+                                    ? 'bg-slate-900 border-slate-800 text-slate-300 hover:border-emerald-500'
+                                    : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-500'
+                              }`}
+                            >
+                              {item}
+                            </button>
+                          )
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => goToPage(coSoPage + 1)}
+                          disabled={coSoPage >= coSoTotalPages}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition-all ${
+                            coSoPage >= coSoTotalPages
+                              ? 'opacity-40 cursor-not-allowed'
+                              : 'cursor-pointer hover:border-emerald-500'
+                          } ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-700'}`}
+                        >
+                          <span>Sau</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </>
+          )}
+        </section>
+
+        {/* 3. THÔNG TIN CHI TIẾT CƠ SỞ ĐANG CHỌN & LỊCH ĐẶT SÂN TRỰC TUYẾN */}
+        <div ref={detailRef} id="chi-tiet-co-so" className="scroll-mt-28">
+          {isLoadingDetail ? (
+            <div className={`p-12 rounded-3xl border text-center ${
+              isDarkMode ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200'
+            }`}>
+              <RefreshCw className="w-7 h-7 animate-spin text-emerald-500 mx-auto mb-2" />
+              <p className="text-sm font-bold text-slate-400">Đang tải thông tin cơ sở & lịch sân...</p>
+            </div>
+          ) : selectedCoSo ? (
+            <section className={`rounded-3xl border overflow-hidden shadow-2xl ${
+              isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
+            }`}>
+              {/* Header Thông Tin Cơ Sở */}
+              <div className={`p-5 sm:p-7 border-b grid grid-cols-1 lg:grid-cols-12 gap-5 items-center ${
+                isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <div className="lg:col-span-8 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`px-3 py-1 rounded-full text-xs font-black ${
+                      isSelectedOnline ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+                    }`}>
+                      {isSelectedOnline ? '✅ Đối tác Đặt Sân Online' : '📍 Sân Tham Khảo (Liên hệ đặt hộ)'}
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-blue-500/15 text-blue-400 text-xs font-bold">
+                      {getSportIcon(selectedCoSo.loai_san_chinh)} {selectedCoSo.loai_san_chinh || 'Đa môn thể thao'}
+                    </span>
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-black">{selectedCoSo.ten_co_so}</h2>
+                  <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-slate-400">
+                    <span className="flex items-center gap-1.5">
+                      <MapPin className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>{selectedCoSo.dia_chi}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Mở cửa: {selectedCoSo.gio_mo_cua || '06:00'} – {selectedCoSo.gio_dong_cua || '23:00'}</span>
+                    </span>
+                    {selectedCoSo.so_dien_thoai && (
+                      <span className="flex items-center gap-1.5">
+                        <Phone className="w-4 h-4 text-blue-400 shrink-0" />
+                        <span className="font-mono font-bold">{selectedCoSo.so_dien_thoai}</span>
+                      </span>
+                    )}
+                  </div>
+                  {selectedCoSo.mo_ta && (
+                    <p className="text-xs text-slate-400 pt-1">{selectedCoSo.mo_ta}</p>
+                  )}
+                </div>
+
+                <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-2">
+                  {childCourts.length > 0 && (
+                    <div className={`px-4 py-3 rounded-2xl border text-right ${
+                      isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                    }`}>
+                      <div className="text-[11px] text-slate-400 font-bold">Số sân hoạt động</div>
+                      <div className="text-lg font-black text-emerald-500">{childCourts.length} sân</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Nội dung đặt sân trực tiếp HOẶC nút liên hệ / chủ sân */}
+              {isSelectedOnline ? (
+                <div className="p-5 sm:p-7 space-y-5">
+                  {/* Thanh điều khiển ngày & lọc sân con (kiểu layout đặt sân chuẩn) */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => shiftDate(-1)}
+                        className={`p-2 rounded-xl border cursor-pointer ${
+                          isDarkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700' : 'bg-slate-100 border-slate-300 hover:bg-slate-200'
+                        }`}
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <div className={`px-4 py-2 rounded-xl font-black text-xs sm:text-sm ${
+                        isDarkMode ? 'bg-slate-800 text-white' : 'bg-slate-800 text-white'
+                      }`}>
+                        {formatVietnameseDate(selectedDate)}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => shiftDate(1)}
+                        className={`p-2 rounded-xl border cursor-pointer ${
+                          isDarkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700' : 'bg-slate-100 border-slate-300 hover:bg-slate-200'
+                        }`}
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <input
+                        type="date"
+                        value={selectedDate}
+                        min={new Date().toISOString().split('T')[0]}
+                        onChange={(e) => {
+                          if (e.target.value) setSelectedDate(e.target.value);
+                        }}
+                        className={`px-3 py-2 rounded-xl border text-xs font-bold outline-none ${
+                          isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                        }`}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={courtFilterId}
+                        onChange={(e) => setCourtFilterId(e.target.value)}
+                        className={`px-3 py-2 rounded-xl border text-xs font-bold outline-none cursor-pointer ${
+                          isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                        }`}
+                      >
+                        <option value="ALL">Sân: Tất cả ({childCourts.length} sân)</option>
+                        {childCourts.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.ten_san} ({s.ten_loai})
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => setOnlyEmptySlots((v) => !v)}
+                        className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                          onlyEmptySlots
+                            ? 'bg-emerald-600 text-white border-emerald-500'
+                            : isDarkMode ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-white border-slate-300 text-slate-700'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Chỉ hiện ca trống</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Chú thích màu trạng thái & Giờ hoạt động cơ sở */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-indigo-600 inline-block" /> Trống</span>
+                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block" /> Đã đặt</span>
+                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" /> Đang giữ (Tự khóa 2 tiếng)</span>
+                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Bạn đang chọn</span>
+                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block" /> Khóa sân</span>
+                    </div>
+                    <div className="text-emerald-400 font-black">
+                      ⏰ Mở cửa: {selectedCoSo?.gio_mo_cua || '06:00'} – Đóng cửa: {selectedCoSo?.gio_dong_cua || '23:00'}
+                    </div>
+                  </div>
+
+                  {/* Ma trận Lịch Giờ */}
+                  <div className={`rounded-2xl border overflow-x-auto ${
+                    isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-white'
+                  }`}>
+                    <table className="w-full min-w-[640px] text-center border-collapse">
+                      <thead>
+                        <tr className={`border-b ${isDarkMode ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-slate-50'}`}>
+                          <th className="p-3 text-[11px] font-black text-slate-400 w-24 sticky left-0 z-10 bg-inherit">GMT+7</th>
+                          {visibleCourts.map((san) => (
+                            <th key={san.id} className="p-3 min-w-[140px]">
+                              <div className="text-xs sm:text-sm font-black flex items-center justify-center gap-1">
+                                <span>{getSportIcon(san.ten_loai)}</span>
+                                <span>{san.ten_san}</span>
+                                {san.trang_thai !== 'SAN_SANG' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px]">🔒 Khóa</span>
+                                )}
+                              </div>
+                              <div className="text-[11px] font-bold text-slate-400 mt-0.5">
+                                {san.ten_loai} • {Number((san.don_gia_phut || 5000) * 60).toLocaleString('vi-VN')} đ/h
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/20">
+                        {visibleTimeSlots.map((slot) => (
+                          <tr key={slot.start} className="hover:bg-slate-500/5">
+                            <td className={`p-2.5 text-xs font-black sticky left-0 z-10 ${
+                              isDarkMode ? 'bg-slate-950 text-blue-400' : 'bg-white text-blue-600'
+                            }`}>
+                              {slot.label} <span className="text-[10px] font-normal text-slate-400">{slot.start}</span>
+                            </td>
+                            {visibleCourts.map((san) => {
+                              const st = getSlotStatus(san.id, slot.start, slot.end, san.trang_thai);
+                              if (onlyEmptySlots && st !== 'AVAILABLE' && st !== 'SELECTED') {
+                                return <td key={san.id} className="p-1.5 text-[10px] text-slate-500">—</td>;
+                              }
+                              const cls =
+                                st === 'SELECTED'
+                                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 ring-2 ring-emerald-300'
+                                  : st === 'LOCKED_PITCH'
+                                    ? 'bg-slate-700/70 text-slate-400 cursor-not-allowed'
+                                    : st === 'BOOKED'
+                                      ? 'bg-rose-600/80 text-white cursor-not-allowed opacity-85'
+                                      : st === 'LOCKED_OTHER'
+                                        ? 'bg-amber-500/80 text-slate-950 cursor-not-allowed'
+                                        : st === 'PAST' || st === 'CLOSED'
+                                          ? isDarkMode
+                                            ? 'bg-slate-800/70 text-slate-500 cursor-not-allowed'
+                                            : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                          : 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shadow-sm';
+                              const label =
+                                st === 'SELECTED'
+                                  ? `✓ ${slot.label}`
+                                  : st === 'LOCKED_PITCH'
+                                    ? '🔒 Khóa sân'
+                                    : st === 'BOOKED'
+                                      ? 'Đã đặt'
+                                      : st === 'LOCKED_OTHER'
+                                        ? 'Đang giữ'
+                                        : slot.label;
+
+                              return (
+                                <td key={san.id} className="p-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={st === 'LOCKED_PITCH' || st === 'BOOKED' || st === 'PAST' || st === 'CLOSED' || st === 'LOCKED_OTHER'}
+                                    onClick={() => handleToggleSlot(san, slot)}
+                                    className={`w-full py-2 px-3 rounded-full text-xs font-black transition-all ${cls}`}
+                                  >
+                                    {label}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="text-xs sm:text-sm text-slate-400 max-w-xl">
+                    Cơ sở này chưa kích hoạt lịch đặt sân trực tuyến tự động. Bạn có thể gửi yêu cầu để đội ngũ Sport247 đặt hộ miễn phí, hoặc xác nhận quyền sở hữu nếu bạn là chủ sân.
+                  </div>
+                  <div className="flex flex-wrap gap-2.5 shrink-0">
+                    <Link
+                      href={`/lien-he?co_so_id=${selectedCoSo.id}&ten_co_so=${encodeURIComponent(selectedCoSo.ten_co_so)}&tinh=${encodeURIComponent(selectedCoSo.tinh_thanh || '')}&dia_chi=${encodeURIComponent(selectedCoSo.dia_chi || '')}`}
+                      className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-2"
+                    >
+                      <Mail className="w-4 h-4" /> Liên Hệ Đặt Hộ
+                    </Link>
+                    <Link
+                      href={`/dang-ky-chu-san?co_so_id=${selectedCoSo.id}&ten_co_so=${encodeURIComponent(selectedCoSo.ten_co_so)}&dia_chi=${encodeURIComponent(selectedCoSo.dia_chi || '')}`}
+                      className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-black flex items-center gap-2"
+                    >
+                      <Building2 className="w-4 h-4" /> Bạn Là Chủ Sân
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </section>
+          ) : null}
+        </div>
+      </main>
+
+      {/* THANH GIỎ SÂN NỔI KHI ĐÃ CHỌN KHUNG GIỜ */}
+      {cart.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-3xl">
+          <div className={`px-4 py-3 rounded-2xl border shadow-2xl flex items-center justify-between gap-3 backdrop-blur-xl ${
+            isDarkMode ? 'bg-slate-900/95 border-emerald-500/50 text-white' : 'bg-white/95 border-emerald-500 text-slate-900'
+          }`}>
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                <ShoppingBag className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-black truncate">
+                  Đã chọn {cart.length} ca ({selectedCoSo?.ten_co_so})
+                </div>
+                <div className="text-xs text-emerald-400 font-bold">
+                  Tạm tính: {tongThanhToan.toLocaleString('vi-VN')} đ
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setCart([]);
+                  socketRef.current?.emit('unlock_all');
+                  setMyLockedSlotIds([]);
+                }}
+                className="px-3 py-2 rounded-xl border border-slate-600 text-xs font-bold cursor-pointer"
+              >
+                Xóa
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!currentUser) {
+                    redirectToLoginForBooking();
+                    return;
+                  }
+                  setCheckoutStep('FORM');
+                  setIsCheckoutOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Thanh Toán Ngay</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL XÁC NHẬN ĐẶT SÂN & THANH TOÁN PAYOS */}
+      {isCheckoutOpen && (() => {
+        const availableCourtsCount = childCourts.filter((s) => s.trang_thai === 'SAN_SANG').length;
+        const holdMins = String(Math.floor(holdSecondsLeft / 60)).padStart(2, '0');
+        const holdSecs = String(holdSecondsLeft % 60).padStart(2, '0');
+        const isMultiCourtFacility = availableCourtsCount > 1 || childCourts.length > 1;
+
+        return (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full ${checkoutStep === 'QR' ? 'max-w-4xl' : 'max-w-2xl'} max-h-[92vh] overflow-y-auto rounded-3xl border p-6 shadow-2xl transition-all ${
+            isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800/40 mb-4">
+              <h3 className="text-base sm:text-lg font-black">
+                {checkoutStep === 'FORM'
+                  ? 'Xác Nhận Đặt Sân & Dịch Vụ'
+                  : checkoutStep === 'QR'
+                    ? 'Quét Mã VietQR Thanh Toán'
+                    : 'Đặt Sân Thành Công'}
+              </h3>
+              <div className="flex items-center gap-2 shrink-0">
+                {checkoutStep !== 'SUCCESS' && cart.length > 0 && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border ${
+                      holdSecondsLeft <= 120
+                        ? 'bg-rose-500/15 text-rose-400 border-rose-500/40 animate-pulse'
+                        : isDarkMode
+                          ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                          : 'bg-amber-50 text-amber-700 border-amber-300'
+                    }`}
+                    title="Thời gian giữ chỗ còn lại (tối đa 10 phút)"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span className="font-mono">{holdMins}:{holdSecs}</span>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCheckoutOpen(false);
+                    setPayOSData(null);
+                  }}
+                  className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-800/50 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {checkoutStep === 'FORM' && (
+              <div className="space-y-4 text-xs">
+                {/* Hàng hiển thị Tên Cơ Sở (trái) & Nút Thêm Sân nếu cơ sở có nhiều sân (phải) */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 font-black text-xs truncate">
+                      <Building2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{selectedCoSo?.ten_co_so || 'Cơ sở thể thao'}</span>
+                    </span>
+                  </div>
+                  {isMultiCourtFacility && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCheckoutOpen(false);
+                        setTimeout(() => {
+                          detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }, 100);
+                        showToast('info', 'Chọn thêm sân trên bảng lịch bên dưới để đặt chung đơn!');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer shadow-sm shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>Thêm Sân</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Danh sách ca đã chọn (Giới hạn theo giờ đóng cửa cơ sở & tối đa 2 tiếng nếu ô sau trống) */}
+                <div className="space-y-2">
+                  {cart.map((item) => {
+                    const can90 = timeToMinutes(addMinutesToTime(item.slotStart, 90), 9999) <= facilityCloseMin && item.holdSlotKeys.length >= 2;
+                    const can120 = timeToMinutes(addMinutesToTime(item.slotStart, 120), 9999) <= facilityCloseMin && item.holdSlotKeys.length >= 2;
+                    return (
+                    <div key={item.id} className={`p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${
+                      isDarkMode ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-50 border-slate-200'
+                    }`}>
+                      <div>
+                        <div className="font-black text-sm">{item.san.ten_san}</div>
+                        <div className="text-slate-400">
+                          {item.ngay_da} • {item.slotStart} – {item.gioKetThuc}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={item.durationMin}
+                          onChange={(e) => handleChangeDuration(item.id, Number(e.target.value))}
+                          className={`px-2 py-1 rounded-lg border font-bold ${
+                            isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-300'
+                          }`}
+                        >
+                          <option value={60}>60 phút</option>
+                          <option value={90} disabled={!can90}>90 phút {!can90 ? '(Không khả dụng)' : ''}</option>
+                          <option value={120} disabled={!can120}>120 phút {!can120 ? '(Không khả dụng)' : ''}</option>
+                        </select>
+                        <span className="font-black text-emerald-500">{item.giaTien.toLocaleString('vi-VN')} đ</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextCart = cart.filter((c) => c.id !== item.id);
+                            setCart(nextCart);
+                            const remainingKeys = nextCart.flatMap((i) => i.holdSlotKeys);
+                            socketRef.current?.emit('unlock_all');
+                            if (remainingKeys.length > 0) socketRef.current?.emit('lock_slots', remainingKeys);
+                            setMyLockedSlotIds(remainingKeys);
+                            if (nextCart.length === 0) setIsCheckoutOpen(false);
+                          }}
+                          className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+                          title="Bỏ sân này khỏi đơn"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    );
+                  })}
+                </div>
+
+                {/* Dịch vụ đi kèm */}
+                {dichVuList.length > 0 && (
+                  <div>
+                    <div className="font-bold mb-2">Dịch vụ đi kèm (tùy chọn)</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto">
+                      {dichVuList.map((dv) => {
+                        const qty = bookingForm.dich_vu_chon[dv.id] || 0;
+                        return (
+                          <div key={dv.id} className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                            isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+                          }`}>
+                            <div className="min-w-0">
+                              <div className="font-bold truncate">{dv.ten_dich_vu}</div>
+                              <div className="text-[11px] text-emerald-500 font-bold">
+                                {Number(dv.don_gia).toLocaleString('vi-VN')} đ/{dv.don_vi_tinh}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setBookingForm((p) => ({
+                                    ...p,
+                                    dich_vu_chon: { ...p.dich_vu_chon, [dv.id]: Math.max(0, qty - 1) }
+                                  }))
+                                }
+                                className="w-6 h-6 rounded-lg bg-slate-700 text-white font-black cursor-pointer"
+                              >
+                                -
+                              </button>
+                              <span className="w-5 text-center font-black">{qty}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setBookingForm((p) => ({
+                                    ...p,
+                                    dich_vu_chon: { ...p.dich_vu_chon, [dv.id]: qty + 1 }
+                                  }))
+                                }
+                                className="w-6 h-6 rounded-lg bg-emerald-600 text-white font-black cursor-pointer"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Voucher */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-bold">Mã giảm giá (Voucher)</label>
+                    {appliedVoucher && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedVoucher(null);
+                          setVoucherCode('');
+                          setVoucherMsg('');
+                          setVoucherStatusType('');
+                        }}
+                        className="text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                      >
+                        Gỡ mã
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <div className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-xl border ${
+                      isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'
+                    }`}>
+                      <Tag className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <input
+                        type="text"
+                        value={voucherCode}
+                        onChange={(e) => {
+                          setVoucherCode(e.target.value.toUpperCase());
+                          if (voucherMsg) {
+                            setVoucherMsg('');
+                            setVoucherStatusType('');
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleApplyVoucher();
+                          }
+                        }}
+                        placeholder="Nhập mã voucher..."
+                        className="w-full bg-transparent outline-none font-bold uppercase"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyVoucher()}
+                      disabled={isCheckingVoucher}
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white font-black cursor-pointer shrink-0"
+                    >
+                      {isCheckingVoucher ? 'Đang kiểm tra...' : 'Áp dụng'}
+                    </button>
+                  </div>
+                  {voucherMsg && (
+                    <p
+                      className={`text-[11px] mt-1.5 font-bold ${
+                        voucherStatusType === 'error'
+                          ? 'text-rose-500 dark:text-rose-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }`}
+                    >
+                      {voucherMsg}
+                    </p>
+                  )}
+                  {availableVouchers.length > 0 ? (
+                    <div className="mt-2">
+                      <p className="text-[11px] text-slate-400 font-semibold mb-1.5">
+                        Ưu đãi khả dụng tại cơ sở (nhấn để áp dụng):
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {availableVouchers.map((v: any) => {
+                          const isSelected = appliedVoucher?.ma_code === v.ma_code;
+                          const discountText = v.loai_giam === 'PHAN_TRAM'
+                            ? `Giảm ${v.gia_tri_giam}%${v.giam_toi_da ? ` (tối đa ${Number(v.giam_toi_da).toLocaleString('vi-VN')}đ)` : ''}`
+                            : `Giảm ${Number(v.gia_tri_giam).toLocaleString('vi-VN')}đ`;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => handleApplyVoucher(v.ma_code)}
+                              title={`${v.tieu_de}${Number(v.don_toi_thieu) > 0 ? ` • Đơn tối thiểu ${Number(v.don_toi_thieu).toLocaleString('vi-VN')}đ` : ''}`}
+                              className={`px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                isSelected
+                                  ? 'bg-emerald-500/15 border-emerald-500 text-emerald-600 dark:text-emerald-300'
+                                  : isDarkMode
+                                    ? 'bg-slate-950 border-slate-700 hover:border-blue-500 text-slate-200'
+                                    : 'bg-slate-50 border-slate-200 hover:border-blue-500 text-slate-700'
+                              }`}
+                            >
+                              <div className="font-mono font-black text-[11px] leading-tight">{v.ma_code}</div>
+                              <div className="text-[10px] opacity-80">{discountText}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Cơ sở này hiện chưa có mã khuyến mãi công khai. Bạn vẫn có thể nhập mã riêng nếu có.
+                    </p>
+                  )}
+                </div>
+
+                {/* Hình thức thanh toán */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBookingForm({ ...bookingForm, loai_thanh_toan: 'DAT_COC' })}
+                    className={`p-3 rounded-xl border text-left font-bold cursor-pointer ${
+                      bookingForm.loai_thanh_toan === 'DAT_COC'
+                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-400'
+                        : isDarkMode ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <div>Đặt Cọc (30%)</div>
+                    <div className="text-sm font-black mt-0.5">{Math.round(tongThanhToan * 0.3).toLocaleString('vi-VN')} đ</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBookingForm({ ...bookingForm, loai_thanh_toan: 'TRA_HET' })}
+                    className={`p-3 rounded-xl border text-left font-bold cursor-pointer ${
+                      bookingForm.loai_thanh_toan === 'TRA_HET'
+                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-400'
+                        : isDarkMode ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <div>Thanh Toán 100%</div>
+                    <div className="text-sm font-black mt-0.5">{tongThanhToan.toLocaleString('vi-VN')} đ</div>
+                  </button>
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCreatePayOS}
+                    disabled={isCreatingPayOS}
+                    className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    <span>{isCreatingPayOS ? 'Đang tạo mã VietQR...' : `Thanh Toán VietQR (${soTienThanhToan.toLocaleString('vi-VN')} đ)`}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {checkoutStep === 'QR' && payOSData && (() => {
+              const qrSrc = `https://img.vietqr.io/image/${payOSData.bin || '970422'}-${payOSData.accountNumber || 'VQRQAMKSW8778'}-compact2.png?amount=${payOSData.amount || soTienThanhToan}&addInfo=${encodeURIComponent(payOSData.description || 'DatSan')}&accountName=${encodeURIComponent(payOSData.accountName || 'CAO VAN HOT XOAN')}`;
+              const downloadHref = `${API_BASE_URL}/thanh-toan/tai-qr?url=${encodeURIComponent(qrSrc)}&fileName=${encodeURIComponent(`Sport247_VietQR_${payOSData.orderCode || 'PayOS'}.png`)}`;
+              const isDirectOwner = payOSData.kenh_thu === 'PAYOS_RIENG';
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center text-xs">
+                  {/* CỘT TRÁI (5/12): Mã QR VietQR + Nút tải QR */}
+                  <div className="md:col-span-5 flex flex-col items-center justify-center">
+                    <div className={`w-full flex flex-col items-center p-4 rounded-2xl border ${
+                      isDarkMode ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-50 border-slate-200'
+                    }`}>
+                      <div className="p-2.5 bg-white rounded-2xl border-2 border-emerald-500/40 shadow-lg">
+                        <img
+                          src={qrSrc}
+                          alt="QR Thanh Toán VietQR"
+                          className="w-52 sm:w-56 h-auto mx-auto rounded-xl object-contain"
+                        />
+                      </div>
+                      <a
+                        href={downloadHref}
+                        className={`mt-3 w-full py-2 px-3 rounded-xl border font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
+                          isDarkMode
+                            ? 'bg-slate-900 border-emerald-500/30 text-emerald-400 hover:bg-slate-800'
+                            : 'bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50'
+                        }`}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Tải ảnh mã QR</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* CỘT PHẢI (7/12): Thông tin chuyển khoản & Nút xác nhận */}
+                  <div className="md:col-span-7 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black border ${
+                        isDirectOwner
+                          ? 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+                          : 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                      }`}>
+                        <span>{isDirectOwner ? '🏦 Chuyển trực tiếp về tài khoản Chủ Sân' : '🛡️ Thanh toán qua Cổng Thu Hộ Sport247'}</span>
+                      </span>
+                      {(payOSData.ten_co_so || selectedCoSo?.ten_co_so) && (
+                        <span className="text-[11px] font-bold text-slate-400 truncate max-w-[220px]">
+                          🏟️ {payOSData.ten_co_so || selectedCoSo?.ten_co_so}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className={`p-4 rounded-2xl border space-y-2 ${
+                      isDarkMode ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-50 border-slate-200'
+                    }`}>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Ngân hàng:</span>
+                        <span className="font-black text-right">{payOSData.bankName || 'MB Bank'}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Số tài khoản:</span>
+                        <span className="font-mono font-black text-emerald-500">{payOSData.accountNumber}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Chủ tài khoản:</span>
+                        <span className="font-black text-right">{payOSData.accountName}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Số tiền thanh toán:</span>
+                        <span className="font-black text-sm text-emerald-500">{Number(payOSData.amount || soTienThanhToan).toLocaleString('vi-VN')} đ</span>
+                      </div>
+                      {payOSData.description && (
+                        <div className="flex justify-between gap-2 pt-2 border-t border-slate-800/30">
+                          <span className="text-slate-400">Nội dung chuyển khoản:</span>
+                          <span className="font-mono font-black text-amber-500">{payOSData.description}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-slate-400">
+                      Hệ thống tự động kiểm tra giao dịch mỗi vài giây. Vui lòng giữ nguyên nội dung chuyển khoản <b>{payOSData.description}</b>.
+                    </p>
+
+                    <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (payOSData?.orderCode) {
+                            await cancelPendingPayOSOrder(payOSData.orderCode);
+                          }
+                          setPayOSData(null);
+                          setCheckoutStep('FORM');
+                        }}
+                        className={`sm:w-36 px-4 py-2.5 rounded-xl border font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          isDarkMode
+                            ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                            : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                        }`}
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                        Quay lại
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleManualCheckPayOS}
+                        disabled={isCheckingPayOS}
+                        className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer"
+                      >
+                        {isCheckingPayOS ? 'Đang kiểm tra...' : 'Tôi Đã Chuyển Khoản'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {checkoutStep === 'SUCCESS' && (
+              <div className="text-center py-6 space-y-3">
+                <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto" />
+                <h4 className="text-xl font-black text-emerald-400">Đặt Sân & Thanh Toán Thành Công!</h4>
+                <p className="text-xs text-slate-400">Lịch đặt của bạn đã được lưu vào hệ thống SQL Server.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCheckoutOpen(false);
+                    setPayOSData(null);
+                  }}
+                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        );
+      })()}
+
+      <Footer />
+    </div>
+  );
+}

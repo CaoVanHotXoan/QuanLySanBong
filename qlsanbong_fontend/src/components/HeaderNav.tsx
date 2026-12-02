@@ -34,7 +34,7 @@ const SoccerBallIcon = ({ className = "w-6 h-6" }: { className?: string }) => (
 );
 
 interface HeaderNavProps {
-  activeTab?: 'home' | 'schedule' | 'map' | 'news' | 'about' | 'contact';
+  activeTab?: 'home' | 'schedule' | 'map' | 'news' | 'software' | 'about' | 'contact';
 }
 
 export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
@@ -84,7 +84,10 @@ export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
                 vai_tro: data.data.vai_tro || data.data.TenVaiTro || normalized.vai_tro,
                 MaVaiTro: data.data.MaVaiTro ?? (normalized as any).MaVaiTro
               };
-              localStorage.setItem('auth_user', JSON.stringify(updated));
+              const nextStr = JSON.stringify(updated);
+              if (nextStr !== savedAuthUser) {
+                localStorage.setItem('auth_user', nextStr);
+              }
               setCurrentUser(updated);
             }
           } catch (e) {}
@@ -113,7 +116,12 @@ export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
   useEffect(() => {
     syncCurrentUser();
 
+    const authKeys = new Set(['auth_user', 'auth_token', 'token', 'soccer_current_user']);
     const handleStorageChange = (e?: any) => {
+      if (e && e.type === 'storage') {
+        const key = e.key;
+        if (key !== null && !authKeys.has(key)) return;
+      }
       syncCurrentUser();
     };
 
@@ -173,9 +181,10 @@ export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
 
   const navLinks = [
     { key: 'home', label: '🏠 Trang chủ', href: '/' },
-    { key: 'schedule', label: '📅 Đặt sân', href: '/#ma-tran-lich-san' },
+    { key: 'schedule', label: '📅 Đặt sân', href: '/dat-san' },
     { key: 'map', label: '🗺️ Bản Đồ', href: '/ban-do' },
     { key: 'news', label: '📰 Tin Tức', href: '/tin-tuc' },
+    { key: 'software', label: '💻 Phần mềm', href: '/phan-mem' },
     { key: 'about', label: 'ℹ️ About Us', href: '/about-us' },
     { key: 'contact', label: '📞 Liên Hệ', href: '/lien-he' },
   ];

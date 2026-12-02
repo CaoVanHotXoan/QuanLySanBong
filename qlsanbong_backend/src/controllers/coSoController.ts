@@ -32,11 +32,16 @@ export const layDanhSachCoSo = async (req: AuthRequest, res: Response) => {
             loai_san_chinh,
             vi_do,
             kinh_do,
-            ban_kinh_km
+            ban_kinh_km,
+            page,
+            limit
         } = req.query;
 
         const pool = await poolPromise;
         const request = pool.request();
+
+        const parsedPage = page && !isNaN(Number(page)) && Number(page) >= 1 ? Math.floor(Number(page)) : null;
+        const parsedLimit = limit && !isNaN(Number(limit)) && Number(limit) >= 1 ? Math.floor(Number(limit)) : null;
 
         if (tu_khoa && String(tu_khoa).trim() !== '') {
             request.input('tu_khoa', sql.NVarChar(100), String(tu_khoa).trim());
@@ -65,13 +70,23 @@ export const layDanhSachCoSo = async (req: AuthRequest, res: Response) => {
         if (ban_kinh_km && !isNaN(Number(ban_kinh_km))) {
             request.input('ban_kinh_km', sql.Float, Number(ban_kinh_km));
         }
+        if (parsedPage && parsedLimit) {
+            request.input('page', sql.Int, parsedPage);
+            request.input('limit', sql.Int, parsedLimit);
+        }
 
         const result = await request.execute('sp_LayDanhSachCoSo');
-        const data = result.recordset || [];
+        const rawData = result.recordset || [];
+        const total = rawData.length > 0 && rawData[0].tong_ban_ghi !== undefined
+            ? Number(rawData[0].tong_ban_ghi)
+            : (parsedPage && parsedLimit ? 0 : rawData.length);
+        const data = rawData.map(({ tong_ban_ghi: _total, ...rest }: any) => rest);
+        const totalPages = parsedLimit ? Math.max(1, Math.ceil(total / parsedLimit)) : 1;
 
         return res.status(200).json({
             success: true,
-            total: data.length,
+            total,
+            ...(parsedPage && parsedLimit ? { page: parsedPage, limit: parsedLimit, totalPages } : {}),
             data
         });
     } catch (error: any) {
@@ -281,7 +296,7 @@ export const capNhatYeuCauDatHo = async (req: AuthRequest, res: Response) => {
  */
 export const guiYeuCauChuSan = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_co_so, ma_nguoi_dung, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh } = req.body;
+        const { ma_co_so, ma_nguoi_dung, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, ma_goi_dich_vu, ma_goi } = req.body;
         const loggedUserId = req.user?.id || (ma_nguoi_dung ? Number(ma_nguoi_dung) : null);
         if (!loggedUserId) {
             return res.status(401).json({
@@ -297,14 +312,20 @@ export const guiYeuCauChuSan = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('ma_co_so', sql.Int, Number(ma_co_so))
             .input('ma_nguoi_dung', sql.Int, Number(loggedUserId))
             .input('ho_ten', sql.NVarChar(100), String(ho_ten).trim())
             .input('so_dien_thoai', sql.VarChar(20), String(so_dien_thoai).trim())
             .input('email', sql.VarChar(255), req.user?.email ? String(req.user.email).trim() : (email ? String(email).trim() : null))
-            .input('ghi_chu_xac_minh', sql.NVarChar(500), ghi_chu_xac_minh ? String(ghi_chu_xac_minh).trim() : null)
-            .execute('sp_GuiYeuCauChuSan');
+            .input('ghi_chu_xac_minh', sql.NVarChar(500), ghi_chu_xac_minh ? String(ghi_chu_xac_minh).trim() : null);
+        if (ma_goi_dich_vu && Number(ma_goi_dich_vu) > 0) {
+            reqDb.input('ma_goi_dich_vu', sql.Int, Number(ma_goi_dich_vu));
+        }
+        if (ma_goi && String(ma_goi).trim() !== '') {
+            reqDb.input('ma_goi', sql.VarChar(30), String(ma_goi).trim());
+        }
+        const result = await reqDb.execute('sp_GuiYeuCauChuSan');
 
         return res.status(201).json({
             success: true,
@@ -349,12 +370,18 @@ export const layDanhSachYeuCauChuSan = async (req: AuthRequest, res: Response) =
 export const duyetYeuCauChuSan = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const { trang_thai } = req.body; // 'DA_DUYET' | 'TU_CHOI'
+        const { trang_thai, ma_goi_dich_vu, so_thang } = req.body; // 'DA_DUYET' | 'TU_CHOI'
         const pool = await poolPromise;
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('id', sql.Int, Number(id))
-            .input('trang_thai', sql.VarChar(30), trang_thai)
-            .execute('sp_DuyetYeuCauChuSan');
+            .input('trang_thai', sql.VarChar(30), trang_thai);
+        if (ma_goi_dich_vu && Number(ma_goi_dich_vu) > 0) {
+            reqDb.input('ma_goi_dich_vu', sql.Int, Number(ma_goi_dich_vu));
+        }
+        if (so_thang !== undefined && so_thang !== null && !isNaN(Number(so_thang))) {
+            reqDb.input('so_thang', sql.Int, Number(so_thang));
+        }
+        const result = await reqDb.execute('sp_DuyetYeuCauChuSan');
 
         return res.status(200).json({
             success: true,
@@ -451,6 +478,11 @@ export const suaCoSo = async (req: AuthRequest, res: Response) => {
         if (trang_thai !== undefined) request.input('trang_thai', sql.Bit, Boolean(trang_thai));
 
         const result = await request.execute('sp_SuaCoSo');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated');
+            io.emit('booking_updated');
+        }
         return res.status(200).json({
             success: true,
             data: result.recordset?.[0],
@@ -578,11 +610,14 @@ export const layDuLieuFooter = async (req: AuthRequest, res: Response) => {
  */
 export const layKhachHangTheoChuSan = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_chu_san, tu_khoa } = req.query;
+        const { ma_chu_san, ma_co_so, tu_khoa } = req.query;
         const pool = await poolPromise;
         const request = pool.request();
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
         if (tu_khoa && String(tu_khoa).trim() !== '') {
             request.input('tu_khoa', sql.NVarChar(100), String(tu_khoa).trim());
@@ -613,6 +648,100 @@ export const layThongKeSanAdmin = async (req: AuthRequest, res: Response) => {
         });
     } catch (error: any) {
         console.error('Lỗi layThongKeSanAdmin:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * 19. Dữ liệu thống kê bản đồ theo 3 Miền (Bắc - Trung - Nam), 63 Tỉnh/Thành & Môn thể thao
+ * GET /api/co-so/ban-do/thong-ke
+ */
+export const layDuLieuBanDoTongHop = async (req: AuthRequest, res: Response) => {
+    try {
+        const { loai_san_chinh, da_lien_ket } = req.query;
+        const pool = await poolPromise;
+        const request = pool.request();
+        if (loai_san_chinh && loai_san_chinh !== 'ALL') {
+            request.input('loai_san_chinh', sql.NVarChar(100), String(loai_san_chinh).trim());
+        }
+        if (da_lien_ket !== undefined && da_lien_ket !== 'ALL' && da_lien_ket !== '') {
+            request.input('da_lien_ket', sql.Bit, da_lien_ket === '1' || da_lien_ket === 'true' ? 1 : 0);
+        }
+        const result = await request.execute('sp_LayDuLieuBanDoTongHop');
+        const recordsets = (result.recordsets as any[]) || [];
+        return res.status(200).json({
+            success: true,
+            data: {
+                vungMien: recordsets[0] || [],
+                tinhThanh: recordsets[1] || [],
+                monTheThao: recordsets[2] || []
+            }
+        });
+    } catch (error: any) {
+        console.error('Lỗi layDuLieuBanDoTongHop:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * 20. Lấy danh sách Cơ sở Đối tác kèm Gói phần mềm & Lịch sử cấp gói (Admin)
+ * GET /api/co-so/admin/goi-dich-vu
+ */
+export const layDanhSachCoSoGoiDichVu = async (req: AuthRequest, res: Response) => {
+    try {
+        const { tu_khoa } = req.query;
+        const pool = await poolPromise;
+        const reqDb = pool.request();
+        if (tu_khoa && String(tu_khoa).trim() !== '') {
+            reqDb.input('tu_khoa', sql.NVarChar(100), String(tu_khoa).trim());
+        }
+        const result = await reqDb.execute('dbo.sp_LayDanhSachCoSoGoiDichVu');
+        const recordsets = (result.recordsets as any[]) || [];
+        return res.status(200).json({
+            success: true,
+            data: {
+                facilities: recordsets[0] || [],
+                history: recordsets[1] || []
+            }
+        });
+    } catch (error: any) {
+        console.error('Lỗi layDanhSachCoSoGoiDichVu:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * 21. Cấp / Đổi / Gia hạn Gói phần mềm cho 1 Cơ sở (Admin)
+ * PUT /api/co-so/:id/goi-dich-vu
+ */
+export const capNhatGoiDichVuCoSo = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = parseInt(String(req.params.id), 10);
+        const { ma_goi_dich_vu, so_thang, gia_thuc_thu, ghi_chu } = req.body;
+        if (isNaN(coSoId) || !ma_goi_dich_vu) {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn cơ sở và gói dịch vụ hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const reqDb = pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .input('ma_goi_dich_vu', sql.Int, Number(ma_goi_dich_vu))
+            .input('so_thang', sql.Int, so_thang !== undefined && so_thang !== null ? Number(so_thang) : 1);
+        if (gia_thuc_thu !== undefined && gia_thuc_thu !== null && gia_thuc_thu !== '') {
+            reqDb.input('gia_thuc_thu', sql.Decimal(12, 0), Number(gia_thuc_thu));
+        }
+        if (ghi_chu && String(ghi_chu).trim() !== '') {
+            reqDb.input('ghi_chu', sql.NVarChar(300), String(ghi_chu).trim());
+        }
+        const result = await reqDb.execute('dbo.sp_CapNhatGoiDichVuCoSo');
+
+        return res.status(200).json({
+            success: true,
+            message: 'Đã cập nhật gói dịch vụ cho cơ sở thành công!',
+            data: result.recordset?.[0] || null
+        });
+    } catch (error: any) {
+        console.error('Lỗi capNhatGoiDichVuCoSo:', error.message);
         return res.status(400).json({ success: false, message: error.message });
     }
 };

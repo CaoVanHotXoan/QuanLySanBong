@@ -26,20 +26,34 @@ GO
 
 CREATE OR ALTER PROCEDURE sp_ThemNguoiDung
     @ho_ten NVARCHAR(100),
-    @email VARCHAR(255),
+    @email VARCHAR(255) = NULL,
     @so_dien_thoai VARCHAR(15) = NULL,
     @mat_khau VARCHAR(255),
     @vai_tro VARCHAR(50) = 'KHACH_HANG',
     @MaVaiTro INT = NULL,
-    @ma_chu_san_quan_ly INT = NULL
+    @ma_chu_san_quan_ly INT = NULL,
+    @ten_dang_nhap NVARCHAR(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
-        IF EXISTS (SELECT 1 FROM Nguoi_Dung WHERE email = @email)
+        DECLARE @clean_email VARCHAR(255) = NULLIF(LOWER(LTRIM(RTRIM(@email))), '');
+        DECLARE @clean_username NVARCHAR(100) = NULLIF(LTRIM(RTRIM(@ten_dang_nhap)), N'');
+
+        IF @clean_email IS NULL AND @clean_username IS NULL
+        BEGIN
+            ;THROW 50001, N'Vui lòng nhập Tên đăng nhập hoặc Gmail/Email.', 1;
+        END;
+
+        IF @clean_email IS NOT NULL AND EXISTS (SELECT 1 FROM Nguoi_Dung WHERE LOWER(email) = @clean_email)
         BEGIN
             ;THROW 50001, N'Email này đã được đăng ký trong hệ thống.', 1;
+        END;
+
+        IF @clean_username IS NOT NULL AND EXISTS (SELECT 1 FROM Nguoi_Dung WHERE LOWER(ten_dang_nhap) = LOWER(@clean_username))
+        BEGIN
+            ;THROW 50001, N'Tên đăng nhập này đã được sử dụng trong hệ thống.', 1;
         END;
 
         -- Xác định MaVaiTro phù hợp (hỗ trợ ADMIN, NHAN_VIEN, KHACH_HANG, CHU_SAN)
@@ -67,11 +81,11 @@ BEGIN
 
         DECLARE @v_ChuSanQL INT = CASE WHEN @v_MaVaiTro = 2 AND @ma_chu_san_quan_ly IS NOT NULL AND @ma_chu_san_quan_ly > 0 THEN @ma_chu_san_quan_ly ELSE NULL END;
 
-        INSERT INTO Nguoi_Dung (ho_ten, email, so_dien_thoai, mat_khau, MaVaiTro, ma_chu_san_quan_ly)
-        VALUES (@ho_ten, @email, @so_dien_thoai, @mat_khau, @v_MaVaiTro, @v_ChuSanQL);
+        INSERT INTO Nguoi_Dung (ho_ten, ten_dang_nhap, email, so_dien_thoai, mat_khau, MaVaiTro, ma_chu_san_quan_ly)
+        VALUES (@ho_ten, @clean_username, @clean_email, @so_dien_thoai, @mat_khau, @v_MaVaiTro, @v_ChuSanQL);
 
         SELECT 
-            nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, 
+            nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, 
             nd.MaVaiTro, nd.ma_chu_san_quan_ly, vt.TenVaiTro AS vai_tro, vt.TenVaiTro, vt.MoTa AS ten_vai_tro_mota,
             nd.anh_dai_dien, CAST(GETDATE() AS DATETIME) AS ngay_tao 
         FROM Nguoi_Dung nd
@@ -106,17 +120,18 @@ BEGIN
             SET @usernameOnly = SUBSTRING(@cleanIden, 1, CHARINDEX('@', @cleanIden) - 1);
 
         SELECT TOP 1 
-            nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.dia_chi, nd.mat_khau, 
+            nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, nd.dia_chi, nd.mat_khau, 
             nd.MaVaiTro, nd.ma_chu_san_quan_ly, vt.TenVaiTro AS vai_tro, vt.TenVaiTro, vt.MoTa AS ten_vai_tro_mota,
             nd.anh_dai_dien, CAST(GETDATE() AS DATETIME) AS ngay_tao
         FROM Nguoi_Dung nd
         LEFT JOIN Vai_Tro vt ON nd.MaVaiTro = vt.MaVaiTro
         WHERE (
-            LOWER(nd.email) = LOWER(@cleanIden)
+            (nd.ten_dang_nhap IS NOT NULL AND LOWER(nd.ten_dang_nhap) = LOWER(@cleanName))
+            OR (nd.email IS NOT NULL AND LOWER(nd.email) = LOWER(@cleanIden))
             OR LOWER(nd.ho_ten) = LOWER(@cleanName)
             OR nd.so_dien_thoai = @cleanIden
-            OR LOWER(nd.email) = LOWER(@emailWithDomain)
-            OR (CHARINDEX('@', nd.email) > 0 AND LOWER(SUBSTRING(nd.email, 1, CHARINDEX('@', nd.email) - 1)) = LOWER(@usernameOnly))
+            OR (nd.email IS NOT NULL AND LOWER(nd.email) = LOWER(@emailWithDomain))
+            OR (nd.email IS NOT NULL AND CHARINDEX('@', nd.email) > 0 AND LOWER(SUBSTRING(nd.email, 1, CHARINDEX('@', nd.email) - 1)) = LOWER(@usernameOnly))
             OR LOWER(nd.ho_ten) = LOWER(@usernameOnly)
             OR (LOWER(@cleanIden) IN ('admin', 'admin@gmail.com') AND (vt.TenVaiTro = 'ADMIN' OR nd.MaVaiTro = 1))
         )
@@ -124,17 +139,18 @@ BEGIN
             @chi_quan_tri = 0
             OR vt.TenVaiTro IN ('ADMIN', 'QUAN_TRI', 'NHAN_VIEN', 'CHU_SAN')
             OR nd.MaVaiTro IN (1, 2, 4)
-            OR LOWER(nd.email) IN ('admin@gmail.com', 'xoancao2.0@gmail.com')
+            OR LOWER(ISNULL(nd.email, '')) IN ('admin@gmail.com', 'xoancao2.0@gmail.com')
         )
         ORDER BY 
             CASE 
-                WHEN LOWER(nd.email) = LOWER(@cleanIden) THEN 1
-                WHEN LOWER(nd.ho_ten) = LOWER(@cleanName) THEN 2
-                WHEN LOWER(nd.email) = LOWER(@emailWithDomain) THEN 3
-                WHEN LOWER(nd.ho_ten) = LOWER(@usernameOnly) THEN 4
-                WHEN nd.so_dien_thoai = @cleanIden THEN 5
-                WHEN LOWER(@cleanIden) IN ('admin', 'admin@gmail.com') AND (vt.TenVaiTro = 'ADMIN' OR nd.MaVaiTro = 1) THEN 6
-                ELSE 7
+                WHEN nd.ten_dang_nhap IS NOT NULL AND LOWER(nd.ten_dang_nhap) = LOWER(@cleanName) THEN 1
+                WHEN nd.email IS NOT NULL AND LOWER(nd.email) = LOWER(@cleanIden) THEN 2
+                WHEN LOWER(nd.ho_ten) = LOWER(@cleanName) THEN 3
+                WHEN nd.email IS NOT NULL AND LOWER(nd.email) = LOWER(@emailWithDomain) THEN 4
+                WHEN LOWER(nd.ho_ten) = LOWER(@usernameOnly) THEN 5
+                WHEN nd.so_dien_thoai = @cleanIden THEN 6
+                WHEN LOWER(@cleanIden) IN ('admin', 'admin@gmail.com') AND (vt.TenVaiTro = 'ADMIN' OR nd.MaVaiTro = 1) THEN 7
+                ELSE 8
             END ASC,
             nd.id ASC;
 
@@ -161,7 +177,7 @@ BEGIN
         END;
 
         SELECT 
-            nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.dia_chi,
+            nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, nd.dia_chi,
             nd.MaVaiTro, nd.ma_chu_san_quan_ly, vt.TenVaiTro AS vai_tro, vt.TenVaiTro, vt.MoTa AS ten_vai_tro_mota,
             nd.anh_dai_dien, CAST(GETDATE() AS DATETIME) AS ngay_tao
         FROM Nguoi_Dung nd
@@ -175,16 +191,32 @@ END;
 GO
 
 CREATE OR ALTER PROCEDURE sp_LayDanhSachNguoiDung
+    @portal_mode VARCHAR(20) = NULL,
+    @ma_chu_san INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         SELECT 
-            nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.dia_chi,
+            nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, nd.dia_chi,
             nd.MaVaiTro, nd.ma_chu_san_quan_ly, vt.TenVaiTro AS vai_tro, vt.TenVaiTro, vt.MoTa AS ten_vai_tro_mota,
             nd.anh_dai_dien, CAST(GETDATE() AS DATETIME) AS ngay_tao
         FROM Nguoi_Dung nd
         LEFT JOIN Vai_Tro vt ON nd.MaVaiTro = vt.MaVaiTro
+        WHERE (
+            @portal_mode IS NULL
+            OR LTRIM(RTRIM(@portal_mode)) = ''
+            OR (@portal_mode = 'ADMIN' AND (UPPER(ISNULL(vt.TenVaiTro, '')) IN ('ADMIN', 'CHU_SAN', 'KHACH_HANG') OR nd.MaVaiTro IN (1, 3, 4)))
+            OR (
+                @portal_mode = 'CHU_SAN'
+                AND (UPPER(ISNULL(vt.TenVaiTro, '')) = 'NHAN_VIEN' OR nd.MaVaiTro = 2)
+                AND (
+                    @ma_chu_san IS NULL
+                    OR @ma_chu_san = 0
+                    OR nd.ma_chu_san_quan_ly = @ma_chu_san
+                )
+            )
+        )
         ORDER BY nd.id DESC;
     END TRY
     BEGIN CATCH
@@ -196,13 +228,14 @@ GO
 CREATE OR ALTER PROCEDURE sp_SuaNguoiDung
     @id INT,
     @ho_ten NVARCHAR(100),
-    @email VARCHAR(255),
+    @email VARCHAR(255) = NULL,
     @so_dien_thoai VARCHAR(15) = NULL,
     @vai_tro VARCHAR(50) = NULL,
     @MaVaiTro INT = NULL,
     @mat_khau VARCHAR(255) = NULL,
     @dia_chi NVARCHAR(255) = NULL,
-    @ma_chu_san_quan_ly INT = NULL
+    @ma_chu_san_quan_ly INT = NULL,
+    @ten_dang_nhap NVARCHAR(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -213,9 +246,22 @@ BEGIN
             ;THROW 50004, N'Người dùng không tồn tại.', 1;
         END;
 
-        IF EXISTS (SELECT 1 FROM Nguoi_Dung WHERE email = @email AND id <> @id)
+        DECLARE @clean_email VARCHAR(255) = NULLIF(LOWER(LTRIM(RTRIM(@email))), '');
+        DECLARE @clean_username NVARCHAR(100) = NULLIF(LTRIM(RTRIM(@ten_dang_nhap)), N'');
+
+        IF @clean_email IS NULL AND @clean_username IS NULL
+        BEGIN
+            ;THROW 50005, N'Tài khoản phải có ít nhất Tên đăng nhập hoặc Gmail/Email.', 1;
+        END;
+
+        IF @clean_email IS NOT NULL AND EXISTS (SELECT 1 FROM Nguoi_Dung WHERE LOWER(email) = @clean_email AND id <> @id)
         BEGIN
             ;THROW 50005, N'Email này đã được sử dụng bởi tài khoản khác.', 1;
+        END;
+
+        IF @clean_username IS NOT NULL AND EXISTS (SELECT 1 FROM Nguoi_Dung WHERE LOWER(ten_dang_nhap) = LOWER(@clean_username) AND id <> @id)
+        BEGIN
+            ;THROW 50005, N'Tên đăng nhập này đã được sử dụng bởi tài khoản khác.', 1;
         END;
 
         -- Xác định MaVaiTro nếu truyền @vai_tro dạng chữ
@@ -238,7 +284,8 @@ BEGIN
 
         UPDATE Nguoi_Dung
         SET ho_ten = @ho_ten,
-            email = @email,
+            ten_dang_nhap = @clean_username,
+            email = @clean_email,
             so_dien_thoai = @so_dien_thoai,
             dia_chi = @dia_chi,
             MaVaiTro = @v_TargetRole,
@@ -252,7 +299,7 @@ BEGIN
         WHERE id = @id;
 
         SELECT 
-            nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.dia_chi,
+            nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, nd.dia_chi,
             nd.MaVaiTro, nd.ma_chu_san_quan_ly, vt.TenVaiTro AS vai_tro, vt.TenVaiTro, vt.MoTa AS ten_vai_tro_mota,
             nd.anh_dai_dien, CAST(GETDATE() AS DATETIME) AS ngay_tao
         FROM Nguoi_Dung nd
@@ -469,6 +516,36 @@ BEGIN
             IF @ma_co_so IS NULL OR NOT EXISTS (SELECT 1 FROM Co_So WHERE id = @ma_co_so)
             BEGIN
                 SELECT TOP 1 @ma_co_so = id FROM Co_So WHERE ISNULL(da_lien_ket, 0) = 1 ORDER BY id ASC;
+            END;
+
+            -- Kiểm tra giới hạn số lượng sân & thời hạn theo gói phần mềm của cơ sở
+            IF @ma_co_so IS NOT NULL
+            BEGIN
+                DECLARE @v_ma_goi_cs INT, @v_het_han_cs DATETIME, @v_ten_goi_cs NVARCHAR(120), @v_max_san INT;
+                SELECT TOP 1
+                    @v_ma_goi_cs = cs.ma_goi_dich_vu,
+                    @v_het_han_cs = cs.ngay_het_han_goi,
+                    @v_ten_goi_cs = gdv.ten_goi,
+                    @v_max_san = gdv.so_san_toi_da
+                FROM Co_So cs
+                LEFT JOIN Goi_Dich_Vu gdv ON cs.ma_goi_dich_vu = gdv.id
+                WHERE cs.id = @ma_co_so;
+
+                IF @v_ma_goi_cs IS NOT NULL AND @v_het_han_cs IS NOT NULL AND @v_het_han_cs < GETDATE()
+                BEGIN
+                    ;THROW 50082, N'Gói phần mềm của cơ sở đã hết hạn. Vui lòng liên hệ Admin để gia hạn trước khi thêm sân mới!', 1;
+                END;
+
+                IF @v_ma_goi_cs IS NOT NULL AND @v_max_san IS NOT NULL AND @v_max_san > 0
+                BEGIN
+                    DECLARE @v_san_hien_tai INT = 0;
+                    SELECT @v_san_hien_tai = COUNT(*) FROM San WHERE ma_co_so = @ma_co_so;
+                    IF @v_san_hien_tai >= @v_max_san
+                    BEGIN
+                        DECLARE @errLimitMsg NVARCHAR(300) = N'Cơ sở đã đạt giới hạn tối đa ' + CAST(@v_max_san AS NVARCHAR(10)) + N' sân của ' + ISNULL(@v_ten_goi_cs, N'gói hiện tại') + N'. Vui lòng nâng cấp gói dịch vụ!';
+                        ;THROW 50081, @errLimitMsg, 1;
+                    END;
+                END;
             END;
 
             INSERT INTO San (ma_co_so, ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich)
@@ -989,46 +1066,6 @@ BEGIN
 END;
 GO
 
--- =====================================================================
--- Thủ tục: sp_XacNhanVaoSan
--- Mục đích: Xác nhận cho khách vào sân thi đấu trực tiếp (POS Management)
--- =====================================================================
-CREATE OR ALTER PROCEDURE sp_XacNhanVaoSan
-    @id INT,
-    @trang_thai VARCHAR(20) = 'DANG_DA'
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRY
-        IF NOT EXISTS (SELECT 1 FROM Don_Dat_San WHERE id = @id)
-        BEGIN
-            ;THROW 50001, N'Đơn đặt sân không tồn tại!', 1;
-        END;
-
-        UPDATE Don_Dat_San
-        SET da_vao_san = 1,
-            gio_vao_san = CAST(GETDATE() AS TIME),
-            trang_thai = ISNULL(@trang_thai, 'DANG_DA')
-        WHERE id = @id;
-
-        SELECT 
-            id,
-            ma_san,
-            ngay_da,
-            gio_bat_dau,
-            gio_ket_thuc,
-            trang_thai,
-            da_vao_san,
-            gio_vao_san
-        FROM Don_Dat_San
-        WHERE id = @id;
-    END TRY
-    BEGIN CATCH
-        ;THROW;
-    END CATCH;
-END;
-GO
-
 CREATE OR ALTER PROCEDURE sp_LayTatCaDonDat
     @ma_chu_san INT = NULL,
     @ma_co_so INT = NULL
@@ -1181,85 +1218,6 @@ BEGIN
 END;
 GO
 
--- 24.2. Lấy danh sách các ca đặt sân theo ngày (phục vụ chọn ngày danh sách sân đã đặt)
-CREATE OR ALTER PROCEDURE sp_LayDanhSachDatSanTheoNgay
-    @ngay_da DATE
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRY
-        EXEC sp_HuyDonTam;
-
-        SELECT 
-            d.id AS ma_don_dat,
-            d.id,
-            d.ma_san,
-            sb.ten_san,
-            ls.ten_loai,
-            d.ma_nguoi_dung,
-            nd.ho_ten AS ten_khach_hang,
-            nd.so_dien_thoai,
-            d.ngay_da,
-            CONVERT(VARCHAR(5), d.gio_bat_dau, 108) AS gio_bat_dau,
-            CONVERT(VARCHAR(5), d.gio_ket_thuc, 108) AS gio_ket_thuc,
-            d.tien_san,
-            d.tong_tien,
-            d.phuong_thuc,
-            DATEDIFF(MINUTE, CAST(d.gio_bat_dau AS TIME), CAST(d.gio_ket_thuc AS TIME)) AS so_phut_da,
-            d.ghi_chu,
-            d.trang_thai,
-            ISNULL(d.da_vao_san, 0) AS da_vao_san,
-            CONVERT(VARCHAR(5), d.gio_vao_san, 108) AS gio_vao_san,
-            d.ngay_tao
-        FROM Don_Dat_San d
-        LEFT JOIN San_Bong sb ON d.ma_san = sb.id
-        LEFT JOIN Loai_San ls ON sb.ma_loai_san = ls.id
-        LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
-        WHERE d.ngay_da = @ngay_da
-          AND d.trang_thai NOT IN ('DA_HUY', 'HOAN_THANH', 'KET_THUC', N'Đã hủy', N'Hoàn thành', N'Kết thúc')
-          AND NOT (d.trang_thai IN ('CHO_THANH_TOAN', 'CHUA_THANH_TOAN') AND d.ghi_chu LIKE '%PayOS%')
-          AND NOT EXISTS (SELECT 1 FROM Chi_Tiet_Don_Dat ct_check WHERE ct_check.ma_don_dat = d.id)
-
-        UNION ALL
-
-        SELECT 
-            d.id AS ma_don_dat,
-            d.id,
-            ct.ma_san,
-            sb.ten_san,
-            ls.ten_loai,
-            d.ma_nguoi_dung,
-            nd.ho_ten AS ten_khach_hang,
-            nd.so_dien_thoai,
-            ct.ngay_da,
-            CONVERT(VARCHAR(5), ct.gio_bat_dau, 108) AS gio_bat_dau,
-            CONVERT(VARCHAR(5), ct.gio_ket_thuc, 108) AS gio_ket_thuc,
-            ct.tien_san,
-            d.tong_tien,
-            d.phuong_thuc,
-            DATEDIFF(MINUTE, CAST(ct.gio_bat_dau AS TIME), CAST(ct.gio_ket_thuc AS TIME)) AS so_phut_da,
-            ISNULL(ct.ghi_chu, d.ghi_chu) AS ghi_chu,
-            d.trang_thai,
-            ISNULL(d.da_vao_san, 0) AS da_vao_san,
-            CONVERT(VARCHAR(5), d.gio_vao_san, 108) AS gio_vao_san,
-            d.ngay_tao
-        FROM Chi_Tiet_Don_Dat ct
-        INNER JOIN Don_Dat_San d ON ct.ma_don_dat = d.id
-        INNER JOIN San_Bong sb ON ct.ma_san = sb.id
-        INNER JOIN Loai_San ls ON sb.ma_loai_san = ls.id
-        LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
-        WHERE ct.ngay_da = @ngay_da
-          AND d.trang_thai NOT IN ('DA_HUY', 'HOAN_THANH', 'KET_THUC', N'Đã hủy', N'Hoàn thành', N'Kết thúc')
-          AND NOT (d.trang_thai IN ('CHO_THANH_TOAN', 'CHUA_THANH_TOAN') AND d.ghi_chu LIKE '%PayOS%')
-
-        ORDER BY gio_bat_dau ASC, id ASC;
-    END TRY
-    BEGIN CATCH
-        ;THROW;
-    END CATCH;
-END;
-GO
-
 CREATE OR ALTER PROCEDURE sp_LayLichSuDatSan
     @ma_nguoi_dung INT = NULL,
     @so_dien_thoai VARCHAR(20) = NULL,
@@ -1303,6 +1261,9 @@ BEGIN
                 d.id,
                 '' AS ma_don,
                 d.ma_san,
+                sb.ma_co_so,
+                ISNULL(cs.ten_co_so, N'') AS ten_co_so,
+                ISNULL(cs.dia_chi, N'') AS dia_chi_co_so,
                 sb.ten_san,
                 ls.ten_loai,
                 CONVERT(VARCHAR(10), d.ngay_da, 120) AS ngay_da,
@@ -1343,6 +1304,7 @@ BEGIN
                 CAST(NULL AS NVARCHAR(255)) AS ly_do_doi_san
             FROM Don_Dat_San d
             LEFT JOIN San_Bong sb ON d.ma_san = sb.id
+            LEFT JOIN Co_So cs ON sb.ma_co_so = cs.id
             LEFT JOIN Loai_San ls ON sb.ma_loai_san = ls.id
             LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id;
             RETURN;
@@ -1352,6 +1314,9 @@ BEGIN
             d.id,
             'DDS-' + CAST(YEAR(d.ngay_tao) AS VARCHAR) + '-' + RIGHT('000' + CAST(d.id AS VARCHAR), 3) AS ma_don,
             d.ma_san,
+            sb.ma_co_so,
+            ISNULL(cs.ten_co_so, N'') AS ten_co_so,
+            ISNULL(cs.dia_chi, N'') AS dia_chi_co_so,
             sb.ten_san,
             ls.ten_loai,
             CONVERT(VARCHAR(10), d.ngay_da, 120) AS ngay_da,
@@ -1430,6 +1395,7 @@ BEGIN
             ex.ly_do_doi AS ly_do_doi_san
         FROM Don_Dat_San d
         LEFT JOIN San_Bong sb ON d.ma_san = sb.id
+        LEFT JOIN Co_So cs ON sb.ma_co_so = cs.id
         LEFT JOIN Loai_San ls ON sb.ma_loai_san = ls.id
         LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
         OUTER APPLY (
@@ -1567,19 +1533,32 @@ BEGIN
             ;THROW 50020, N'Danh sách sân đặt không được để trống.', 1;
         END;
 
-        -- 3. Kiểm tra từng sân: không được bảo trì, giờ kết thúc > giờ bắt đầu
+        -- 3. Kiểm tra từng sân: không được bảo trì/khóa, giờ kết thúc > giờ bắt đầu
         IF EXISTS (
             SELECT 1 FROM #TempSanDat t
             JOIN San_Bong sb ON t.ma_san = sb.id
             WHERE sb.trang_thai <> 'SAN_SANG'
         )
         BEGIN
-            ;THROW 50021, N'Một trong các sân bạn chọn đang tạm ngừng hoạt động hoặc bảo trì.', 1;
+            ;THROW 50021, N'Một trong các sân bạn chọn đang bị khóa hoặc bảo trì.', 1;
         END;
 
         IF EXISTS (SELECT 1 FROM #TempSanDat WHERE gio_bat_dau >= gio_ket_thuc)
         BEGIN
             ;THROW 50022, N'Giờ bắt đầu phải nhỏ hơn giờ kết thúc.', 1;
+        END;
+
+        -- 3b. Kiểm tra giờ hoạt động trong ngày của từng cơ sở (ví dụ 06:00 -> 21:00 thì tối đa đặt kết thúc lúc 21:00)
+        IF EXISTS (
+            SELECT 1
+            FROM #TempSanDat t
+            JOIN San sb ON t.ma_san = sb.id
+            JOIN Co_So cs ON sb.ma_co_so = cs.id
+            WHERE t.gio_bat_dau < CAST(CASE WHEN LTRIM(RTRIM(ISNULL(cs.gio_mo_cua, '06:00'))) IN ('24:00', '') THEN '06:00:00' ELSE LTRIM(RTRIM(cs.gio_mo_cua)) + ':00' END AS TIME)
+               OR t.gio_ket_thuc > CAST(CASE WHEN LTRIM(RTRIM(ISNULL(cs.gio_dong_cua, '23:00'))) IN ('24:00', '23:59') THEN '23:59:59' WHEN LTRIM(RTRIM(ISNULL(cs.gio_dong_cua, '23:00'))) = '' THEN '23:00:00' ELSE LTRIM(RTRIM(cs.gio_dong_cua)) + ':00' END AS TIME)
+        )
+        BEGIN
+            ;THROW 50024, N'Khung giờ đặt vượt quá thời gian mở/đóng cửa trong ngày của cơ sở! Vui lòng chọn khung giờ kết thúc trước hoặc đúng giờ đóng cửa.', 1;
         END;
 
         -- 4. Kiểm tra xung đột thời gian (trùng lịch) với các đơn đặt sẵn có
@@ -1706,12 +1685,32 @@ BEGIN
     BEGIN TRY
         IF NOT EXISTS (SELECT 1 FROM San_Bong WHERE id = @ma_san AND trang_thai = 'SAN_SANG')
         BEGIN
-            ;THROW 50010, N'Sân bóng không tồn tại hoặc đang trong thời gian bảo trì.', 1;
+            ;THROW 50010, N'Sân bóng không tồn tại hoặc đang bị khóa / bảo trì.', 1;
         END;
 
         IF @gio_bat_dau >= @gio_ket_thuc
         BEGIN
             ;THROW 50011, N'Giờ bắt đầu phải nhỏ hơn giờ kết thúc.', 1;
+        END;
+
+        -- Kiểm tra giờ mở cửa & đóng cửa trong ngày của cơ sở chứa sân này
+        DECLARE @cs_open_time TIME, @cs_close_time TIME, @cs_open_str VARCHAR(5), @cs_close_str VARCHAR(5);
+        SELECT TOP 1
+            @cs_open_str = ISNULL(NULLIF(LTRIM(RTRIM(cs.gio_mo_cua)), ''), '06:00'),
+            @cs_close_str = ISNULL(NULLIF(LTRIM(RTRIM(cs.gio_dong_cua)), ''), '23:00')
+        FROM San sb
+        INNER JOIN Co_So cs ON sb.ma_co_so = cs.id
+        WHERE sb.id = @ma_san;
+
+        IF @cs_open_str IS NOT NULL AND @cs_close_str IS NOT NULL
+        BEGIN
+            SET @cs_open_time = CAST(CASE WHEN @cs_open_str = '24:00' THEN '23:59:59' ELSE @cs_open_str + ':00' END AS TIME);
+            SET @cs_close_time = CAST(CASE WHEN @cs_close_str IN ('24:00', '23:59') THEN '23:59:59' ELSE @cs_close_str + ':00' END AS TIME);
+            IF CAST(@gio_bat_dau AS TIME) < @cs_open_time OR CAST(@gio_ket_thuc AS TIME) > @cs_close_time
+            BEGIN
+                DECLARE @errHoursMsg NVARCHAR(255) = N'Cơ sở hoạt động từ ' + @cs_open_str + N' đến ' + @cs_close_str + N'. Vui lòng đặt trong khung giờ này (giờ kết thúc tối đa ' + @cs_close_str + N').';
+                ;THROW 50012, @errHoursMsg, 1;
+            END;
         END;
 
         -- Tính số phút đá = giờ kết thúc trừ giờ bắt đầu
@@ -1844,12 +1843,32 @@ BEGIN
     BEGIN TRY
         IF NOT EXISTS (SELECT 1 FROM San_Bong WHERE id = @ma_san AND trang_thai = 'SAN_SANG')
         BEGIN
-            ;THROW 50010, N'Sân bóng không tồn tại hoặc đang trong thời gian bảo trì.', 1;
+            ;THROW 50010, N'Sân bóng không tồn tại hoặc đang bị khóa / bảo trì.', 1;
         END;
 
         IF @gio_bat_dau >= @gio_ket_thuc
         BEGIN
             ;THROW 50011, N'Giờ bắt đầu phải nhỏ hơn giờ kết thúc.', 1;
+        END;
+
+        -- Kiểm tra giờ mở cửa & đóng cửa trong ngày của cơ sở chứa sân này
+        DECLARE @cs_open_time TIME, @cs_close_time TIME, @cs_open_str VARCHAR(5), @cs_close_str VARCHAR(5);
+        SELECT TOP 1
+            @cs_open_str = ISNULL(NULLIF(LTRIM(RTRIM(cs.gio_mo_cua)), ''), '06:00'),
+            @cs_close_str = ISNULL(NULLIF(LTRIM(RTRIM(cs.gio_dong_cua)), ''), '23:00')
+        FROM San sb
+        INNER JOIN Co_So cs ON sb.ma_co_so = cs.id
+        WHERE sb.id = @ma_san;
+
+        IF @cs_open_str IS NOT NULL AND @cs_close_str IS NOT NULL
+        BEGIN
+            SET @cs_open_time = CAST(CASE WHEN @cs_open_str = '24:00' THEN '23:59:59' ELSE @cs_open_str + ':00' END AS TIME);
+            SET @cs_close_time = CAST(CASE WHEN @cs_close_str IN ('24:00', '23:59') THEN '23:59:59' ELSE @cs_close_str + ':00' END AS TIME);
+            IF CAST(@gio_bat_dau AS TIME) < @cs_open_time OR CAST(@gio_ket_thuc AS TIME) > @cs_close_time
+            BEGIN
+                DECLARE @errHoursMsg NVARCHAR(255) = N'Cơ sở hoạt động từ ' + @cs_open_str + N' đến ' + @cs_close_str + N'. Vui lòng đặt trong khung giờ này (giờ kết thúc tối đa ' + @cs_close_str + N').';
+                ;THROW 50012, @errHoursMsg, 1;
+            END;
         END;
 
         IF @ngay_da < CAST(GETDATE() AS DATE)
@@ -2332,7 +2351,9 @@ CREATE OR ALTER PROCEDURE sp_ThanhToanDon
     @loai_thanh_toan VARCHAR(20),
     @so_tien DECIMAL(10, 2),
     @ma_giao_dich VARCHAR(100) = NULL,
-    @noi_dung_chuyen_khoan NVARCHAR(255) = NULL
+    @noi_dung_chuyen_khoan NVARCHAR(255) = NULL,
+    @ma_co_so INT = NULL,
+    @kenh_thu VARCHAR(20) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -2340,8 +2361,9 @@ BEGIN
     BEGIN TRY
         DECLARE @trang_thai_don VARCHAR(20);
         DECLARE @tong_tien DECIMAL(10, 2);
+        DECLARE @ma_san_don INT;
 
-        SELECT @trang_thai_don = trang_thai, @tong_tien = tong_tien
+        SELECT @trang_thai_don = trang_thai, @tong_tien = tong_tien, @ma_san_don = ma_san
         FROM Don_Dat_San
         WHERE id = @ma_don_dat;
 
@@ -2377,11 +2399,50 @@ BEGIN
             END;
         END;
 
+        -- Tự động xác định Cơ sở & Kênh thu / Đối soát Chủ sân (Cách 1 + Cách 2)
+        DECLARE @resolved_co_so_id INT = @ma_co_so;
+        IF @resolved_co_so_id IS NULL AND @ma_san_don IS NOT NULL
+        BEGIN
+            SELECT TOP 1 @resolved_co_so_id = ma_co_so FROM San WHERE id = @ma_san_don;
+        END;
+
+        DECLARE @che_do_cs VARCHAR(20) = 'SAN_THU_HO';
+        DECLARE @ty_le_phi DECIMAL(5,2) = 0;
+        IF @resolved_co_so_id IS NOT NULL
+        BEGIN
+            SELECT TOP 1
+                @che_do_cs = ISNULL(che_do_thanh_toan, 'SAN_THU_HO'),
+                @ty_le_phi = ISNULL(ty_le_phi_san, 0)
+            FROM Co_So
+            WHERE id = @resolved_co_so_id;
+        END;
+
+        DECLARE @final_kenh_thu VARCHAR(20);
+        IF @phuong_thuc = 'TIEN_MAT'
+            SET @final_kenh_thu = 'TAI_SAN';
+        ELSE IF @kenh_thu IS NOT NULL AND LTRIM(RTRIM(@kenh_thu)) <> ''
+            SET @final_kenh_thu = @kenh_thu;
+        ELSE
+            SET @final_kenh_thu = @che_do_cs;
+
+        DECLARE @phi_san DECIMAL(10, 2) = 0;
+        DECLARE @tien_chu_san DECIMAL(10, 2) = @so_tien;
+        DECLARE @tt_doi_soat VARCHAR(25) = 'TRUC_TIEP_CHU_SAN';
+
+        IF @final_kenh_thu = 'SAN_THU_HO' AND @phuong_thuc = 'CHUYEN_KHOAN'
+        BEGIN
+            SET @phi_san = ROUND(@so_tien * ISNULL(@ty_le_phi, 0) / 100.0, 0);
+            SET @tien_chu_san = @so_tien - @phi_san;
+            SET @tt_doi_soat = 'CHUA_DOI_SOAT';
+        END;
+
         INSERT INTO Thanh_Toan (
-            ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien, ma_giao_dich, noi_dung_chuyen_khoan, trang_thai_gd, ngay_thanh_toan
+            ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien, ma_giao_dich, noi_dung_chuyen_khoan, trang_thai_gd,
+            ma_co_so, kenh_thu, so_tien_phi_san, so_tien_chu_san, trang_thai_doi_soat, ngay_thanh_toan
         )
         VALUES (
-            @ma_don_dat, @phuong_thuc, @loai_thanh_toan, @so_tien, @ma_giao_dich, @noi_dung_chuyen_khoan, 'THANH_CONG', GETDATE()
+            @ma_don_dat, @phuong_thuc, @loai_thanh_toan, @so_tien, @ma_giao_dich, @noi_dung_chuyen_khoan, 'THANH_CONG',
+            @resolved_co_so_id, @final_kenh_thu, @phi_san, @tien_chu_san, @tt_doi_soat, GETDATE()
         );
 
         IF @loai_thanh_toan = 'DAT_COC'
@@ -2430,6 +2491,11 @@ BEGIN
             tt.ma_giao_dich,
             tt.noi_dung_chuyen_khoan,
             tt.trang_thai_gd,
+            ISNULL(tt.kenh_thu, CASE WHEN tt.phuong_thuc = 'TIEN_MAT' THEN 'TAI_SAN' ELSE 'SAN_THU_HO' END) AS kenh_thu,
+            ISNULL(tt.so_tien_phi_san, 0) AS so_tien_phi_san,
+            ISNULL(tt.so_tien_chu_san, tt.so_tien) AS so_tien_chu_san,
+            ISNULL(tt.trang_thai_doi_soat, 'CHUA_DOI_SOAT') AS trang_thai_doi_soat,
+            tt.ma_yeu_cau_rut,
             tt.ngay_thanh_toan,
             d.trang_thai AS trang_thai_don_moi
         FROM Thanh_Toan tt
@@ -2442,55 +2508,6 @@ BEGIN
         BEGIN
             ROLLBACK TRANSACTION;
         END;
-        ;THROW;
-    END CATCH;
-END;
-GO
-
-CREATE OR ALTER PROCEDURE sp_KiemTraNoiDungChuyenKhoan
-    @ma_don_dat INT,
-    @noi_dung_chuyen_khoan NVARCHAR(255),
-    @ma_giao_dich VARCHAR(100) = NULL,
-    @hop_le BIT OUTPUT,
-    @thong_bao NVARCHAR(255) OUTPUT
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRY
-        IF NOT EXISTS (SELECT 1 FROM Don_Dat_San WHERE id = @ma_don_dat)
-            BEGIN
-                SET @hop_le = 0;
-                SET @thong_bao = N'Không tìm thấy đơn đặt sân #' + CAST(@ma_don_dat AS NVARCHAR(20));
-                RETURN;
-            END;
-        
-            IF @noi_dung_chuyen_khoan IS NULL OR LTRIM(RTRIM(@noi_dung_chuyen_khoan)) = ''
-            BEGIN
-                SET @hop_le = 0;
-                SET @thong_bao = N'Nội dung chuyển khoản rỗng!';
-                RETURN;
-            END;
-        
-            DECLARE @ma_don_str VARCHAR(20) = CAST(@ma_don_dat AS VARCHAR(20));
-            DECLARE @p1 NVARCHAR(50) = N'%DS' + @ma_don_str + N'%';
-            DECLARE @p2 NVARCHAR(50) = N'%DS ' + @ma_don_str + N'%';
-            DECLARE @p3 NVARCHAR(50) = N'%DS0%' + @ma_don_str + N'%';
-        
-            IF (UPPER(@noi_dung_chuyen_khoan) LIKE @p1 
-                OR UPPER(@noi_dung_chuyen_khoan) LIKE @p2 
-                OR UPPER(@noi_dung_chuyen_khoan) LIKE @p3
-                OR (@ma_giao_dich IS NOT NULL AND LTRIM(RTRIM(@ma_giao_dich)) <> '' AND UPPER(@noi_dung_chuyen_khoan) LIKE N'%' + UPPER(@ma_giao_dich) + N'%'))
-            BEGIN
-                SET @hop_le = 1;
-                SET @thong_bao = N'Nội dung chuyển khoản hợp lệ';
-            END
-            ELSE
-            BEGIN
-                SET @hop_le = 0;
-                SET @thong_bao = N'Nội dung chuyển khoản không khớp. Yêu cầu cú pháp: DS' + @ma_don_str;
-            END;
-    END TRY
-    BEGIN CATCH
         ;THROW;
     END CATCH;
 END;
@@ -2649,6 +2666,11 @@ BEGIN
             tt.ma_giao_dich,
             tt.noi_dung_chuyen_khoan,
             tt.trang_thai_gd,
+            ISNULL(tt.kenh_thu, CASE WHEN tt.phuong_thuc = 'TIEN_MAT' THEN 'TAI_SAN' ELSE 'SAN_THU_HO' END) AS kenh_thu,
+            ISNULL(tt.so_tien_phi_san, 0) AS so_tien_phi_san,
+            ISNULL(tt.so_tien_chu_san, tt.so_tien) AS so_tien_chu_san,
+            ISNULL(tt.trang_thai_doi_soat, 'CHUA_DOI_SOAT') AS trang_thai_doi_soat,
+            tt.ma_yeu_cau_rut,
             tt.ngay_thanh_toan
         FROM Thanh_Toan tt
         LEFT JOIN Don_Dat_San d ON tt.ma_don_dat = d.id
@@ -2807,7 +2829,11 @@ BEGIN
             UPDATE Loai_San
             SET ten_loai = LTRIM(RTRIM(@ten_loai)),
                 mo_ta = @mo_ta,
-                icon = ISNULL(@icon, icon),
+                icon = CASE
+                    WHEN @icon IS NULL THEN icon
+                    WHEN LTRIM(RTRIM(@icon)) = N'' THEN NULL
+                    ELSE LTRIM(RTRIM(@icon))
+                END,
                 trang_thai = ISNULL(@trang_thai, trang_thai)
             WHERE id = @id;
 
@@ -3183,6 +3209,7 @@ BEGIN
             d.tien_san, d.tong_tien, d.phuong_thuc, d.ghi_chu, d.trang_thai, d.ngay_tao
         FROM Don_Dat_San d
         LEFT JOIN San_Bong sb ON d.ma_san = sb.id
+        LEFT JOIN Co_So cs ON sb.ma_co_so = cs.id
         LEFT JOIN Loai_San ls ON sb.ma_loai_san = ls.id
         LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
         WHERE d.id = @newId;
@@ -3391,6 +3418,7 @@ BEGIN
             d.tien_san, d.tong_tien, d.phuong_thuc, d.ghi_chu, d.trang_thai, d.ngay_tao
         FROM Don_Dat_San d
         LEFT JOIN San_Bong sb ON d.ma_san = sb.id
+        LEFT JOIN Co_So cs ON sb.ma_co_so = cs.id
         LEFT JOIN Loai_San ls ON sb.ma_loai_san = ls.id
         LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
         WHERE d.id = @id;
@@ -4352,6 +4380,7 @@ BEGIN
             d.ngay_tao
         FROM Don_Dat_San d
         LEFT JOIN San_Bong sb ON d.ma_san = sb.id
+        LEFT JOIN Co_So cs ON sb.ma_co_so = cs.id
         LEFT JOIN Loai_San ls ON sb.ma_loai_san = ls.id
         LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
         ORDER BY d.id DESC;
@@ -4412,319 +4441,6 @@ BEGIN
         ORDER BY sb.id ASC;
     END TRY
     BEGIN CATCH
-        ;THROW;
-    END CATCH;
-END;
-GO
-
-CREATE OR ALTER PROCEDURE sp_KiemTraKhungGioDatSan
-    @ma_san INT,
-    @ngay_da DATE,
-    @ma_don_dat_hien_tai INT = NULL
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRY
-        DECLARE @now DATETIME = GETDATE();
-        DECLARE @today DATE = CAST(@now AS DATE);
-        DECLARE @currentTime TIME = CAST(@now AS TIME);
-
-        SELECT 
-            kg.id,
-            kg.nhan_hien_thi,
-            kg.gio_bat_dau,
-            kg.gio_ket_thuc,
-            CASE 
-                WHEN @ngay_da < @today THEN 1
-                WHEN @ngay_da = @today AND CAST(kg.gio_bat_dau AS TIME) < @currentTime THEN 1
-                ELSE 0
-            END AS da_qua_gio,
-            CASE 
-                WHEN EXISTS (
-                    SELECT 1 
-                    FROM Don_Dat_San d
-                    WHERE d.ma_san = @ma_san
-                      AND d.ngay_da = @ngay_da
-                      AND (@ma_don_dat_hien_tai IS NULL OR d.id <> @ma_don_dat_hien_tai)
-                      AND d.trang_thai NOT IN ('DA_HUY', 'HOAN_THANH')
-                      AND (
-                          (CAST(kg.gio_bat_dau AS TIME) >= CAST(d.gio_bat_dau AS TIME) AND CAST(kg.gio_bat_dau AS TIME) < CAST(d.gio_ket_thuc AS TIME))
-                          OR (CAST(kg.gio_ket_thuc AS TIME) > CAST(d.gio_bat_dau AS TIME) AND CAST(kg.gio_ket_thuc AS TIME) <= CAST(d.gio_ket_thuc AS TIME))
-                      )
-                ) THEN 1
-                ELSE 0
-            END AS dang_co_nguoi_dat,
-            (
-                SELECT TOP 1 ISNULL(nd.ho_ten, N'Khách đặt')
-                FROM Don_Dat_San d
-                LEFT JOIN Nguoi_Dung nd ON d.ma_nguoi_dung = nd.id
-                WHERE d.ma_san = @ma_san
-                  AND d.ngay_da = @ngay_da
-                  AND (@ma_don_dat_hien_tai IS NULL OR d.id <> @ma_don_dat_hien_tai)
-                  AND d.trang_thai NOT IN ('DA_HUY', 'HOAN_THANH')
-                  AND (
-                      (CAST(kg.gio_bat_dau AS TIME) >= CAST(d.gio_bat_dau AS TIME) AND CAST(kg.gio_bat_dau AS TIME) < CAST(d.gio_ket_thuc AS TIME))
-                      OR (CAST(kg.gio_ket_thuc AS TIME) > CAST(d.gio_bat_dau AS TIME) AND CAST(kg.gio_ket_thuc AS TIME) <= CAST(d.gio_ket_thuc AS TIME))
-                  )
-            ) AS ten_khach_dat
-        FROM Khung_Gio kg
-        WHERE kg.trang_thai = 1 OR kg.trang_thai IS NULL
-        ORDER BY kg.thu_tu ASC, kg.gio_bat_dau ASC;
-    END TRY
-    BEGIN CATCH
-        ;THROW;
-    END CATCH;
-END;
-GO
-
-CREATE OR ALTER PROCEDURE sp_XuLyThanhToanTienMat
-    @ma_don_dat INT,
-    @so_tien_can_tra DECIMAL(10, 2),
-    @so_tien_khach_dua DECIMAL(10, 2),
-    @ghi_chu NVARCHAR(255) = NULL
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRANSACTION;
-    BEGIN TRY
-        IF NOT EXISTS (SELECT 1 FROM Don_Dat_San WHERE id = @ma_don_dat)
-        BEGIN
-            ;THROW 50060, N'Không tìm thấy đơn đặt sân tương ứng.', 1;
-        END;
-
-        IF @so_tien_khach_dua < @so_tien_can_tra
-        BEGIN
-            ;THROW 50061, N'Số tiền khách đưa chưa đủ so với số tiền cần thanh toán.', 1;
-        END;
-
-        DECLARE @so_tien_thua DECIMAL(10, 2) = @so_tien_khach_dua - @so_tien_can_tra;
-        DECLARE @ma_gd VARCHAR(100) = CONCAT('CASH_', @ma_don_dat, '_', DATEDIFF(SECOND, '1970-01-01', GETDATE()));
-
-        -- Ghi nhận vào bảng Thanh_Toan
-        INSERT INTO Thanh_Toan (
-            ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien, ma_giao_dich, trang_thai_gd, ngay_thanh_toan
-        )
-        VALUES (
-            @ma_don_dat, 'TIEN_MAT', 'TRA_HET', @so_tien_can_tra, @ma_gd, 'THANH_CONG', GETDATE()
-        );
-
-        -- Cập nhật trạng thái đơn đặt sân
-        UPDATE Don_Dat_San 
-        SET trang_thai = 'DA_THANH_TOAN',
-            ghi_chu = ISNULL(@ghi_chu, ghi_chu)
-        WHERE id = @ma_don_dat;
-
-        COMMIT TRANSACTION;
-
-        SELECT 
-            @ma_don_dat AS ma_don_dat,
-            @so_tien_can_tra AS so_tien_can_tra,
-            @so_tien_khach_dua AS so_tien_khach_dua,
-            @so_tien_thua AS so_tien_thua,
-            'TIEN_MAT' AS phuong_thuc,
-            'DA_THANH_TOAN' AS trang_thai_moi,
-            @ma_gd AS ma_giao_dich,
-            GETDATE() AS ngay_thanh_toan;
-
-    END TRY
-    BEGIN CATCH
-        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        ;THROW;
-    END CATCH;
-END;
-GO
-
-CREATE OR ALTER PROCEDURE sp_CapNhatKhungGioDatSan24h
-    @ma_don_dat INT,
-    @gio_bat_dau_24h VARCHAR(5), -- Định dạng 'HH:mm', VD: '13:30'
-    @gio_ket_thuc_24h VARCHAR(5), -- Định dạng 'HH:mm', VD: '15:00'
-    @tien_san_moi DECIMAL(10, 2) = NULL
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRANSACTION;
-    BEGIN TRY
-        IF NOT EXISTS (SELECT 1 FROM Don_Dat_San WHERE id = @ma_don_dat)
-        BEGIN
-            ;THROW 50070, N'Không tìm thấy đơn đặt sân tương ứng.', 1;
-        END;
-
-        DECLARE @t_start TIME = TRY_CONVERT(TIME, @gio_bat_dau_24h);
-        DECLARE @t_end TIME = TRY_CONVERT(TIME, @gio_ket_thuc_24h);
-
-        IF @t_start IS NULL OR @t_end IS NULL
-        BEGIN
-            ;THROW 50071, N'Định dạng giờ không hợp lệ. Vui lòng sử dụng định dạng 24h (HH:mm).', 1;
-        END;
-
-        IF @t_end <= @t_start
-        BEGIN
-            ;THROW 50072, N'Giờ kết thúc phải lớn hơn giờ bắt đầu.', 1;
-        END;
-
-        -- Cập nhật giờ bắt đầu và giờ kết thúc trong Don_Dat_San
-        UPDATE Don_Dat_San
-        SET gio_bat_dau = @t_start,
-            gio_ket_thuc = @t_end,
-            tien_san = ISNULL(@tien_san_moi, tien_san),
-            tong_tien = CASE 
-                WHEN @tien_san_moi IS NOT NULL THEN (tong_tien - tien_san + @tien_san_moi)
-                ELSE tong_tien 
-            END
-        WHERE id = @ma_don_dat;
-
-        COMMIT TRANSACTION;
-
-        SELECT 
-            id AS ma_don_dat,
-            CONVERT(VARCHAR(5), gio_bat_dau, 108) AS gio_bat_dau_24h,
-            CONVERT(VARCHAR(5), gio_ket_thuc, 108) AS gio_ket_thuc_24h,
-            tien_san,
-            tong_tien
-        FROM Don_Dat_San
-        WHERE id = @ma_don_dat;
-
-    END TRY
-    BEGIN CATCH
-        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        ;THROW;
-    END CATCH;
-END;
-GO
-
-CREATE OR ALTER PROCEDURE sp_GiaHanGioDaVaThemSan
-    @ma_don_dat INT,
-    @so_phut_them INT = 0,               -- Thêm phút cho sân hiện tại (VD: 15, 30, 60)
-    @gio_ket_thuc_moi VARCHAR(5) = NULL, -- Hoặc chỉ định giờ kết thúc 24h mới (VD: '18:00')
-    @ma_san_phu INT = NULL,              -- Mã sân muốn đặt thêm (nếu có)
-    @gio_bat_dau_san_phu VARCHAR(5) = NULL,
-    @gio_ket_thuc_san_phu VARCHAR(5) = NULL,
-    @tien_phu_thu DECIMAL(10, 2) = 0,
-    @phuong_thuc VARCHAR(20) = 'TIEN_MAT',
-    @da_thanh_toan_ngay BIT = 0
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRANSACTION;
-    BEGIN TRY
-        IF NOT EXISTS (SELECT 1 FROM Don_Dat_San WHERE id = @ma_don_dat)
-        BEGIN
-            ;THROW 50080, N'Không tìm thấy đơn đặt sân tương ứng.', 1;
-        END;
-
-        DECLARE @gio_kt_hien_tai TIME;
-        DECLARE @tien_san_hien_tai DECIMAL(10,2);
-        DECLARE @tong_tien_hien_tai DECIMAL(10,2);
-        DECLARE @ma_san_chinh INT;
-        DECLARE @ngay_da DATE;
-        DECLARE @ma_nguoi_dung INT;
-
-        SELECT 
-            @gio_kt_hien_tai = gio_ket_thuc,
-            @tien_san_hien_tai = tien_san,
-            @tong_tien_hien_tai = tong_tien,
-            @ma_san_chinh = ma_san,
-            @ngay_da = ngay_da,
-            @ma_nguoi_dung = ma_nguoi_dung
-        FROM Don_Dat_San
-        WHERE id = @ma_don_dat;
-
-        -- 1. Xử lý gia hạn giờ đá cho sân chính
-        DECLARE @gio_kt_moi TIME = NULL;
-        IF @gio_ket_thuc_moi IS NOT NULL
-        BEGIN
-            SET @gio_kt_moi = TRY_CONVERT(TIME, @gio_ket_thuc_moi);
-        END
-        ELSE IF @so_phut_them > 0
-        BEGIN
-            SET @gio_kt_moi = DATEADD(MINUTE, @so_phut_them, @gio_kt_hien_tai);
-        END
-
-        IF @gio_kt_moi IS NOT NULL
-        BEGIN
-            -- Kiểm tra trùng lịch của sân chính trong khoảng giờ gia hạn
-            IF EXISTS (
-                SELECT 1 FROM Don_Dat_San 
-                WHERE ma_san = @ma_san_chinh 
-                  AND ngay_da = @ngay_da 
-                  AND id <> @ma_don_dat
-                  AND trang_thai NOT IN ('DA_HUY', 'HOAN_THANH')
-                  AND (
-                      (@gio_kt_hien_tai <= gio_bat_dau AND @gio_kt_moi > gio_bat_dau)
-                      OR (@gio_kt_moi > gio_bat_dau AND @gio_kt_moi <= gio_ket_thuc)
-                  )
-            )
-            BEGIN
-                ;THROW 50081, N'Khung giờ gia hạn bị trùng với ca đặt sân tiếp theo của người khác.', 1;
-            END;
-
-            -- Cập nhật giờ kết thúc và tiền sân
-            UPDATE Don_Dat_San
-            SET gio_ket_thuc = @gio_kt_moi,
-                tien_san = tien_san + @tien_phu_thu,
-                tong_tien = tong_tien + @tien_phu_thu
-            WHERE id = @ma_don_dat;
-        END
-
-        -- 2. Xử lý đặt thêm sân phụ (nếu có)
-        IF @ma_san_phu IS NOT NULL AND @gio_bat_dau_san_phu IS NOT NULL AND @gio_ket_thuc_san_phu IS NOT NULL
-        BEGIN
-            DECLARE @t_start_phu TIME = TRY_CONVERT(TIME, @gio_bat_dau_san_phu);
-            DECLARE @t_end_phu TIME = TRY_CONVERT(TIME, @gio_ket_thuc_san_phu);
-
-            -- Kiểm tra trùng lịch của sân phụ trong khoảng giờ bắt đầu - kết thúc
-            IF EXISTS (
-                SELECT 1 FROM Don_Dat_San
-                WHERE ma_san = @ma_san_phu
-                  AND ngay_da = @ngay_da
-                  AND trang_thai NOT IN ('DA_HUY', 'HOAN_THANH')
-                  AND (
-                      (@t_start_phu >= gio_bat_dau AND @t_start_phu < gio_ket_thuc)
-                      OR (@t_end_phu > gio_bat_dau AND @t_end_phu <= gio_ket_thuc)
-                      OR (gio_bat_dau >= @t_start_phu AND gio_bat_dau < @t_end_phu)
-                  )
-            )
-            BEGIN
-                ;THROW 50082, N'Sân phụ được chọn bị trùng lịch với ca đặt khác trong khung giờ này. Vui lòng chọn sân khác còn trống.', 1;
-            END;
-
-            -- Tạo đơn đặt sân phụ liên kết cùng khách hàng
-            INSERT INTO Don_Dat_San (
-                ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai
-            )
-            VALUES (
-                @ma_nguoi_dung, @ma_san_phu, @ngay_da, @t_start_phu, @t_end_phu, @tien_phu_thu, @tien_phu_thu, @phuong_thuc,
-                CONCAT(N'Đặt thêm cùng đơn #', @ma_don_dat), 'DANG_DA'
-            );
-        END
-
-        -- 3. Xử lý ghi nhận thanh toán phụ thu (nếu khách trả ngay)
-        IF @da_thanh_toan_ngay = 1 AND @tien_phu_thu > 0
-        BEGIN
-            DECLARE @ma_gd_phu VARCHAR(100) = CONCAT('EXT_', @ma_don_dat, '_', DATEDIFF(SECOND, '1970-01-01', GETDATE()));
-            INSERT INTO Thanh_Toan (
-                ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien, ma_giao_dich, trang_thai_gd, ngay_thanh_toan
-            )
-            VALUES (
-                @ma_don_dat, @phuong_thuc, 'TRA_HET', @tien_phu_thu, @ma_gd_phu, 'THANH_CONG', GETDATE()
-            );
-        END
-
-        COMMIT TRANSACTION;
-
-        SELECT 
-            id AS ma_don_dat,
-            CONVERT(VARCHAR(5), gio_bat_dau, 108) AS gio_bat_dau,
-            CONVERT(VARCHAR(5), gio_ket_thuc, 108) AS gio_ket_thuc,
-            tien_san,
-            tong_tien,
-            trang_thai
-        FROM Don_Dat_San
-        WHERE id = @ma_don_dat;
-
-    END TRY
-    BEGIN CATCH
-        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
         ;THROW;
     END CATCH;
 END;
@@ -5773,66 +5489,22 @@ IF NOT EXISTS (SELECT 1 FROM Nguoi_Dung WHERE id = @id)
             ;THROW 50007, N'Người dùng không tồn tại!', 1;
         END;
 
-        IF EXISTS (SELECT 1 FROM Nguoi_Dung WHERE email = @email_moi AND id <> @id)
+        DECLARE @clean_email_moi VARCHAR(255) = NULLIF(LOWER(LTRIM(RTRIM(@email_moi))), '');
+        IF @clean_email_moi IS NOT NULL AND EXISTS (SELECT 1 FROM Nguoi_Dung WHERE LOWER(email) = @clean_email_moi AND id <> @id)
         BEGIN
             ;THROW 50008, N'Địa chỉ Gmail này đã được đăng ký bởi tài khoản khác!', 1;
         END;
 
         UPDATE Nguoi_Dung
-        SET email = @email_moi
+        SET email = @clean_email_moi
         WHERE id = @id;
 
         SELECT 
-            nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, 
+            nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, 
             nd.MaVaiTro, vt.TenVaiTro AS vai_tro, nd.anh_dai_dien
         FROM Nguoi_Dung nd
         LEFT JOIN Vai_Tro vt ON nd.MaVaiTro = vt.MaVaiTro
         WHERE nd.id = @id;
-        COMMIT TRANSACTION;
-    END TRY
-    BEGIN CATCH
-        IF @@TRANCOUNT > 0
-            ROLLBACK TRANSACTION;
-        ;THROW;
-    END CATCH;
-END;
-GO
-
-CREATE OR ALTER PROCEDURE sp_CapNhatTenThuongHieuSport247
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRY
-        BEGIN TRANSACTION;
--- 1. Cập nhật bảng About_Us
-        IF OBJECT_ID('About_Us', 'U') IS NOT NULL
-        BEGIN
-            UPDATE About_Us
-            SET ten_trung_tam = REPLACE(REPLACE(ten_trung_tam, 'Soccer247', 'Sport247'), 'SOCCER247', 'SPORT247'),
-                gioi_thieu_ngan = REPLACE(REPLACE(gioi_thieu_ngan, 'Soccer247', 'Sport247'), 'SOCCER247', 'SPORT247'),
-                bai_viet_about_us = REPLACE(REPLACE(bai_viet_about_us, 'Soccer247', 'Sport247'), 'SOCCER247', 'SPORT247'),
-                link_facebook = REPLACE(link_facebook, 'soccer247', 'sport247');
-        END;
-
-        -- 2. Cập nhật bảng Lien_He
-        IF OBJECT_ID('Lien_He', 'U') IS NOT NULL
-        BEGIN
-            UPDATE Lien_He
-            SET tieu_de = REPLACE(REPLACE(tieu_de, 'Soccer247', 'Sport247'), 'Soccer 247', 'Sport 247'),
-                noi_dung = REPLACE(REPLACE(noi_dung, 'Soccer247', 'Sport247'), 'Soccer 247', 'Sport 247'),
-                noi_dung_tra_loi = REPLACE(REPLACE(noi_dung_tra_loi, 'Soccer247', 'Sport247'), 'Soccer 247', 'Sport 247');
-        END;
-
-        -- 3. Cập nhật bảng Tin_Tuc
-        IF OBJECT_ID('Tin_Tuc', 'U') IS NOT NULL
-        BEGIN
-            UPDATE Tin_Tuc
-            SET tieu_de = REPLACE(REPLACE(tieu_de, 'Soccer247', 'Sport247'), 'Soccer 247', 'Sport 247'),
-                tom_tat = REPLACE(REPLACE(tom_tat, 'Soccer247', 'Sport247'), 'Soccer 247', 'Sport 247'),
-                noi_dung = REPLACE(REPLACE(noi_dung, 'Soccer247', 'Sport247'), 'Soccer 247', 'Sport 247');
-        END;
-
-        SELECT 1 AS thanh_cong, N'Đã đồng bộ thương hiệu Sport247 trên toàn bộ CSDL thành công!' AS thong_bao;
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
@@ -6546,6 +6218,7 @@ BEGIN
         SELECT TOP 1
             nd.id, 
             nd.ho_ten, 
+            nd.ten_dang_nhap,
             nd.email, 
             nd.so_dien_thoai, 
             nd.dia_chi,
@@ -7857,7 +7530,8 @@ GO
 -- =====================================================================
 CREATE OR ALTER PROCEDURE sp_LayDanhSachVoucherKhaDung
     @ma_nguoi_dung INT = NULL,
-    @ma_chu_san INT = NULL
+    @ma_chu_san INT = NULL,
+    @ma_co_so INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -7872,39 +7546,48 @@ BEGIN
         END;
 
         SELECT 
-            id,
-            ma_code,
-            tieu_de,
-            mo_ta,
-            loai_giam,
-            gia_tri_giam,
-            giam_toi_da,
-            don_toi_thieu,
-            chi_danh_cho_khach_moi,
-            CONVERT(VARCHAR(5), gio_bat_dau, 108) AS gio_bat_dau,
-            CONVERT(VARCHAR(5), gio_ket_thuc, 108) AS gio_ket_thuc,
-            thu_trong_tuan,
-            so_luong,
-            so_luong_da_dung,
-            ngay_bat_dau,
-            ngay_ket_thuc,
-            trang_thai,
-            ma_chu_san,
+            km.id,
+            km.ma_code,
+            km.tieu_de,
+            km.mo_ta,
+            km.loai_giam,
+            km.gia_tri_giam,
+            km.giam_toi_da,
+            km.don_toi_thieu,
+            km.chi_danh_cho_khach_moi,
+            CONVERT(VARCHAR(5), km.gio_bat_dau, 108) AS gio_bat_dau,
+            CONVERT(VARCHAR(5), km.gio_ket_thuc, 108) AS gio_ket_thuc,
+            km.thu_trong_tuan,
+            km.so_luong,
+            km.so_luong_da_dung,
+            km.ngay_bat_dau,
+            km.ngay_ket_thuc,
+            km.trang_thai,
+            km.ma_chu_san,
+            km.ma_co_so,
+            cs.ten_co_so,
             @da_tung_dat AS da_tung_dat_san,
             CASE 
-                WHEN chi_danh_cho_khach_moi = 1 AND @da_tung_dat > 0 THEN 0
+                WHEN km.chi_danh_cho_khach_moi = 1 AND @da_tung_dat > 0 THEN 0
                 ELSE 1
             END AS hop_le_khach_hang
-        FROM Khuyen_Mai
-        WHERE trang_thai = 1
-          AND (@ma_chu_san IS NULL OR ma_chu_san = @ma_chu_san)
-          AND (ngay_bat_dau IS NULL OR ngay_bat_dau <= GETDATE())
-          AND (ngay_ket_thuc IS NULL OR ngay_ket_thuc >= GETDATE())
-          AND (so_luong IS NULL OR so_luong = 0 OR so_luong_da_dung < so_luong)
+        FROM Khuyen_Mai km
+        LEFT JOIN Co_So cs ON km.ma_co_so = cs.id
+        WHERE km.trang_thai = 1
+          AND (@ma_chu_san IS NULL OR km.ma_chu_san = @ma_chu_san)
+          AND (
+              @ma_co_so IS NULL
+              OR km.ma_co_so = @ma_co_so
+              OR (km.ma_co_so IS NULL AND km.ma_chu_san IS NULL)
+              OR (km.ma_co_so IS NULL AND EXISTS (SELECT 1 FROM Co_So c2 WHERE c2.id = @ma_co_so AND c2.ma_chu_san = km.ma_chu_san))
+          )
+          AND (km.ngay_bat_dau IS NULL OR km.ngay_bat_dau <= GETDATE())
+          AND (km.ngay_ket_thuc IS NULL OR km.ngay_ket_thuc >= GETDATE())
+          AND (km.so_luong IS NULL OR km.so_luong = 0 OR km.so_luong_da_dung < km.so_luong)
         ORDER BY 
-            chi_danh_cho_khach_moi DESC,
-            don_toi_thieu ASC,
-            id ASC;
+            km.chi_danh_cho_khach_moi DESC,
+            km.don_toi_thieu ASC,
+            km.id ASC;
     END TRY
     BEGIN CATCH
         ;THROW;
@@ -7920,7 +7603,8 @@ CREATE OR ALTER PROCEDURE sp_KiemTraVaApDungVoucher
     @ma_nguoi_dung INT = NULL,
     @tong_tien DECIMAL(10, 2),
     @ngay_da DATE = NULL,
-    @gio_bat_dau TIME = NULL
+    @gio_bat_dau TIME = NULL,
+    @ma_co_so INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -7940,33 +7624,52 @@ BEGIN
                 @so_luong_da_dung INT,
                 @ngay_bd DATETIME,
                 @ngay_kt DATETIME,
-                @trang_thai BIT;
+                @trang_thai BIT,
+                @voucherCoSoId INT,
+                @voucherChuSanId INT,
+                @voucherCoSoName NVARCHAR(150);
 
         SELECT 
-            @voucherId = id,
-            @tieu_de = tieu_de,
-            @mo_ta = mo_ta,
-            @loai_giam = loai_giam,
-            @gia_tri_giam = gia_tri_giam,
-            @giam_toi_da = giam_toi_da,
-            @don_toi_thieu = ISNULL(don_toi_thieu, 0),
-            @chi_danh_cho_khach_moi = ISNULL(chi_danh_cho_khach_moi, 0),
-            @gio_bd_km = gio_bat_dau,
-            @gio_kt_km = gio_ket_thuc,
-            @thu_km = thu_trong_tuan,
-            @so_luong = so_luong,
-            @so_luong_da_dung = ISNULL(so_luong_da_dung, 0),
-            @ngay_bd = ngay_bat_dau,
-            @ngay_kt = ngay_ket_thuc,
-            @trang_thai = trang_thai
-        FROM Khuyen_Mai
-        WHERE UPPER(LTRIM(RTRIM(ma_code))) = UPPER(LTRIM(RTRIM(@ma_code)));
+            @voucherId = km.id,
+            @tieu_de = km.tieu_de,
+            @mo_ta = km.mo_ta,
+            @loai_giam = km.loai_giam,
+            @gia_tri_giam = km.gia_tri_giam,
+            @giam_toi_da = km.giam_toi_da,
+            @don_toi_thieu = ISNULL(km.don_toi_thieu, 0),
+            @chi_danh_cho_khach_moi = ISNULL(km.chi_danh_cho_khach_moi, 0),
+            @gio_bd_km = km.gio_bat_dau,
+            @gio_kt_km = km.gio_ket_thuc,
+            @thu_km = km.thu_trong_tuan,
+            @so_luong = km.so_luong,
+            @so_luong_da_dung = ISNULL(km.so_luong_da_dung, 0),
+            @ngay_bd = km.ngay_bat_dau,
+            @ngay_kt = km.ngay_ket_thuc,
+            @trang_thai = km.trang_thai,
+            @voucherCoSoId = km.ma_co_so,
+            @voucherChuSanId = km.ma_chu_san,
+            @voucherCoSoName = cs.ten_co_so
+        FROM Khuyen_Mai km
+        LEFT JOIN Co_So cs ON km.ma_co_so = cs.id
+        WHERE UPPER(LTRIM(RTRIM(km.ma_code))) = UPPER(LTRIM(RTRIM(@ma_code)));
 
         -- 1. Kiểm tra tồn tại
         IF @voucherId IS NULL
         BEGIN
             SELECT 0 AS hop_le, @ma_code AS ma_code, NULL AS tieu_de, 0.00 AS tien_giam, @tong_tien AS tong_tien_sau_giam, N'Mã giảm giá không tồn tại trong hệ thống.' AS ly_do;
             RETURN;
+        END;
+
+        -- 1b. Kiểm tra đúng cơ sở áp dụng (Mỗi cơ sở quản lý voucher khác nhau)
+        IF @ma_co_so IS NOT NULL AND @ma_co_so > 0
+        BEGIN
+            IF (@voucherCoSoId IS NOT NULL AND @voucherCoSoId <> @ma_co_so)
+               OR (@voucherCoSoId IS NULL AND @voucherChuSanId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Co_So WHERE id = @ma_co_so AND ma_chu_san = @voucherChuSanId))
+            BEGIN
+                DECLARE @msgCoSo NVARCHAR(255) = N'Mã voucher này chỉ áp dụng tại cơ sở ' + ISNULL(@voucherCoSoName, N'khác') + N', không áp dụng cho cơ sở đang đặt.';
+                SELECT 0 AS hop_le, @ma_code AS ma_code, @tieu_de AS tieu_de, 0.00 AS tien_giam, @tong_tien AS tong_tien_sau_giam, @msgCoSo AS ly_do;
+                RETURN;
+            END;
         END;
 
         -- 2. Kiểm tra kích hoạt
@@ -8080,37 +7783,42 @@ GO
 CREATE OR ALTER PROCEDURE sp_LayDanhSachVoucherAdmin
     @tu_khoa NVARCHAR(100) = NULL,
     @trang_thai INT = NULL,
-    @ma_chu_san INT = NULL
+    @ma_chu_san INT = NULL,
+    @ma_co_so INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         SELECT 
-            id,
-            ma_code,
-            tieu_de,
-            mo_ta,
-            loai_giam,
-            gia_tri_giam,
-            giam_toi_da,
-            don_toi_thieu,
-            chi_danh_cho_khach_moi,
-            CONVERT(VARCHAR(5), gio_bat_dau, 108) AS gio_bat_dau,
-            CONVERT(VARCHAR(5), gio_ket_thuc, 108) AS gio_ket_thuc,
-            thu_trong_tuan,
-            so_luong,
-            so_luong_da_dung,
-            CONVERT(VARCHAR(19), ngay_bat_dau, 120) AS ngay_bat_dau,
-            CONVERT(VARCHAR(19), ngay_ket_thuc, 120) AS ngay_ket_thuc,
-            trang_thai,
-            ma_chu_san
-        FROM Khuyen_Mai
+            km.id,
+            km.ma_code,
+            km.tieu_de,
+            km.mo_ta,
+            km.loai_giam,
+            km.gia_tri_giam,
+            km.giam_toi_da,
+            km.don_toi_thieu,
+            km.chi_danh_cho_khach_moi,
+            CONVERT(VARCHAR(5), km.gio_bat_dau, 108) AS gio_bat_dau,
+            CONVERT(VARCHAR(5), km.gio_ket_thuc, 108) AS gio_ket_thuc,
+            km.thu_trong_tuan,
+            km.so_luong,
+            km.so_luong_da_dung,
+            CONVERT(VARCHAR(19), km.ngay_bat_dau, 120) AS ngay_bat_dau,
+            CONVERT(VARCHAR(19), km.ngay_ket_thuc, 120) AS ngay_ket_thuc,
+            km.trang_thai,
+            km.ma_chu_san,
+            km.ma_co_so,
+            cs.ten_co_so
+        FROM Khuyen_Mai km
+        LEFT JOIN Co_So cs ON km.ma_co_so = cs.id
         WHERE (@tu_khoa IS NULL OR LTRIM(RTRIM(@tu_khoa)) = '' 
-               OR ma_code LIKE '%' + @tu_khoa + '%' 
-               OR tieu_de LIKE N'%' + @tu_khoa + '%')
-          AND (@trang_thai IS NULL OR @trang_thai = -1 OR trang_thai = @trang_thai)
-          AND (@ma_chu_san IS NULL OR ma_chu_san = @ma_chu_san)
-        ORDER BY id DESC;
+               OR km.ma_code LIKE '%' + @tu_khoa + '%' 
+               OR km.tieu_de LIKE N'%' + @tu_khoa + '%')
+          AND (@trang_thai IS NULL OR @trang_thai = -1 OR km.trang_thai = @trang_thai)
+          AND (@ma_chu_san IS NULL OR km.ma_chu_san = @ma_chu_san)
+          AND (@ma_co_so IS NULL OR km.ma_co_so = @ma_co_so)
+        ORDER BY km.id DESC;
     END TRY
     BEGIN CATCH
         ;THROW;
@@ -8137,7 +7845,8 @@ CREATE OR ALTER PROCEDURE sp_ThemVoucher
     @ngay_bat_dau DATETIME = NULL,
     @ngay_ket_thuc DATETIME = NULL,
     @trang_thai BIT = 1,
-    @ma_chu_san INT = NULL
+    @ma_chu_san INT = NULL,
+    @ma_co_so INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -8159,22 +7868,51 @@ BEGIN
                 SET @loai_giam = 'PHAN_TRAM';
             END;
 
+            IF @ma_co_so IS NOT NULL AND @ma_co_so > 0
+            BEGIN
+                DECLARE @v_goi_id INT, @v_goi_voucher BIT, @v_goi_exp DATETIME, @v_ten_goi_km NVARCHAR(120);
+                SELECT TOP 1
+                    @v_goi_id = cs.ma_goi_dich_vu,
+                    @v_goi_voucher = ISNULL(gdv.co_voucher, 0),
+                    @v_goi_exp = cs.ngay_het_han_goi,
+                    @v_ten_goi_km = gdv.ten_goi
+                FROM Co_So cs
+                LEFT JOIN Goi_Dich_Vu gdv ON cs.ma_goi_dich_vu = gdv.id
+                WHERE cs.id = @ma_co_so;
+
+                IF @v_goi_id IS NOT NULL AND @v_goi_exp IS NOT NULL AND @v_goi_exp < GETDATE()
+                BEGIN
+                    ;THROW 50084, N'Gói phần mềm của cơ sở đã hết hạn. Vui lòng gia hạn với Admin!', 1;
+                END;
+
+                IF @v_goi_id IS NOT NULL AND @v_goi_voucher = 0
+                BEGIN
+                    DECLARE @errVoucherMsg NVARCHAR(300) = N'Tính năng Voucher chỉ có ở Gói 3 - Toàn Diện (cơ sở đang dùng ' + ISNULL(@v_ten_goi_km, N'gói cơ bản') + N'). Vui lòng nâng cấp gói!';
+                    ;THROW 50083, @errVoucherMsg, 1;
+                END;
+            END;
+
+            IF @ma_co_so IS NOT NULL AND @ma_co_so > 0 AND (@ma_chu_san IS NULL OR @ma_chu_san = 0)
+            BEGIN
+                SELECT TOP 1 @ma_chu_san = ma_chu_san FROM Co_So WHERE id = @ma_co_so;
+            END;
+
             INSERT INTO Khuyen_Mai (
                 ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam,
                 giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi,
                 gio_bat_dau, gio_ket_thuc, thu_trong_tuan,
                 so_luong, so_luong_da_dung,
-                ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san
+                ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so
             )
             VALUES (
                 @ma_code, LTRIM(RTRIM(@tieu_de)), @mo_ta, @loai_giam, @gia_tri_giam,
                 @giam_toi_da, ISNULL(@don_toi_thieu, 0), ISNULL(@chi_danh_cho_khach_moi, 0),
                 @gio_bat_dau, @gio_ket_thuc, @thu_trong_tuan,
                 CASE WHEN @so_luong > 0 THEN @so_luong ELSE NULL END, 0,
-                ISNULL(@ngay_bat_dau, GETDATE()), @ngay_ket_thuc, ISNULL(@trang_thai, 1), @ma_chu_san
+                ISNULL(@ngay_bat_dau, GETDATE()), @ngay_ket_thuc, ISNULL(@trang_thai, 1), @ma_chu_san, @ma_co_so
             );
 
-            SELECT SCOPE_IDENTITY() AS id, @ma_code AS ma_code, @ma_chu_san AS ma_chu_san;
+            SELECT SCOPE_IDENTITY() AS id, @ma_code AS ma_code, @ma_chu_san AS ma_chu_san, @ma_co_so AS ma_co_so;
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
@@ -8205,7 +7943,8 @@ CREATE OR ALTER PROCEDURE sp_SuaVoucher
     @ngay_bat_dau DATETIME = NULL,
     @ngay_ket_thuc DATETIME = NULL,
     @trang_thai BIT = 1,
-    @ma_chu_san INT = NULL
+    @ma_chu_san INT = NULL,
+    @ma_co_so INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -8227,6 +7966,35 @@ BEGIN
                 SET @loai_giam = 'PHAN_TRAM';
             END;
 
+            IF @ma_co_so IS NOT NULL AND @ma_co_so > 0
+            BEGIN
+                DECLARE @v_goi_id INT, @v_goi_voucher BIT, @v_goi_exp DATETIME, @v_ten_goi_km NVARCHAR(120);
+                SELECT TOP 1
+                    @v_goi_id = cs.ma_goi_dich_vu,
+                    @v_goi_voucher = ISNULL(gdv.co_voucher, 0),
+                    @v_goi_exp = cs.ngay_het_han_goi,
+                    @v_ten_goi_km = gdv.ten_goi
+                FROM Co_So cs
+                LEFT JOIN Goi_Dich_Vu gdv ON cs.ma_goi_dich_vu = gdv.id
+                WHERE cs.id = @ma_co_so;
+
+                IF @v_goi_id IS NOT NULL AND @v_goi_exp IS NOT NULL AND @v_goi_exp < GETDATE()
+                BEGIN
+                    ;THROW 50084, N'Gói phần mềm của cơ sở đã hết hạn. Vui lòng gia hạn với Admin!', 1;
+                END;
+
+                IF @v_goi_id IS NOT NULL AND @v_goi_voucher = 0
+                BEGIN
+                    DECLARE @errVoucherMsg NVARCHAR(300) = N'Tính năng Voucher chỉ có ở Gói 3 - Toàn Diện (cơ sở đang dùng ' + ISNULL(@v_ten_goi_km, N'gói cơ bản') + N'). Vui lòng nâng cấp gói!';
+                    ;THROW 50083, @errVoucherMsg, 1;
+                END;
+            END;
+
+            IF @ma_co_so IS NOT NULL AND @ma_co_so > 0 AND (@ma_chu_san IS NULL OR @ma_chu_san = 0)
+            BEGIN
+                SELECT TOP 1 @ma_chu_san = ma_chu_san FROM Co_So WHERE id = @ma_co_so;
+            END;
+
             UPDATE Khuyen_Mai
             SET ma_code = @ma_code,
                 tieu_de = LTRIM(RTRIM(@tieu_de)),
@@ -8243,10 +8011,11 @@ BEGIN
                 ngay_bat_dau = ISNULL(@ngay_bat_dau, ngay_bat_dau),
                 ngay_ket_thuc = @ngay_ket_thuc,
                 trang_thai = ISNULL(@trang_thai, 1),
-                ma_chu_san = ISNULL(@ma_chu_san, ma_chu_san)
+                ma_chu_san = ISNULL(@ma_chu_san, ma_chu_san),
+                ma_co_so = ISNULL(@ma_co_so, ma_co_so)
             WHERE id = @id;
 
-            SELECT @id AS id, @ma_code AS ma_code;
+            SELECT @id AS id, @ma_code AS ma_code, @ma_co_so AS ma_co_so;
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
@@ -8317,86 +8086,135 @@ CREATE OR ALTER PROCEDURE dbo.sp_LayDanhSachCoSo
     @loai_san_chinh NVARCHAR(100) = NULL,
     @vi_do_khach DECIMAL(10,8) = NULL,
     @kinh_do_khach DECIMAL(11,8) = NULL,
-    @ban_kinh_km FLOAT = NULL
+    @ban_kinh_km FLOAT = NULL,
+    @page INT = NULL,
+    @limit INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
-        SELECT 
-            cs.id,
-            cs.ten_co_so,
-            cs.dia_chi,
-            cs.quan_huyen,
-            cs.tinh_thanh,
-            cs.kinh_do,
-            cs.vi_do,
-            cs.so_dien_thoai,
-            cs.hinh_anh,
-            cs.gio_mo_cua,
-            cs.gio_dong_cua,
-            cs.tien_ich,
-            cs.mo_ta,
-            ISNULL(cs.loai_san_chinh, N'Bóng Đá') AS loai_san_chinh,
-            cs.ma_chu_san,
-            ISNULL(cs.da_lien_ket, CASE WHEN cs.ma_chu_san IS NOT NULL THEN 1 ELSE 0 END) AS da_lien_ket,
-            cs.trang_thai,
-            cs.ngay_tao,
-            ISNULL(nd.ho_ten, N'Chưa liên kết') AS ten_chu_san,
-            ISNULL(nd.so_dien_thoai, cs.so_dien_thoai) AS sdt_chu_san,
-            COUNT(s.id) AS so_luong_san,
-            ISNULL(MIN(s.don_gia_phut * 60), 0) AS gia_thap_nhat,
-            ISNULL(MAX(s.don_gia_phut * 60), 0) AS gia_cao_nhat,
-            CASE 
-                WHEN @vi_do_khach IS NOT NULL AND @kinh_do_khach IS NOT NULL AND cs.vi_do IS NOT NULL AND cs.kinh_do IS NOT NULL
-                THEN ROUND(6371 * ACOS(
-                    CASE 
-                        WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) > 1 THEN 1
-                        WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) < -1 THEN -1
-                        ELSE (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do)))
-                    END
-                ), 2)
-                ELSE NULL
-            END AS khoang_cach_km
-        FROM Co_So cs
-        LEFT JOIN Nguoi_Dung nd ON cs.ma_chu_san = nd.id
-        LEFT JOIN San s ON cs.id = s.ma_co_so AND s.trang_thai = 'SAN_SANG'
-        WHERE cs.trang_thai = 1
-          AND (@ma_chu_san IS NULL OR @ma_chu_san = 0 OR cs.ma_chu_san = @ma_chu_san)
-          AND (@tinh_thanh IS NULL OR LTRIM(RTRIM(@tinh_thanh)) = '' OR @tinh_thanh = 'ALL' OR cs.tinh_thanh LIKE N'%' + @tinh_thanh + N'%')
-          AND (@quan_huyen IS NULL OR LTRIM(RTRIM(@quan_huyen)) = '' OR cs.quan_huyen LIKE N'%' + @quan_huyen + N'%')
-          AND (@da_lien_ket IS NULL OR ISNULL(cs.da_lien_ket, 0) = @da_lien_ket)
-          AND (@loai_san_chinh IS NULL OR LTRIM(RTRIM(@loai_san_chinh)) = '' OR @loai_san_chinh = 'ALL' OR cs.loai_san_chinh = @loai_san_chinh)
-          AND (@tu_khoa IS NULL OR LTRIM(RTRIM(@tu_khoa)) = '' 
-               OR cs.ten_co_so LIKE N'%' + @tu_khoa + N'%' 
-               OR cs.dia_chi LIKE N'%' + @tu_khoa + N'%'
-               OR cs.quan_huyen LIKE N'%' + @tu_khoa + N'%'
-               OR cs.tinh_thanh LIKE N'%' + @tu_khoa + N'%')
-        GROUP BY 
-            cs.id, cs.ten_co_so, cs.dia_chi, cs.quan_huyen, cs.tinh_thanh,
-            cs.kinh_do, cs.vi_do, cs.so_dien_thoai, cs.hinh_anh,
-            cs.gio_mo_cua, cs.gio_dong_cua, cs.tien_ich, cs.mo_ta, cs.loai_san_chinh,
-            cs.ma_chu_san, cs.da_lien_ket, cs.trang_thai, cs.ngay_tao,
-            nd.ho_ten, nd.so_dien_thoai
-        HAVING (@ban_kinh_km IS NULL OR @vi_do_khach IS NULL OR @kinh_do_khach IS NULL OR 
-                (ROUND(6371 * ACOS(
-                    CASE 
-                        WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) > 1 THEN 1
-                        WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) < -1 THEN -1
-                        ELSE (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do)))
-                    END
-                ), 2) <= @ban_kinh_km))
+        DECLARE @offset INT = CASE WHEN @page IS NOT NULL AND @limit IS NOT NULL AND @page >= 1 AND @limit >= 1 THEN (@page - 1) * @limit ELSE 0 END;
+        DECLARE @fetch INT = CASE WHEN @page IS NOT NULL AND @limit IS NOT NULL AND @page >= 1 AND @limit >= 1 THEN @limit ELSE 2147483647 END;
+
+        ;WITH CoSoLoc AS (
+            SELECT 
+                cs.id,
+                cs.ten_co_so,
+                cs.dia_chi,
+                cs.quan_huyen,
+                cs.tinh_thanh,
+                cs.kinh_do,
+                cs.vi_do,
+                cs.so_dien_thoai,
+                cs.hinh_anh,
+                cs.gio_mo_cua,
+                cs.gio_dong_cua,
+                cs.tien_ich,
+                cs.mo_ta,
+                ISNULL(cs.loai_san_chinh, N'Bóng Đá') AS loai_san_chinh,
+                cs.ma_chu_san,
+                ISNULL(cs.da_lien_ket, CASE WHEN cs.ma_chu_san IS NOT NULL THEN 1 ELSE 0 END) AS da_lien_ket,
+                cs.ma_goi_dich_vu,
+                cs.ngay_het_han_goi,
+                gdv.ma_goi,
+                ISNULL(gdv.ten_goi, CASE WHEN ISNULL(cs.da_lien_ket, 0) = 1 OR cs.ma_chu_san IS NOT NULL THEN N'Gói 3 - Toàn Diện' ELSE NULL END) AS ten_goi,
+                gdv.gia_thang AS gia_goi_thang,
+                gdv.so_san_toi_da,
+                ISNULL(gdv.co_dashboard_chu_san, 1) AS co_dashboard_chu_san,
+                ISNULL(gdv.co_bao_cao_doanh_thu, 1) AS co_bao_cao_doanh_thu,
+                ISNULL(gdv.co_man_hinh_quay_pos, CASE WHEN cs.ma_goi_dich_vu IS NULL THEN 1 ELSE 0 END) AS co_man_hinh_quay_pos,
+                ISNULL(gdv.co_voucher, CASE WHEN cs.ma_goi_dich_vu IS NULL THEN 1 ELSE 0 END) AS co_voucher,
+                ISNULL(cs.che_do_thanh_toan, 'SAN_THU_HO') AS che_do_thanh_toan,
+                ISNULL(cs.ty_le_phi_san, 0) AS ty_le_phi_san,
+                cs.ten_ngan_hang,
+                cs.ma_bin_ngan_hang,
+                cs.so_tai_khoan,
+                cs.ten_chu_tai_khoan,
+                CASE WHEN cs.payos_client_id IS NOT NULL AND LTRIM(RTRIM(cs.payos_client_id)) <> ''
+                      AND cs.payos_api_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_api_key)) <> ''
+                      AND cs.payos_checksum_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_checksum_key)) <> ''
+                     THEN 1 ELSE 0 END AS da_cau_hinh_payos_rieng,
+                cs.trang_thai,
+                cs.ngay_tao,
+                ISNULL(nd.ho_ten, N'Chưa liên kết') AS ten_chu_san,
+                ISNULL(nd.so_dien_thoai, cs.so_dien_thoai) AS sdt_chu_san,
+                COUNT(s.id) AS so_luong_san,
+                ISNULL(MIN(s.don_gia_phut * 60), 0) AS gia_thap_nhat,
+                ISNULL(MAX(s.don_gia_phut * 60), 0) AS gia_cao_nhat,
+                CASE 
+                    WHEN @vi_do_khach IS NOT NULL AND @kinh_do_khach IS NOT NULL AND cs.vi_do IS NOT NULL AND cs.kinh_do IS NOT NULL
+                    THEN ROUND(6371 * ACOS(
+                        CASE 
+                            WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) > 1 THEN 1
+                            WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) < -1 THEN -1
+                            ELSE (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do)))
+                        END
+                    ), 2)
+                    ELSE NULL
+                END AS khoang_cach_km,
+                COUNT(*) OVER() AS tong_ban_ghi
+            FROM Co_So cs
+            LEFT JOIN Nguoi_Dung nd ON cs.ma_chu_san = nd.id
+            LEFT JOIN Goi_Dich_Vu gdv ON cs.ma_goi_dich_vu = gdv.id
+            LEFT JOIN San s ON cs.id = s.ma_co_so AND s.trang_thai = 'SAN_SANG'
+            WHERE cs.trang_thai = 1
+              AND (@ma_chu_san IS NULL OR @ma_chu_san = 0 OR cs.ma_chu_san = @ma_chu_san)
+              AND (@tinh_thanh IS NULL OR LTRIM(RTRIM(@tinh_thanh)) = '' OR @tinh_thanh = 'ALL' OR cs.tinh_thanh LIKE N'%' + @tinh_thanh + N'%')
+              AND (@quan_huyen IS NULL OR LTRIM(RTRIM(@quan_huyen)) = '' OR cs.quan_huyen LIKE N'%' + @quan_huyen + N'%')
+              AND (@da_lien_ket IS NULL OR ISNULL(cs.da_lien_ket, 0) = @da_lien_ket)
+              AND (
+                  @loai_san_chinh IS NULL OR LTRIM(RTRIM(@loai_san_chinh)) = '' OR @loai_san_chinh = 'ALL'
+                  OR cs.loai_san_chinh = @loai_san_chinh
+                  OR (@loai_san_chinh = N'Quần Vợt' AND cs.loai_san_chinh = N'Tennis')
+                  OR (@loai_san_chinh = N'Tennis' AND cs.loai_san_chinh = N'Quần Vợt')
+                  OR EXISTS (
+                      SELECT 1 FROM San s2
+                      INNER JOIN Loai_San ls2 ON s2.ma_loai_san = ls2.id
+                      WHERE s2.ma_co_so = cs.id
+                        AND (
+                            ls2.ten_loai = @loai_san_chinh
+                            OR (@loai_san_chinh = N'Quần Vợt' AND ls2.ten_loai = N'Tennis')
+                            OR (@loai_san_chinh = N'Tennis' AND ls2.ten_loai = N'Quần Vợt')
+                        )
+                  )
+              )
+              AND (
+                  @tu_khoa IS NULL OR LTRIM(RTRIM(@tu_khoa)) = '' 
+                  OR cs.ten_co_so LIKE N'%' + @tu_khoa + N'%' 
+                  OR cs.dia_chi LIKE N'%' + @tu_khoa + N'%'
+                  OR cs.quan_huyen LIKE N'%' + @tu_khoa + N'%'
+                  OR cs.tinh_thanh LIKE N'%' + @tu_khoa + N'%'
+                  OR EXISTS (SELECT 1 FROM San s3 WHERE s3.ma_co_so = cs.id AND s3.ten_san LIKE N'%' + @tu_khoa + N'%')
+              )
+            GROUP BY 
+                cs.id, cs.ten_co_so, cs.dia_chi, cs.quan_huyen, cs.tinh_thanh,
+                cs.kinh_do, cs.vi_do, cs.so_dien_thoai, cs.hinh_anh,
+                cs.gio_mo_cua, cs.gio_dong_cua, cs.tien_ich, cs.mo_ta, cs.loai_san_chinh,
+                cs.ma_chu_san, cs.da_lien_ket, cs.ma_goi_dich_vu, cs.ngay_het_han_goi,
+                gdv.ma_goi, gdv.ten_goi, gdv.gia_thang, gdv.so_san_toi_da,
+                gdv.co_dashboard_chu_san, gdv.co_bao_cao_doanh_thu, gdv.co_man_hinh_quay_pos, gdv.co_voucher,
+                cs.che_do_thanh_toan, cs.ty_le_phi_san,
+                cs.ten_ngan_hang, cs.ma_bin_ngan_hang, cs.so_tai_khoan, cs.ten_chu_tai_khoan,
+                cs.payos_client_id, cs.payos_api_key, cs.payos_checksum_key,
+                cs.trang_thai, cs.ngay_tao,
+                nd.ho_ten, nd.so_dien_thoai
+            HAVING (@ban_kinh_km IS NULL OR @vi_do_khach IS NULL OR @kinh_do_khach IS NULL OR 
+                    (ROUND(6371 * ACOS(
+                        CASE 
+                            WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) > 1 THEN 1
+                            WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) < -1 THEN -1
+                            ELSE (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do)))
+                        END
+                    ), 2) <= @ban_kinh_km))
+        )
+        SELECT *
+        FROM CoSoLoc
         ORDER BY 
-            CASE WHEN @vi_do_khach IS NOT NULL AND @kinh_do_khach IS NOT NULL THEN
-                ROUND(6371 * ACOS(
-                    CASE 
-                        WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) > 1 THEN 1
-                        WHEN (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do))) < -1 THEN -1
-                        ELSE (COS(RADIANS(@vi_do_khach)) * COS(RADIANS(cs.vi_do)) * COS(RADIANS(cs.kinh_do) - RADIANS(@kinh_do_khach)) + SIN(RADIANS(@vi_do_khach)) * SIN(RADIANS(cs.vi_do)))
-                    END
-                ), 2)
-            ELSE 999999 END ASC,
-            ISNULL(cs.da_lien_ket, 0) DESC,
-            cs.id ASC;
+            CASE WHEN @vi_do_khach IS NOT NULL AND @kinh_do_khach IS NOT NULL THEN ISNULL(khoang_cach_km, 999999) ELSE 999999 END ASC,
+            ISNULL(da_lien_ket, 0) DESC,
+            id ASC
+        OFFSET @offset ROWS
+        FETCH NEXT @fetch ROWS ONLY;
     END TRY
     BEGIN CATCH
         ;THROW;
@@ -8433,7 +8251,29 @@ BEGIN
             cs.gio_dong_cua,
             cs.tien_ich,
             cs.mo_ta,
+            ISNULL(cs.loai_san_chinh, N'Bóng Đá') AS loai_san_chinh,
             cs.ma_chu_san,
+            ISNULL(cs.da_lien_ket, CASE WHEN cs.ma_chu_san IS NOT NULL THEN 1 ELSE 0 END) AS da_lien_ket,
+            cs.ma_goi_dich_vu,
+            cs.ngay_het_han_goi,
+            gdv.ma_goi,
+            gdv.ten_goi,
+            gdv.gia_thang AS gia_goi_thang,
+            gdv.so_san_toi_da,
+            ISNULL(gdv.co_dashboard_chu_san, 1) AS co_dashboard_chu_san,
+            ISNULL(gdv.co_bao_cao_doanh_thu, 1) AS co_bao_cao_doanh_thu,
+            ISNULL(gdv.co_man_hinh_quay_pos, CASE WHEN cs.ma_goi_dich_vu IS NULL THEN 1 ELSE 0 END) AS co_man_hinh_quay_pos,
+            ISNULL(gdv.co_voucher, CASE WHEN cs.ma_goi_dich_vu IS NULL THEN 1 ELSE 0 END) AS co_voucher,
+            ISNULL(cs.che_do_thanh_toan, 'SAN_THU_HO') AS che_do_thanh_toan,
+            ISNULL(cs.ty_le_phi_san, 0) AS ty_le_phi_san,
+            cs.ten_ngan_hang,
+            cs.ma_bin_ngan_hang,
+            cs.so_tai_khoan,
+            cs.ten_chu_tai_khoan,
+            CASE WHEN cs.payos_client_id IS NOT NULL AND LTRIM(RTRIM(cs.payos_client_id)) <> ''
+                  AND cs.payos_api_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_api_key)) <> ''
+                  AND cs.payos_checksum_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_checksum_key)) <> ''
+                 THEN 1 ELSE 0 END AS da_cau_hinh_payos_rieng,
             cs.trang_thai,
             cs.ngay_tao,
             ISNULL(nd.ho_ten, N'Chưa phân công') AS ten_chu_san,
@@ -8441,6 +8281,7 @@ BEGIN
             ISNULL(nd.so_dien_thoai, cs.so_dien_thoai) AS sdt_chu_san
         FROM Co_So cs
         LEFT JOIN Nguoi_Dung nd ON cs.ma_chu_san = nd.id
+        LEFT JOIN Goi_Dich_Vu gdv ON cs.ma_goi_dich_vu = gdv.id
         WHERE cs.id = @id;
 
         -- 2. Danh sách các sân thi đấu con thuộc cơ sở này
@@ -8538,6 +8379,16 @@ BEGIN
             IF NOT EXISTS (SELECT 1 FROM Co_So WHERE id = @id)
             BEGIN
                 ;THROW 50066, N'Cơ sở thể thao không tồn tại.', 1;
+            END;
+
+            IF @gio_mo_cua IS NOT NULL AND @gio_dong_cua IS NOT NULL
+            BEGIN
+                DECLARE @t_mo TIME = CAST(CASE WHEN @gio_mo_cua = '24:00' THEN '23:59:59' ELSE @gio_mo_cua + ':00' END AS TIME);
+                DECLARE @t_dong TIME = CAST(CASE WHEN @gio_dong_cua IN ('24:00', '23:59') THEN '23:59:59' ELSE @gio_dong_cua + ':00' END AS TIME);
+                IF @t_mo >= @t_dong
+                BEGIN
+                    ;THROW 50067, N'Giờ mở cửa phải sớm hơn giờ đóng cửa trong ngày.', 1;
+                END;
             END;
 
             UPDATE Co_So
@@ -8852,7 +8703,9 @@ CREATE OR ALTER PROCEDURE dbo.sp_GuiYeuCauChuSan
     @ho_ten NVARCHAR(100),
     @so_dien_thoai VARCHAR(20),
     @email VARCHAR(255) = NULL,
-    @ghi_chu_xac_minh NVARCHAR(500) = NULL
+    @ghi_chu_xac_minh NVARCHAR(500) = NULL,
+    @ma_goi_dich_vu INT = NULL,
+    @ma_goi VARCHAR(30) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -8873,6 +8726,12 @@ BEGIN
             SELECT @db_email = email FROM Nguoi_Dung WHERE id = @ma_nguoi_dung;
             DECLARE @canonical_email VARCHAR(255) = ISNULL(NULLIF(LTRIM(RTRIM(@db_email)), ''), @email);
 
+            DECLARE @resolved_goi_id INT = @ma_goi_dich_vu;
+            IF @resolved_goi_id IS NULL AND @ma_goi IS NOT NULL AND LTRIM(RTRIM(@ma_goi)) <> ''
+            BEGIN
+                SELECT TOP 1 @resolved_goi_id = id FROM Goi_Dich_Vu WHERE ma_goi = LTRIM(RTRIM(@ma_goi));
+            END;
+
             IF EXISTS (
                 SELECT 1 FROM Yeu_Cau_Chu_San
                 WHERE ma_co_so = @ma_co_so
@@ -8883,10 +8742,10 @@ BEGIN
                 ;THROW 50074, N'Bạn đã gửi yêu cầu xác minh cho cơ sở này và đang chờ Admin duyệt.', 1;
             END;
 
-            INSERT INTO Yeu_Cau_Chu_San (ma_co_so, ma_nguoi_dung, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, trang_thai)
-            VALUES (@ma_co_so, @ma_nguoi_dung, @ho_ten, @so_dien_thoai, @canonical_email, @ghi_chu_xac_minh, 'CHO_DUYET');
+            INSERT INTO Yeu_Cau_Chu_San (ma_co_so, ma_nguoi_dung, ma_goi_dich_vu, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, trang_thai)
+            VALUES (@ma_co_so, @ma_nguoi_dung, @resolved_goi_id, @ho_ten, @so_dien_thoai, @canonical_email, @ghi_chu_xac_minh, 'CHO_DUYET');
 
-            SELECT SCOPE_IDENTITY() AS id, @canonical_email AS email, N'Đã gửi yêu cầu xác nhận quyền Chủ sân thành công!' AS message;
+            SELECT SCOPE_IDENTITY() AS id, @canonical_email AS email, @resolved_goi_id AS ma_goi_dich_vu, N'Đã gửi yêu cầu xác nhận quyền Chủ sân thành công!' AS message;
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
@@ -8912,6 +8771,10 @@ BEGIN
             cs.dia_chi,
             cs.tinh_thanh,
             yc.ma_nguoi_dung,
+            yc.ma_goi_dich_vu,
+            gdv.ma_goi,
+            gdv.ten_goi,
+            gdv.gia_thang,
             yc.ho_ten,
             yc.so_dien_thoai,
             yc.email,
@@ -8920,6 +8783,7 @@ BEGIN
             yc.ngay_tao
         FROM Yeu_Cau_Chu_San yc
         INNER JOIN Co_So cs ON yc.ma_co_so = cs.id
+        LEFT JOIN Goi_Dich_Vu gdv ON yc.ma_goi_dich_vu = gdv.id
         WHERE (@trang_thai IS NULL OR @trang_thai = 'ALL' OR yc.trang_thai = @trang_thai)
         ORDER BY yc.ngay_tao DESC;
     END TRY
@@ -8934,14 +8798,16 @@ GO
 -- =====================================================================
 CREATE OR ALTER PROCEDURE dbo.sp_DuyetYeuCauChuSan
     @id INT,
-    @trang_thai VARCHAR(30)
+    @trang_thai VARCHAR(30),
+    @ma_goi_dich_vu INT = NULL,
+    @so_thang INT = 1
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
-            DECLARE @ma_co_so INT, @ma_nguoi_dung INT, @email_yc VARCHAR(255);
-            SELECT @ma_co_so = ma_co_so, @ma_nguoi_dung = ma_nguoi_dung, @email_yc = email
+            DECLARE @ma_co_so INT, @ma_nguoi_dung INT, @email_yc VARCHAR(255), @goi_yc INT;
+            SELECT @ma_co_so = ma_co_so, @ma_nguoi_dung = ma_nguoi_dung, @email_yc = email, @goi_yc = ma_goi_dich_vu
             FROM Yeu_Cau_Chu_San WHERE id = @id;
 
             IF @ma_co_so IS NULL
@@ -8960,13 +8826,32 @@ BEGIN
 
             UPDATE Yeu_Cau_Chu_San SET trang_thai = @trang_thai WHERE id = @id;
 
-            -- Nếu duyệt: Gắn chủ sân và nâng cấp cơ sở thành Nhóm 1 (da_lien_ket = 1)
+            -- Nếu duyệt: Gắn chủ sân, nâng cấp cơ sở thành Nhóm 1 (da_lien_ket = 1) và kích hoạt gói dịch vụ
             IF @trang_thai = 'DA_DUYET'
             BEGIN
+                DECLARE @target_goi_id INT = ISNULL(@ma_goi_dich_vu, @goi_yc);
+                IF @target_goi_id IS NULL
+                BEGIN
+                    SELECT TOP 1 @target_goi_id = id FROM Goi_Dich_Vu ORDER BY thu_tu ASC, id ASC;
+                END;
+
+                DECLARE @months INT = CASE WHEN @so_thang IS NULL OR @so_thang < 0 THEN 1 ELSE @so_thang END;
+                DECLARE @exp_date DATETIME = CASE WHEN @months = 0 THEN NULL ELSE DATEADD(MONTH, @months, GETDATE()) END;
+                DECLARE @gia_goi DECIMAL(12, 0) = 0;
+                SELECT @gia_goi = ISNULL(gia_thang, 0) * CASE WHEN @months = 0 THEN 1 ELSE @months END FROM Goi_Dich_Vu WHERE id = @target_goi_id;
+
                 UPDATE Co_So
                 SET da_lien_ket = 1,
-                    ma_chu_san = ISNULL(@ma_nguoi_dung, ma_chu_san)
+                    ma_chu_san = ISNULL(@ma_nguoi_dung, ma_chu_san),
+                    ma_goi_dich_vu = ISNULL(@target_goi_id, ma_goi_dich_vu),
+                    ngay_het_han_goi = @exp_date
                 WHERE id = @ma_co_so;
+
+                IF @target_goi_id IS NOT NULL
+                BEGIN
+                    INSERT INTO Lich_Su_Cap_Goi_Co_So (ma_co_so, ma_goi_dich_vu, so_thang, so_tien, tu_ngay, den_ngay, ghi_chu)
+                    VALUES (@ma_co_so, @target_goi_id, @months, @gia_goi, GETDATE(), @exp_date, N'Kích hoạt gói khi Admin duyệt yêu cầu Chủ sân');
+                END;
 
                 -- Nâng quyền tài khoản lên CHU_SAN (giữ nguyên nếu đã là ADMIN)
                 IF @ma_nguoi_dung IS NOT NULL
@@ -9048,7 +8933,8 @@ GO
 -- =====================================================================
 CREATE OR ALTER PROCEDURE dbo.sp_LayKhachHangTheoChuSan
     @ma_chu_san INT = NULL,
-    @tu_khoa NVARCHAR(100) = NULL
+    @tu_khoa NVARCHAR(100) = NULL,
+    @ma_co_so INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -9056,6 +8942,7 @@ BEGIN
         SELECT 
             nd.id,
             nd.ho_ten,
+            nd.ten_dang_nhap,
             nd.email,
             nd.so_dien_thoai,
             nd.dia_chi,
@@ -9068,12 +8955,14 @@ BEGIN
         INNER JOIN San s ON d.ma_san = s.id
         INNER JOIN Co_So cs ON s.ma_co_so = cs.id
         WHERE (@ma_chu_san IS NULL OR @ma_chu_san = 0 OR cs.ma_chu_san = @ma_chu_san)
+          AND (@ma_co_so IS NULL OR @ma_co_so = 0 OR cs.id = @ma_co_so)
           AND d.trang_thai NOT IN ('DA_HUY')
           AND (@tu_khoa IS NULL OR LTRIM(RTRIM(@tu_khoa)) = '' 
                OR nd.ho_ten LIKE N'%' + @tu_khoa + N'%' 
                OR nd.so_dien_thoai LIKE N'%' + @tu_khoa + N'%'
-               OR nd.email LIKE N'%' + @tu_khoa + N'%')
-        GROUP BY nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.dia_chi, nd.anh_dai_dien
+               OR ISNULL(nd.email, '') LIKE N'%' + @tu_khoa + N'%'
+               OR ISNULL(nd.ten_dang_nhap, N'') LIKE N'%' + @tu_khoa + N'%')
+        GROUP BY nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, nd.dia_chi, nd.anh_dai_dien
         ORDER BY MAX(d.ngay_da) DESC, COUNT(DISTINCT d.id) DESC;
     END TRY
     BEGIN CATCH
@@ -9106,5 +8995,698 @@ BEGIN
 END;
 GO
 
-PRINT N'✅ ĐÃ CÀI ĐẶT THÀNH CÔNG TOÀN BỘ 165 STORED PROCEDURES CHO QuanLySanBong!';
+-- =====================================================================
+-- 166. THỦ TỤC THỐNG KÊ BẢN ĐỒ 3 MIỀN & 63 TỈNH THÀNH (dbo.sp_LayDuLieuBanDoTongHop)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_LayDuLieuBanDoTongHop
+    @loai_san_chinh NVARCHAR(100) = NULL,
+    @da_lien_ket BIT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        -- 1. Thống kê 3 miền (Bắc - Trung - Nam) với tọa độ trung tâm miền
+        SELECT
+            t.vung_mien,
+            CASE t.vung_mien
+                WHEN N'Miền Bắc' THEN CAST(21.0285 AS DECIMAL(10,6))
+                WHEN N'Miền Trung' THEN CAST(16.0544 AS DECIMAL(10,6))
+                WHEN N'Miền Nam' THEN CAST(10.8231 AS DECIMAL(10,6))
+                ELSE AVG(CAST(t.vi_do AS DECIMAL(10,6)))
+            END AS vi_do,
+            CASE t.vung_mien
+                WHEN N'Miền Bắc' THEN CAST(105.8542 AS DECIMAL(11,6))
+                WHEN N'Miền Trung' THEN CAST(108.2022 AS DECIMAL(11,6))
+                WHEN N'Miền Nam' THEN CAST(106.6297 AS DECIMAL(11,6))
+                ELSE AVG(CAST(t.kinh_do AS DECIMAL(11,6)))
+            END AS kinh_do,
+            COUNT(DISTINCT cs.id) AS so_co_so,
+            SUM(CASE WHEN cs.id IS NOT NULL AND (ISNULL(cs.da_lien_ket, 0) = 1 OR cs.ma_chu_san IS NOT NULL) THEN 1 ELSE 0 END) AS so_doi_tac
+        FROM Tinh_Thanh t
+        LEFT JOIN Co_So cs ON cs.trang_thai = 1
+            AND cs.tinh_thanh LIKE N'%' + t.ten_ngan + N'%'
+            AND (@loai_san_chinh IS NULL OR @loai_san_chinh = 'ALL' OR cs.loai_san_chinh = @loai_san_chinh)
+            AND (@da_lien_ket IS NULL OR ISNULL(cs.da_lien_ket, 0) = @da_lien_ket)
+        GROUP BY t.vung_mien;
+
+        -- 2. Danh sách 63 tỉnh/thành kèm số sân tương ứng
+        SELECT
+            t.id, t.ten_tinh, t.ten_ngan, t.vung_mien, t.vi_do, t.kinh_do,
+            COUNT(DISTINCT cs.id) AS so_co_so_trong_tinh,
+            SUM(CASE WHEN cs.id IS NOT NULL AND (ISNULL(cs.da_lien_ket, 0) = 1 OR cs.ma_chu_san IS NOT NULL) THEN 1 ELSE 0 END) AS so_doi_tac
+        FROM Tinh_Thanh t
+        LEFT JOIN Co_So cs ON cs.trang_thai = 1
+            AND cs.tinh_thanh LIKE N'%' + t.ten_ngan + N'%'
+            AND (@loai_san_chinh IS NULL OR @loai_san_chinh = 'ALL' OR cs.loai_san_chinh = @loai_san_chinh)
+            AND (@da_lien_ket IS NULL OR ISNULL(cs.da_lien_ket, 0) = @da_lien_ket)
+        GROUP BY t.id, t.ten_tinh, t.ten_ngan, t.vung_mien, t.vi_do, t.kinh_do
+        ORDER BY COUNT(DISTINCT cs.id) DESC, t.id ASC;
+
+        -- 3. Thống kê theo môn thể thao
+        SELECT
+            ISNULL(cs.loai_san_chinh, N'Bóng Đá') AS loai_san_chinh,
+            COUNT(*) AS so_co_so
+        FROM Co_So cs
+        WHERE cs.trang_thai = 1
+          AND (@da_lien_ket IS NULL OR ISNULL(cs.da_lien_ket, 0) = @da_lien_ket)
+        GROUP BY ISNULL(cs.loai_san_chinh, N'Bóng Đá')
+        ORDER BY COUNT(*) DESC;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 167. LẤY CẤU HÌNH THANH TOÁN & NGÂN HÀNG CỦA CƠ SỞ (dbo.sp_LayCauHinhThanhToanCoSo)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_LayCauHinhThanhToanCoSo
+    @ma_co_so INT = NULL,
+    @ma_san INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        DECLARE @target_co_so INT = @ma_co_so;
+        IF @target_co_so IS NULL AND @ma_san IS NOT NULL
+        BEGIN
+            SELECT TOP 1 @target_co_so = ma_co_so FROM San WHERE id = @ma_san;
+        END;
+
+        SELECT TOP 1
+            cs.id AS ma_co_so,
+            cs.ten_co_so,
+            cs.ma_chu_san,
+            ISNULL(cs.che_do_thanh_toan, 'SAN_THU_HO') AS che_do_thanh_toan,
+            ISNULL(cs.ty_le_phi_san, 0) AS ty_le_phi_san,
+            cs.ten_ngan_hang,
+            cs.ma_bin_ngan_hang,
+            cs.so_tai_khoan,
+            cs.ten_chu_tai_khoan,
+            cs.payos_client_id,
+            cs.payos_api_key,
+            cs.payos_checksum_key,
+            CASE WHEN cs.payos_client_id IS NOT NULL AND LTRIM(RTRIM(cs.payos_client_id)) <> ''
+                  AND cs.payos_api_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_api_key)) <> ''
+                  AND cs.payos_checksum_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_checksum_key)) <> ''
+                 THEN 1 ELSE 0 END AS da_cau_hinh_payos_rieng
+        FROM Co_So cs
+        WHERE cs.id = @target_co_so;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 168. CẬP NHẬT CẤU HÌNH THANH TOÁN & NGÂN HÀNG CƠ SỞ (dbo.sp_CapNhatCauHinhThanhToanCoSo)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_CapNhatCauHinhThanhToanCoSo
+    @ma_co_so INT,
+    @che_do_thanh_toan VARCHAR(20) = 'SAN_THU_HO',
+    @ty_le_phi_san DECIMAL(5, 2) = NULL,
+    @ten_ngan_hang NVARCHAR(100) = NULL,
+    @ma_bin_ngan_hang VARCHAR(20) = NULL,
+    @so_tai_khoan VARCHAR(50) = NULL,
+    @ten_chu_tai_khoan NVARCHAR(100) = NULL,
+    @payos_client_id NVARCHAR(120) = NULL,
+    @payos_api_key NVARCHAR(120) = NULL,
+    @payos_checksum_key NVARCHAR(120) = NULL,
+    @xoa_payos_key BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+            IF NOT EXISTS (SELECT 1 FROM Co_So WHERE id = @ma_co_so)
+            BEGIN
+                ;THROW 50070, N'Không tìm thấy cơ sở thể thao tương ứng.', 1;
+            END;
+
+            IF @che_do_thanh_toan NOT IN ('SAN_THU_HO', 'PAYOS_RIENG')
+                SET @che_do_thanh_toan = 'SAN_THU_HO';
+
+            UPDATE Co_So
+            SET che_do_thanh_toan = @che_do_thanh_toan,
+                ty_le_phi_san = CASE WHEN @ty_le_phi_san IS NOT NULL THEN @ty_le_phi_san ELSE ty_le_phi_san END,
+                ten_ngan_hang = CASE WHEN @ten_ngan_hang IS NOT NULL THEN NULLIF(LTRIM(RTRIM(@ten_ngan_hang)), N'') ELSE ten_ngan_hang END,
+                ma_bin_ngan_hang = CASE WHEN @ma_bin_ngan_hang IS NOT NULL THEN NULLIF(LTRIM(RTRIM(@ma_bin_ngan_hang)), '') ELSE ma_bin_ngan_hang END,
+                so_tai_khoan = CASE WHEN @so_tai_khoan IS NOT NULL THEN NULLIF(LTRIM(RTRIM(@so_tai_khoan)), '') ELSE so_tai_khoan END,
+                ten_chu_tai_khoan = CASE WHEN @ten_chu_tai_khoan IS NOT NULL THEN NULLIF(LTRIM(RTRIM(@ten_chu_tai_khoan)), N'') ELSE ten_chu_tai_khoan END,
+                payos_client_id = CASE
+                    WHEN @xoa_payos_key = 1 THEN NULL
+                    WHEN @payos_client_id IS NOT NULL AND LTRIM(RTRIM(@payos_client_id)) <> '' THEN LTRIM(RTRIM(@payos_client_id))
+                    ELSE payos_client_id
+                END,
+                payos_api_key = CASE
+                    WHEN @xoa_payos_key = 1 THEN NULL
+                    WHEN @payos_api_key IS NOT NULL AND LTRIM(RTRIM(@payos_api_key)) <> '' THEN LTRIM(RTRIM(@payos_api_key))
+                    ELSE payos_api_key
+                END,
+                payos_checksum_key = CASE
+                    WHEN @xoa_payos_key = 1 THEN NULL
+                    WHEN @payos_checksum_key IS NOT NULL AND LTRIM(RTRIM(@payos_checksum_key)) <> '' THEN LTRIM(RTRIM(@payos_checksum_key))
+                    ELSE payos_checksum_key
+                END
+            WHERE id = @ma_co_so;
+
+            EXEC dbo.sp_LayCauHinhThanhToanCoSo @ma_co_so = @ma_co_so;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 169. THỐNG KÊ ĐỐI SOÁT & LỊCH SỬ RÚT TIỀN CHỦ SÂN (dbo.sp_LayTongQuanDoiSoatChuSan)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_LayTongQuanDoiSoatChuSan
+    @ma_chu_san INT = NULL,
+    @ma_co_so INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        -- 1. Tổng hợp số dư & doanh thu theo kênh thu
+        SELECT
+            ISNULL(SUM(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND (ISNULL(tt.kenh_thu, CASE WHEN tt.phuong_thuc = 'TIEN_MAT' THEN 'TAI_SAN' ELSE 'SAN_THU_HO' END) IN ('PAYOS_RIENG', 'TAI_SAN'))
+                THEN tt.so_tien ELSE 0 END), 0) AS doanh_thu_truc_tiep,
+            ISNULL(SUM(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND ISNULL(tt.kenh_thu, CASE WHEN tt.phuong_thuc = 'TIEN_MAT' THEN 'TAI_SAN' ELSE 'SAN_THU_HO' END) = 'SAN_THU_HO'
+                THEN tt.so_tien ELSE 0 END), 0) AS tong_san_thu_ho,
+            ISNULL(SUM(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                THEN ISNULL(tt.so_tien_phi_san, 0) ELSE 0 END), 0) AS tong_phi_san,
+            ISNULL(SUM(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                 AND ISNULL(tt.trang_thai_doi_soat, 'CHUA_DOI_SOAT') = 'CHUA_DOI_SOAT'
+                THEN ISNULL(tt.so_tien_chu_san, tt.so_tien) ELSE 0 END), 0) AS so_du_kha_dung,
+            ISNULL(SUM(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                 AND tt.trang_thai_doi_soat = 'CHO_CHI_TRA'
+                THEN ISNULL(tt.so_tien_chu_san, tt.so_tien) ELSE 0 END), 0) AS dang_cho_chi_tra,
+            ISNULL(SUM(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                 AND tt.trang_thai_doi_soat = 'DA_CHI_TRA'
+                THEN ISNULL(tt.so_tien_chu_san, tt.so_tien) ELSE 0 END), 0) AS da_chi_tra,
+            COUNT(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                 AND ISNULL(tt.trang_thai_doi_soat, 'CHUA_DOI_SOAT') = 'CHUA_DOI_SOAT'
+                THEN 1 ELSE NULL END) AS so_giao_dich_chua_rut
+        FROM Thanh_Toan tt
+        LEFT JOIN Don_Dat_San d ON tt.ma_don_dat = d.id
+        LEFT JOIN San s ON d.ma_san = s.id
+        LEFT JOIN Co_So cs ON ISNULL(tt.ma_co_so, s.ma_co_so) = cs.id
+        WHERE (@ma_chu_san IS NULL OR @ma_chu_san = 0 OR cs.ma_chu_san = @ma_chu_san)
+          AND (@ma_co_so IS NULL OR @ma_co_so = 0 OR ISNULL(tt.ma_co_so, s.ma_co_so) = @ma_co_so);
+
+        -- 2. Danh sách các yêu cầu rút tiền
+        SELECT
+            yc.id,
+            yc.ma_chu_san,
+            yc.ma_co_so,
+            nd.ho_ten AS ten_chu_san,
+            nd.so_dien_thoai AS sdt_chu_san,
+            cs.ten_co_so,
+            yc.tong_doanh_thu,
+            yc.phi_san,
+            yc.so_tien_rut,
+            yc.ten_ngan_hang,
+            yc.ma_bin_ngan_hang,
+            yc.so_tai_khoan,
+            yc.ten_chu_tai_khoan,
+            yc.trang_thai,
+            yc.ma_giao_dich_chi,
+            yc.ghi_chu_chu_san,
+            yc.ghi_chu_admin,
+            yc.ngay_tao,
+            yc.ngay_xu_ly
+        FROM Yeu_Cau_Rut_Tien yc
+        LEFT JOIN Nguoi_Dung nd ON yc.ma_chu_san = nd.id
+        LEFT JOIN Co_So cs ON yc.ma_co_so = cs.id
+        WHERE (@ma_chu_san IS NULL OR @ma_chu_san = 0 OR yc.ma_chu_san = @ma_chu_san)
+          AND (@ma_co_so IS NULL OR @ma_co_so = 0 OR yc.ma_co_so = @ma_co_so)
+        ORDER BY
+            CASE WHEN yc.trang_thai = 'CHO_DUYET' THEN 0 ELSE 1 END,
+            yc.ngay_tao DESC,
+            yc.id DESC;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 170. CHỦ SÂN TẠO YÊU CẦU RÚT TIỀN TỪ VÍ THU HỘ SÀN (dbo.sp_TaoYeuCauRutTien)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_TaoYeuCauRutTien
+    @ma_chu_san INT,
+    @ma_co_so INT = NULL,
+    @ghi_chu_chu_san NVARCHAR(255) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+            DECLARE @ten_nh NVARCHAR(100), @bin_nh VARCHAR(20), @stk VARCHAR(50), @chu_tk NVARCHAR(100);
+
+            SELECT TOP 1
+                @ma_co_so = ISNULL(@ma_co_so, cs.id),
+                @ten_nh = cs.ten_ngan_hang,
+                @bin_nh = cs.ma_bin_ngan_hang,
+                @stk = cs.so_tai_khoan,
+                @chu_tk = cs.ten_chu_tai_khoan
+            FROM Co_So cs
+            WHERE (@ma_co_so IS NOT NULL AND cs.id = @ma_co_so)
+               OR (@ma_co_so IS NULL AND cs.ma_chu_san = @ma_chu_san)
+            ORDER BY cs.id ASC;
+
+            IF @stk IS NULL OR LTRIM(RTRIM(@stk)) = '' OR @ten_nh IS NULL OR LTRIM(RTRIM(@ten_nh)) = '' OR @chu_tk IS NULL OR LTRIM(RTRIM(@chu_tk)) = ''
+            BEGIN
+                ;THROW 50071, N'Vui lòng cập nhật đầy đủ Ngân hàng, Số tài khoản và Tên chủ tài khoản trước khi gửi yêu cầu rút tiền.', 1;
+            END;
+
+            DECLARE @tong_doanh_thu DECIMAL(12, 2) = 0;
+            DECLARE @tong_phi DECIMAL(12, 2) = 0;
+            DECLARE @so_tien_rut DECIMAL(12, 2) = 0;
+
+            SELECT
+                @tong_doanh_thu = ISNULL(SUM(tt.so_tien), 0),
+                @tong_phi = ISNULL(SUM(ISNULL(tt.so_tien_phi_san, 0)), 0),
+                @so_tien_rut = ISNULL(SUM(ISNULL(tt.so_tien_chu_san, tt.so_tien)), 0)
+            FROM Thanh_Toan tt
+            LEFT JOIN Don_Dat_San d ON tt.ma_don_dat = d.id
+            LEFT JOIN San s ON d.ma_san = s.id
+            LEFT JOIN Co_So cs ON ISNULL(tt.ma_co_so, s.ma_co_so) = cs.id
+            WHERE tt.trang_thai_gd = 'THANH_CONG'
+              AND ISNULL(tt.kenh_thu, CASE WHEN tt.phuong_thuc = 'TIEN_MAT' THEN 'TAI_SAN' ELSE 'SAN_THU_HO' END) = 'SAN_THU_HO'
+              AND ISNULL(tt.trang_thai_doi_soat, 'CHUA_DOI_SOAT') = 'CHUA_DOI_SOAT'
+              AND tt.ma_yeu_cau_rut IS NULL
+              AND cs.ma_chu_san = @ma_chu_san
+              AND (@ma_co_so IS NULL OR ISNULL(tt.ma_co_so, s.ma_co_so) = @ma_co_so);
+
+            IF @so_tien_rut <= 0
+            BEGIN
+                ;THROW 50072, N'Số dư thu hộ khả dụng hiện bằng 0 đ, chưa có giao dịch nào cần rút.', 1;
+            END;
+
+            INSERT INTO Yeu_Cau_Rut_Tien (
+                ma_chu_san, ma_co_so, tong_doanh_thu, phi_san, so_tien_rut,
+                ten_ngan_hang, ma_bin_ngan_hang, so_tai_khoan, ten_chu_tai_khoan,
+                trang_thai, ghi_chu_chu_san, ngay_tao
+            )
+            VALUES (
+                @ma_chu_san, @ma_co_so, @tong_doanh_thu, @tong_phi, @so_tien_rut,
+                @ten_nh, @bin_nh, @stk, @chu_tk,
+                'CHO_DUYET', @ghi_chu_chu_san, GETDATE()
+            );
+
+            DECLARE @new_req_id INT = SCOPE_IDENTITY();
+
+            UPDATE tt
+            SET tt.trang_thai_doi_soat = 'CHO_CHI_TRA',
+                tt.ma_yeu_cau_rut = @new_req_id
+            FROM Thanh_Toan tt
+            LEFT JOIN Don_Dat_San d ON tt.ma_don_dat = d.id
+            LEFT JOIN San s ON d.ma_san = s.id
+            LEFT JOIN Co_So cs ON ISNULL(tt.ma_co_so, s.ma_co_so) = cs.id
+            WHERE tt.trang_thai_gd = 'THANH_CONG'
+              AND ISNULL(tt.kenh_thu, CASE WHEN tt.phuong_thuc = 'TIEN_MAT' THEN 'TAI_SAN' ELSE 'SAN_THU_HO' END) = 'SAN_THU_HO'
+              AND ISNULL(tt.trang_thai_doi_soat, 'CHUA_DOI_SOAT') = 'CHUA_DOI_SOAT'
+              AND tt.ma_yeu_cau_rut IS NULL
+              AND cs.ma_chu_san = @ma_chu_san
+              AND (@ma_co_so IS NULL OR ISNULL(tt.ma_co_so, s.ma_co_so) = @ma_co_so);
+
+            SELECT * FROM Yeu_Cau_Rut_Tien WHERE id = @new_req_id;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 171. ADMIN DUYỆT & XÁC NHẬN CHI TRẢ RÚT TIỀN CHỦ SÂN (dbo.sp_XuLyYeuCauRutTien)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_XuLyYeuCauRutTien
+    @id INT,
+    @trang_thai VARCHAR(30),
+    @ma_giao_dich_chi VARCHAR(100) = NULL,
+    @ghi_chu_admin NVARCHAR(255) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+            IF NOT EXISTS (SELECT 1 FROM Yeu_Cau_Rut_Tien WHERE id = @id)
+            BEGIN
+                ;THROW 50073, N'Không tìm thấy yêu cầu rút tiền tương ứng.', 1;
+            END;
+
+            IF @trang_thai NOT IN ('DA_CHUYEN_KHOAN', 'TU_CHOI')
+            BEGIN
+                ;THROW 50074, N'Trạng thái xử lý không hợp lệ.', 1;
+            END;
+
+            UPDATE Yeu_Cau_Rut_Tien
+            SET trang_thai = @trang_thai,
+                ma_giao_dich_chi = ISNULL(@ma_giao_dich_chi, ma_giao_dich_chi),
+                ghi_chu_admin = ISNULL(@ghi_chu_admin, ghi_chu_admin),
+                ngay_xu_ly = GETDATE()
+            WHERE id = @id;
+
+            IF @trang_thai = 'DA_CHUYEN_KHOAN'
+            BEGIN
+                UPDATE Thanh_Toan
+                SET trang_thai_doi_soat = 'DA_CHI_TRA'
+                WHERE ma_yeu_cau_rut = @id;
+            END
+            ELSE IF @trang_thai = 'TU_CHOI'
+            BEGIN
+                UPDATE Thanh_Toan
+                SET trang_thai_doi_soat = 'CHUA_DOI_SOAT',
+                    ma_yeu_cau_rut = NULL
+                WHERE ma_yeu_cau_rut = @id;
+            END;
+
+            SELECT * FROM Yeu_Cau_Rut_Tien WHERE id = @id;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 172. DANH SÁCH CẤU HÌNH THANH TOÁN CÁC CƠ SỞ ĐỐI TÁC (dbo.sp_LayDanhSachCauHinhThanhToanCoSo)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_LayDanhSachCauHinhThanhToanCoSo
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        SELECT
+            cs.id AS ma_co_so,
+            cs.ten_co_so,
+            cs.tinh_thanh,
+            cs.ma_chu_san,
+            nd.ho_ten AS ten_chu_san,
+            nd.email AS email_chu_san,
+            ISNULL(cs.che_do_thanh_toan, 'SAN_THU_HO') AS che_do_thanh_toan,
+            ISNULL(cs.ty_le_phi_san, 0) AS ty_le_phi_san,
+            cs.ten_ngan_hang,
+            cs.ma_bin_ngan_hang,
+            cs.so_tai_khoan,
+            cs.ten_chu_tai_khoan,
+            CASE WHEN cs.payos_client_id IS NOT NULL AND LTRIM(RTRIM(cs.payos_client_id)) <> ''
+                  AND cs.payos_api_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_api_key)) <> ''
+                  AND cs.payos_checksum_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_checksum_key)) <> ''
+                 THEN 1 ELSE 0 END AS da_cau_hinh_payos_rieng
+        FROM Co_So cs
+        LEFT JOIN Nguoi_Dung nd ON cs.ma_chu_san = nd.id
+        WHERE cs.trang_thai = 1
+          AND (ISNULL(cs.da_lien_ket, 0) = 1 OR cs.ma_chu_san IS NOT NULL)
+        ORDER BY cs.id ASC;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 173. LẤY DANH SÁCH GÓI DỊCH VỤ PHẦN MỀM CHỦ SÂN (dbo.sp_LayDanhSachGoiDichVu)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_LayDanhSachGoiDichVu
+    @chi_hien_dang_bat BIT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        SELECT
+            id,
+            ma_goi,
+            ten_goi,
+            mo_ta_ngan,
+            gia_thang,
+            so_san_toi_da,
+            co_dashboard_chu_san,
+            co_bao_cao_doanh_thu,
+            co_man_hinh_quay_pos,
+            co_voucher,
+            danh_sach_tinh_nang,
+            noi_bat,
+            thu_tu,
+            trang_thai,
+            ngay_tao
+        FROM Goi_Dich_Vu
+        WHERE (@chi_hien_dang_bat = 0 OR trang_thai = 1)
+        ORDER BY thu_tu ASC, id ASC;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 174. CẬP NHẬT THÔNG TIN GÓI DỊCH VỤ PHẦN MỀM (dbo.sp_SuaGoiDichVu)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_SuaGoiDichVu
+    @id INT,
+    @ten_goi NVARCHAR(120),
+    @mo_ta_ngan NVARCHAR(300) = NULL,
+    @gia_thang DECIMAL(12, 0),
+    @so_san_toi_da INT = NULL,
+    @co_dashboard_chu_san BIT = 1,
+    @co_bao_cao_doanh_thu BIT = 1,
+    @co_man_hinh_quay_pos BIT = 0,
+    @co_voucher BIT = 0,
+    @danh_sach_tinh_nang NVARCHAR(MAX) = NULL,
+    @noi_bat BIT = 0,
+    @thu_tu INT = 1,
+    @trang_thai BIT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        IF NOT EXISTS (SELECT 1 FROM Goi_Dich_Vu WHERE id = @id)
+        BEGIN
+            ;THROW 50080, N'Gói dịch vụ không tồn tại.', 1;
+        END;
+
+        UPDATE Goi_Dich_Vu
+        SET ten_goi = @ten_goi,
+            mo_ta_ngan = @mo_ta_ngan,
+            gia_thang = @gia_thang,
+            so_san_toi_da = CASE WHEN @so_san_toi_da IS NULL OR @so_san_toi_da <= 0 THEN NULL ELSE @so_san_toi_da END,
+            co_dashboard_chu_san = @co_dashboard_chu_san,
+            co_bao_cao_doanh_thu = @co_bao_cao_doanh_thu,
+            co_man_hinh_quay_pos = @co_man_hinh_quay_pos,
+            co_voucher = @co_voucher,
+            danh_sach_tinh_nang = @danh_sach_tinh_nang,
+            noi_bat = @noi_bat,
+            thu_tu = @thu_tu,
+            trang_thai = @trang_thai
+        WHERE id = @id;
+
+        SELECT * FROM Goi_Dich_Vu WHERE id = @id;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 175. DANH SÁCH CƠ SỞ ĐỐI TÁC & GÓI DỊCH VỤ + LỊCH SỬ CẤP GÓI (dbo.sp_LayDanhSachCoSoGoiDichVu)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_LayDanhSachCoSoGoiDichVu
+    @tu_khoa NVARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        -- Recordset 1: Danh sách cơ sở đối tác và gói phần mềm đang dùng
+        SELECT
+            cs.id AS ma_co_so,
+            cs.ten_co_so,
+            cs.dia_chi,
+            cs.tinh_thanh,
+            cs.ma_chu_san,
+            ISNULL(nd.ho_ten, N'Chưa liên kết') AS ten_chu_san,
+            nd.email AS email_chu_san,
+            ISNULL(nd.so_dien_thoai, cs.so_dien_thoai) AS sdt_chu_san,
+            cs.ma_goi_dich_vu,
+            gdv.ma_goi,
+            ISNULL(gdv.ten_goi, N'Chưa gán gói') AS ten_goi,
+            ISNULL(gdv.gia_thang, 0) AS gia_thang,
+            gdv.so_san_toi_da,
+            ISNULL(gdv.co_dashboard_chu_san, 1) AS co_dashboard_chu_san,
+            ISNULL(gdv.co_bao_cao_doanh_thu, 1) AS co_bao_cao_doanh_thu,
+            ISNULL(gdv.co_man_hinh_quay_pos, 0) AS co_man_hinh_quay_pos,
+            ISNULL(gdv.co_voucher, 0) AS co_voucher,
+            CONVERT(VARCHAR(19), cs.ngay_het_han_goi, 120) AS ngay_het_han_goi,
+            COUNT(s.id) AS so_san_hien_tai,
+            CASE
+                WHEN cs.ma_goi_dich_vu IS NULL THEN 'CHUA_GAN'
+                WHEN cs.ngay_het_han_goi IS NULL THEN 'KHONG_GIOI_HAN'
+                WHEN cs.ngay_het_han_goi < GETDATE() THEN 'HET_HAN'
+                WHEN DATEDIFF(DAY, GETDATE(), cs.ngay_het_han_goi) <= 7 THEN 'SAP_HET_HAN'
+                ELSE 'CON_HAN'
+            END AS trang_thai_goi
+        FROM Co_So cs
+        LEFT JOIN Nguoi_Dung nd ON cs.ma_chu_san = nd.id
+        LEFT JOIN Goi_Dich_Vu gdv ON cs.ma_goi_dich_vu = gdv.id
+        LEFT JOIN San s ON s.ma_co_so = cs.id
+        WHERE cs.trang_thai = 1
+          AND (ISNULL(cs.da_lien_ket, 0) = 1 OR cs.ma_chu_san IS NOT NULL)
+          AND (
+              @tu_khoa IS NULL OR LTRIM(RTRIM(@tu_khoa)) = ''
+              OR cs.ten_co_so LIKE N'%' + @tu_khoa + N'%'
+              OR nd.ho_ten LIKE N'%' + @tu_khoa + N'%'
+              OR cs.tinh_thanh LIKE N'%' + @tu_khoa + N'%'
+          )
+        GROUP BY
+            cs.id, cs.ten_co_so, cs.dia_chi, cs.tinh_thanh, cs.ma_chu_san,
+            nd.ho_ten, nd.email, nd.so_dien_thoai, cs.so_dien_thoai,
+            cs.ma_goi_dich_vu, gdv.ma_goi, gdv.ten_goi, gdv.gia_thang, gdv.so_san_toi_da,
+            gdv.co_dashboard_chu_san, gdv.co_bao_cao_doanh_thu, gdv.co_man_hinh_quay_pos, gdv.co_voucher,
+            cs.ngay_het_han_goi
+        ORDER BY cs.id ASC;
+
+        -- Recordset 2: Lịch sử cấp / gia hạn gói phần mềm gần đây
+        SELECT TOP 50
+            ls.id,
+            ls.ma_co_so,
+            cs.ten_co_so,
+            ls.ma_goi_dich_vu,
+            gdv.ten_goi,
+            ls.so_thang,
+            ls.so_tien,
+            CONVERT(VARCHAR(19), ls.tu_ngay, 120) AS tu_ngay,
+            CONVERT(VARCHAR(19), ls.den_ngay, 120) AS den_ngay,
+            ls.ghi_chu,
+            CONVERT(VARCHAR(19), ls.ngay_tao, 120) AS ngay_tao
+        FROM Lich_Su_Cap_Goi_Co_So ls
+        INNER JOIN Co_So cs ON ls.ma_co_so = cs.id
+        INNER JOIN Goi_Dich_Vu gdv ON ls.ma_goi_dich_vu = gdv.id
+        ORDER BY ls.id DESC;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+-- =====================================================================
+-- 176. CẤP / ĐỔI / GIA HẠN GÓI DỊCH VỤ CHO CƠ SỞ (dbo.sp_CapNhatGoiDichVuCoSo)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_CapNhatGoiDichVuCoSo
+    @ma_co_so INT,
+    @ma_goi_dich_vu INT,
+    @so_thang INT = 1,
+    @gia_thuc_thu DECIMAL(12, 0) = NULL,
+    @ghi_chu NVARCHAR(300) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+            IF NOT EXISTS (SELECT 1 FROM Co_So WHERE id = @ma_co_so)
+            BEGIN
+                ;THROW 50085, N'Cơ sở không tồn tại.', 1;
+            END;
+
+            IF NOT EXISTS (SELECT 1 FROM Goi_Dich_Vu WHERE id = @ma_goi_dich_vu)
+            BEGIN
+                ;THROW 50086, N'Gói dịch vụ không tồn tại.', 1;
+            END;
+
+            DECLARE @cur_goi INT, @cur_exp DATETIME, @gia_niem_yet DECIMAL(12, 0), @ten_goi NVARCHAR(120);
+            SELECT @cur_goi = ma_goi_dich_vu, @cur_exp = ngay_het_han_goi FROM Co_So WHERE id = @ma_co_so;
+            SELECT @gia_niem_yet = ISNULL(gia_thang, 0), @ten_goi = ten_goi FROM Goi_Dich_Vu WHERE id = @ma_goi_dich_vu;
+
+            DECLARE @months INT = ISNULL(@so_thang, 1);
+            DECLARE @tu_ngay DATETIME = GETDATE();
+            DECLARE @den_ngay DATETIME = NULL;
+
+            IF @months > 0
+            BEGIN
+                IF @cur_goi = @ma_goi_dich_vu AND @cur_exp IS NOT NULL AND @cur_exp > GETDATE()
+                BEGIN
+                    SET @tu_ngay = @cur_exp;
+                    SET @den_ngay = DATEADD(MONTH, @months, @cur_exp);
+                END
+                ELSE
+                BEGIN
+                    SET @tu_ngay = GETDATE();
+                    SET @den_ngay = DATEADD(MONTH, @months, GETDATE());
+                END;
+            END;
+
+            DECLARE @so_tien_thu DECIMAL(12, 0) = CASE
+                WHEN @gia_thuc_thu IS NOT NULL AND @gia_thuc_thu >= 0 THEN @gia_thuc_thu
+                WHEN @months > 0 THEN @gia_niem_yet * @months
+                ELSE 0
+            END;
+
+            UPDATE Co_So
+            SET ma_goi_dich_vu = @ma_goi_dich_vu,
+                ngay_het_han_goi = @den_ngay,
+                da_lien_ket = 1
+            WHERE id = @ma_co_so;
+
+            INSERT INTO Lich_Su_Cap_Goi_Co_So (ma_co_so, ma_goi_dich_vu, so_thang, so_tien, tu_ngay, den_ngay, ghi_chu)
+            VALUES (
+                @ma_co_so,
+                @ma_goi_dich_vu,
+                @months,
+                @so_tien_thu,
+                @tu_ngay,
+                @den_ngay,
+                ISNULL(NULLIF(LTRIM(RTRIM(@ghi_chu)), N''), N'Cập nhật / gia hạn ' + @ten_goi)
+            );
+
+            SELECT
+                cs.id AS ma_co_so,
+                cs.ten_co_so,
+                cs.ma_goi_dich_vu,
+                gdv.ten_goi,
+                CONVERT(VARCHAR(19), cs.ngay_het_han_goi, 120) AS ngay_het_han_goi,
+                @so_tien_thu AS so_tien_thu
+            FROM Co_So cs
+            LEFT JOIN Goi_Dich_Vu gdv ON cs.ma_goi_dich_vu = gdv.id
+            WHERE cs.id = @ma_co_so;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+PRINT N'✅ ĐÃ CÀI ĐẶT THÀNH CÔNG TOÀN BỘ STORED PROCEDURES CHO QuanLySanBong!';
 GO

@@ -694,3 +694,78 @@ export const xoaBanner = async (req: AuthRequest, res: Response) => {
         return res.status(500).json({ success: false, message: error.message });
     }
 };
+
+// =====================================================================
+// 6. NHÓM GÓI DỊCH VỤ PHẦN MỀM CHỦ SÂN (Goi_Dich_Vu)
+// =====================================================================
+
+export const layDanhSachGoiDichVu = async (req: Request, res: Response) => {
+    try {
+        const showAll = req.query.all === '1' || req.query.all === 'true';
+        const cacheKey = showAll ? 'goi_dich_vu_all' : 'goi_dich_vu_active';
+        const cached = memoryCache.get(cacheKey);
+        if (cached) {
+            return res.status(200).json({ success: true, data: cached });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('chi_hien_dang_bat', sql.Bit, showAll ? 0 : 1)
+            .execute('dbo.sp_LayDanhSachGoiDichVu');
+        const data = (result.recordset || []).map((row: any) => {
+            let features: string[] = [];
+            if (row.danh_sach_tinh_nang) {
+                try {
+                    const parsed = JSON.parse(row.danh_sach_tinh_nang);
+                    if (Array.isArray(parsed)) features = parsed;
+                } catch (_e) {}
+            }
+            return { ...row, tinh_nang_list: features };
+        });
+        memoryCache.set(cacheKey, data, 120);
+        return res.status(200).json({ success: true, data });
+    } catch (error: any) {
+        console.error('Lỗi sp_LayDanhSachGoiDichVu:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const capNhatGoiDichVu = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = parseInt(String(req.params.id), 10);
+        if (isNaN(id)) return res.status(400).json({ success: false, message: 'ID gói dịch vụ không hợp lệ!' });
+
+        const {
+            ten_goi, mo_ta_ngan, gia_thang, so_san_toi_da,
+            co_dashboard_chu_san, co_bao_cao_doanh_thu, co_man_hinh_quay_pos, co_voucher,
+            danh_sach_tinh_nang, noi_bat, thu_tu, trang_thai
+        } = req.body;
+
+        const pool = await poolPromise;
+        const featuresJson = Array.isArray(danh_sach_tinh_nang)
+            ? JSON.stringify(danh_sach_tinh_nang)
+            : (danh_sach_tinh_nang || null);
+
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .input('ten_goi', sql.NVarChar(120), ten_goi)
+            .input('mo_ta_ngan', sql.NVarChar(300), mo_ta_ngan || null)
+            .input('gia_thang', sql.Decimal(12, 0), Number(gia_thang) || 0)
+            .input('so_san_toi_da', sql.Int, so_san_toi_da ? Number(so_san_toi_da) : null)
+            .input('co_dashboard_chu_san', sql.Bit, co_dashboard_chu_san ? 1 : 0)
+            .input('co_bao_cao_doanh_thu', sql.Bit, co_bao_cao_doanh_thu ? 1 : 0)
+            .input('co_man_hinh_quay_pos', sql.Bit, co_man_hinh_quay_pos ? 1 : 0)
+            .input('co_voucher', sql.Bit, co_voucher ? 1 : 0)
+            .input('danh_sach_tinh_nang', sql.NVarChar(sql.MAX), featuresJson)
+            .input('noi_bat', sql.Bit, noi_bat ? 1 : 0)
+            .input('thu_tu', sql.Int, thu_tu ? Number(thu_tu) : 1)
+            .input('trang_thai', sql.Bit, trang_thai === undefined || trang_thai === true || Number(trang_thai) === 1 ? 1 : 0)
+            .execute('dbo.sp_SuaGoiDichVu');
+
+        memoryCache.delPrefix('goi_dich_vu_');
+        return res.status(200).json({ success: true, message: 'Cập nhật gói dịch vụ thành công!', data: result.recordset?.[0] || null });
+    } catch (error: any) {
+        console.error('Lỗi sp_SuaGoiDichVu:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};

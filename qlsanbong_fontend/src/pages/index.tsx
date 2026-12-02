@@ -557,7 +557,8 @@ export default function HomePage() {
   // State quản lý Mobile Hamburger Menu Drawer
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
 
-  // State Bộ lọc Đặt sân nhanh (Loại sân, Sân cụ thể & Ngày đá)
+  // State Bộ lọc Đặt sân nhanh (Loại sân, Sân cụ thể, Cơ sở từ Bản đồ & Ngày đá)
+  const [selectedCoSoFilter, setSelectedCoSoFilter] = useState<{ id: number; ten_co_so: string; dia_chi?: string } | null>(null);
   const [filterLoaiSan, setFilterLoaiSan] = useState<string>('ALL');
   const [filterSanId, setFilterSanId] = useState<string>('ALL');
   const [filterNgayDa, setFilterNgayDa] = useState<string>(() => {
@@ -789,7 +790,10 @@ export default function HomePage() {
                 vai_tro: data.data.vai_tro || data.data.TenVaiTro || normalized.vai_tro,
                 MaVaiTro: data.data.MaVaiTro ?? (normalized as any).MaVaiTro
               };
-              localStorage.setItem('auth_user', JSON.stringify(updated));
+              const nextStr = JSON.stringify(updated);
+              if (nextStr !== savedAuthUser) {
+                localStorage.setItem('auth_user', nextStr);
+              }
               setCurrentUser(updated);
             }
           } catch (e) {}
@@ -805,7 +809,12 @@ export default function HomePage() {
   useEffect(() => {
     syncCurrentUser();
 
-    const handleUserUpdated = () => {
+    const authKeys = new Set(['auth_user', 'auth_token', 'token', 'soccer_current_user']);
+    const handleUserUpdated = (e?: Event) => {
+      if (e && e.type === 'storage') {
+        const key = (e as StorageEvent).key;
+        if (key !== null && !authKeys.has(key)) return;
+      }
       syncCurrentUser();
     };
 
@@ -827,6 +836,29 @@ export default function HomePage() {
           type: 'error',
           message: '🛡️ Vui lòng đăng nhập với tài khoản Quản trị viên (ADMIN) để truy cập Dashboard!'
         });
+      }
+    }
+    if (router.query.co_so_id) {
+      const csId = Number(router.query.co_so_id);
+      if (csId > 0) {
+        fetch(`${API_BASE_URL}/co-so/${csId}`)
+          .then((r) => r.json())
+          .then((res) => {
+            const cs = res.data?.co_so || (res.data?.id ? res.data : null);
+            if (res?.success && cs) {
+              setSelectedCoSoFilter({
+                id: Number(cs.id),
+                ten_co_so: cs.ten_co_so,
+                dia_chi: cs.dia_chi
+              });
+            } else {
+              setSelectedCoSoFilter({ id: csId, ten_co_so: `Cơ sở #${csId}` });
+            }
+          })
+          .catch(() => setSelectedCoSoFilter({ id: csId, ten_co_so: `Cơ sở #${csId}` }));
+        setTimeout(() => {
+          document.getElementById('ma-tran-lich-san')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 350);
       }
     }
   }, [router.isReady, router.query]);
@@ -1814,14 +1846,17 @@ export default function HomePage() {
   };
 
 
-  // Danh sách các sân thuộc loại sân đã chọn (loại bỏ hoàn toàn sân dự bị) để hiển thị trong bộ lọc Sân
+  // Danh sách các sân thuộc loại sân & cơ sở đã chọn (loại bỏ hoàn toàn sân dự bị)
   const availableSanOptions = useMemo(() => {
     let list = sanBongList.filter((s) => !isDuBiPitch(s));
+    if (selectedCoSoFilter) {
+      list = list.filter((s: any) => Number(s.ma_co_so) === selectedCoSoFilter.id);
+    }
     if (filterLoaiSan !== 'ALL') {
       list = list.filter((s) => s.ma_loai_san === Number(filterLoaiSan));
     }
     return list;
-  }, [sanBongList, filterLoaiSan]);
+  }, [sanBongList, selectedCoSoFilter, filterLoaiSan]);
 
   // Xử lý khi thay đổi Loại Sân: tự động kiểm tra và reset Lọc Sân nếu sân đang chọn không thuộc loại mới
   const handleLoaiSanChange = (newLoaiSan: string) => {
@@ -1836,9 +1871,12 @@ export default function HomePage() {
     }
   };
 
-  // Lọc danh sách sân theo loại sân, sân cụ thể và từ khóa tìm kiếm (Loại bỏ hoàn toàn sân Dự bị)
+  // Lọc danh sách sân theo cơ sở, loại sân, sân cụ thể và từ khóa tìm kiếm (Loại bỏ hoàn toàn sân Dự bị)
   const filteredSanList = useMemo(() => {
     let list = sanBongList.filter((s) => !isDuBiPitch(s));
+    if (selectedCoSoFilter) {
+      list = list.filter((s: any) => Number(s.ma_co_so) === selectedCoSoFilter.id);
+    }
     if (filterLoaiSan !== 'ALL') {
       list = list.filter((s) => s.ma_loai_san === Number(filterLoaiSan));
     }
@@ -1850,7 +1888,7 @@ export default function HomePage() {
       list = list.filter((s) => s.ten_san.toLowerCase().includes(q) || (s.ten_loai && s.ten_loai.toLowerCase().includes(q)));
     }
     return list;
-  }, [sanBongList, filterLoaiSan, filterSanId, searchCourtName]);
+  }, [sanBongList, selectedCoSoFilter, filterLoaiSan, filterSanId, searchCourtName]);
 
   // Kiểm tra khung giờ đã trôi qua so với thời gian hiện tại
   const isSlotInThePast = useCallback((slotStart: string) => {
@@ -2254,9 +2292,13 @@ export default function HomePage() {
         tien_san: item.giaTien,
       }));
 
+      const token = typeof window !== 'undefined' ? (localStorage.getItem('auth_token') || localStorage.getItem('token') || '') : '';
       const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/tao-link`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
           ma_nguoi_dung: currentUser?.id || null,
           ho_ten: hoTenKhach,
@@ -2599,10 +2641,12 @@ export default function HomePage() {
     setIsPaymentSuccess(false);
 
     try {
+      const token = typeof window !== 'undefined' ? (localStorage.getItem('auth_token') || localStorage.getItem('token') || '') : '';
       const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/tao-link`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           bookingData: {
@@ -3075,13 +3119,13 @@ export default function HomePage() {
               >
                 🏠 Trang chủ
               </a>
-              <a
-                href="#ma-tran-lich-san"
+              <Link
+                href="/dat-san"
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isDarkMode ? 'text-slate-300 hover:text-emerald-400 hover:bg-slate-900/80' : 'text-slate-700 hover:text-emerald-600 hover:bg-slate-200'
                   }`}
               >
                 📅 Đặt sân
-              </a>
+              </Link>
               <Link
                 href="/ban-do"
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isDarkMode ? 'text-slate-300 hover:text-emerald-400 hover:bg-slate-900/80' : 'text-slate-700 hover:text-emerald-600 hover:bg-slate-200'
@@ -3095,6 +3139,13 @@ export default function HomePage() {
                   }`}
               >
                 📰 Tin Tức
+              </Link>
+              <Link
+                href="/phan-mem"
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isDarkMode ? 'text-slate-300 hover:text-emerald-400 hover:bg-slate-900/80' : 'text-slate-700 hover:text-emerald-600 hover:bg-slate-200'
+                  }`}
+              >
+                💻 Phần mềm
               </Link>
               <Link
                 href="/about-us"
@@ -3159,8 +3210,8 @@ export default function HomePage() {
           >
             <span>Trang chủ</span>
           </a>
-          <a
-            href="#ma-tran-lich-san"
+          <Link
+            href="/dat-san"
             onClick={() => setIsMobileMenuOpen(false)}
             className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-black transition-all ${
               isDarkMode
@@ -3169,7 +3220,7 @@ export default function HomePage() {
             }`}
           >
             <span>Đặt sân</span>
-          </a>
+          </Link>
           <Link
             href="/ban-do"
             onClick={() => setIsMobileMenuOpen(false)}
@@ -3191,6 +3242,17 @@ export default function HomePage() {
             }`}
           >
             <span>Tin tức</span>
+          </Link>
+          <Link
+            href="/phan-mem"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-black transition-all ${
+              isDarkMode
+                ? 'text-slate-200 hover:text-emerald-400 hover:bg-slate-800/80 active:bg-slate-800'
+                : 'text-slate-800 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100'
+            }`}
+          >
+            <span>Phần mềm</span>
           </Link>
           <Link
             href="/about-us"
@@ -3390,15 +3452,15 @@ export default function HomePage() {
               </span>
             </h1>
 
-            {/* NÚT HÀNH ĐỘNG DẪN XUỐNG ĐẶT SÂN */}
+            {/* NÚT HÀNH ĐỘNG DẪN SANG TRANG ĐẶT SÂN */}
             <div className="flex flex-wrap items-center justify-center">
-              <a
-                href="#ma-tran-lich-san"
+              <Link
+                href="/dat-san"
                 className="inline-flex items-center gap-1.5 md:gap-2 py-2 px-4 text-xs md:py-3 md:px-6 md:text-base font-semibold rounded-full mt-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-xl shadow-emerald-500/30 transition-all hover:scale-105 cursor-pointer"
               >
                 <span>⚽ Đặt Sân Ngay Hôm Nay</span>
                 <ChevronRight className="w-3.5 h-3.5 md:w-5 md:h-5 stroke-[3]" />
-              </a>
+              </Link>
             </div>
           </div>
 
@@ -3481,6 +3543,23 @@ export default function HomePage() {
               <p className={`text-xs sm:text-sm mt-2 max-w-2xl ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                 Khám phá các loại sân thể thao đạt chuẩn quốc tế. Nhấn vào môn thể thao bạn muốn thi đấu để xem chi tiết danh sách sân và chọn khung giờ trống.
               </p>
+              {selectedCoSoFilter && (
+                <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-xs">
+                  <span className="font-black text-emerald-400">
+                    🏟️ Đang đặt sân tại: {selectedCoSoFilter.ten_co_so}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCoSoFilter(null);
+                      router.replace('/', undefined, { shallow: true });
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    Xem tất cả cơ sở
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* LƯỚI THẺ CÁC LOẠI SÂN (LAYOUT Y HỆT HÌNH ẢNH MẪU - ĐÃ XÓA CHỮ DƯỚI GẠCH ĐỎ) */}
@@ -3501,7 +3580,7 @@ export default function HomePage() {
                   return (
                     <div
                       key={loai.id}
-                      onClick={() => handleSelectCategory(loai)}
+                      onClick={() => router.push(`/dat-san?sport=${encodeURIComponent(loai.ten_loai)}`)}
                       className={`group relative rounded-3xl p-5 sm:p-6 border transition-all duration-300 cursor-pointer flex flex-col justify-between hover:-translate-y-1.5 hover:shadow-2xl ${
                         isDarkMode
                           ? 'bg-slate-900/90 border-slate-800/90 hover:border-emerald-500/60 hover:shadow-emerald-950/40'
@@ -5328,7 +5407,7 @@ export default function HomePage() {
                                 className="w-52 h-52 sm:w-60 sm:h-60 object-contain rounded-xl"
                               />
                               <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/50 whitespace-nowrap shadow-md">
-                                MB Bank • CAO VAN HOT XOAN
+                                {(payOSData?.kenh_thu === 'PAYOS_RIENG' ? 'Trực tiếp Chủ Sân' : 'Thu hộ Sport247')} • {payOSData?.accountName || 'CAO VAN HOT XOAN'}
                               </div>
                             </div>
 
@@ -6558,7 +6637,7 @@ export default function HomePage() {
                               className="w-52 h-52 sm:w-60 sm:h-60 object-contain rounded-xl"
                             />
                             <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/50 whitespace-nowrap shadow-md">
-                              MB Bank • CAO VAN HOT XOAN
+                              {(payOSData?.kenh_thu === 'PAYOS_RIENG' ? 'Trực tiếp Chủ Sân' : 'Thu hộ Sport247')} • {payOSData?.accountName || 'CAO VAN HOT XOAN'}
                             </div>
                           </div>
 

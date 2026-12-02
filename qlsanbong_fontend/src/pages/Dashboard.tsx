@@ -78,7 +78,8 @@ import {
   RotateCcw,
   Landmark,
   Ticket,
-  Building2
+  Building2,
+  Crown
 } from 'lucide-react';
 import { AuthUser } from './Login/login';
 import { contentService, BannerItem, LienHePayload, LoaiTinTuc, TinTucItem, AboutUsData, VoucherAdminItem } from '../services/contentService';
@@ -103,6 +104,7 @@ export type TabType =
   // 1. Nhóm Thống Kê & Tổng Quan
   | 'OVERVIEW'
   | 'CHU_SAN_CO_SO'
+  | 'GOI_DICH_VU'
   | 'CO_SO_CUA_TOI'
   | 'KHACH_HANG_SAN'
   | 'ABOUT_US'
@@ -120,6 +122,7 @@ export type TabType =
   | 'PHIEU_NHAP_KHO'
   // 5. Tài Chính & Giao Dịch (Don_Dat_San & Thanh_Toan, Lich_Su_Hoan_Tien, Khung_Gio, Lich_Co_Dinh)
   | 'DON_DAT_THANH_TOAN'
+  | 'DOI_SOAT_RUT_TIEN'
   | 'LICH_CO_DINH'
   | 'HOAN_TIEN'
   | 'KHUNG_GIO'
@@ -347,7 +350,8 @@ export interface LichSuDoiSan {
 export interface NguoiDung {
   id: number;
   ho_ten: string;
-  email: string;
+  ten_dang_nhap?: string | null;
+  email?: string | null;
   so_dien_thoai: string;
   mat_khau?: string;
   vai_tro: 'ADMIN' | 'NHAN_VIEN' | 'CHU_SAN' | 'KHACH_HANG' | string;
@@ -434,6 +438,10 @@ const ADMIN_SIDEBAR_GROUPS: SidebarGroup[] = [
     items: [
       { id: 'OVERVIEW', label: 'Dashboard Tổng Quan Sàn', icon: LayoutDashboard, badge: 'KPI' },
       { id: 'CHU_SAN_CO_SO', label: 'Chủ Sân & Duyệt Yêu Cầu', icon: Building2, badge: 'Mới' },
+      { id: 'GOI_DICH_VU', label: 'Quản Lý Gói Phần Mềm', icon: Crown, badge: '3 Gói', tableHint: 'Goi_Dich_Vu' },
+      { id: 'DOI_SOAT_RUT_TIEN', label: 'Chi Trả & Đối Soát Chủ Sân', icon: DollarSign, badge: 'Mới' },
+      { id: 'LOAI_SAN_GIA', label: 'Quản Lý Loại Sân', icon: Layers, tableHint: 'Loai_San' },
+      { id: 'KHUNG_GIO', label: 'Bảng Khung Giờ Hệ Thống', icon: Clock, tableHint: 'Khung_Gio' },
       { id: 'ABOUT_US', label: 'Quản Lý About Us', icon: Sparkles, tableHint: 'About_Us' },
       { id: 'BANNER', label: 'Quản Lý Banner', icon: ImageIcon, tableHint: 'Banner' },
       { id: 'LIEN_HE', label: 'Quản Lý Liên Hệ', icon: Mail, tableHint: 'Lien_He' }
@@ -473,9 +481,7 @@ const CHU_SAN_SIDEBAR_GROUPS: SidebarGroup[] = [
     groupTitle: 'QUẢN LÝ SÂN BÓNG',
     groupIcon: Trophy,
     items: [
-      { id: 'SAN_BONG', label: 'Danh Sách Sân', icon: Layers, tableHint: 'San' },
-      { id: 'LOAI_SAN_GIA', label: 'Loại Sân', icon: Layers, tableHint: 'Loai_San' },
-      { id: 'KHUNG_GIO', label: 'Bảng Khung Giờ', icon: Clock, tableHint: 'Khung_Gio' }
+      { id: 'SAN_BONG', label: 'Danh Sách Sân', icon: Layers, tableHint: 'San' }
     ]
   },
   {
@@ -491,15 +497,17 @@ const CHU_SAN_SIDEBAR_GROUPS: SidebarGroup[] = [
     groupIcon: CreditCard,
     items: [
       { id: 'DON_DAT_THANH_TOAN', label: 'Đơn Đặt Sân & Thanh Toán', icon: Receipt, tableHint: 'Don_Dat_San, Thanh_Toan' },
+      { id: 'DOI_SOAT_RUT_TIEN', label: 'Ngân Hàng & Ví Rút Tiền', icon: CreditCard, badge: 'Mới', tableHint: 'Yeu_Cau_Rut_Tien' },
       { id: 'LICH_CO_DINH', label: 'Hợp Đồng Lịch Cố Định', icon: CalendarClock, tableHint: 'Lich_Co_Dinh' },
       { id: 'HOAN_TIEN', label: 'Hủy Sân và Đổi Sân', icon: ArrowLeftRight, tableHint: 'Lich_Su_Hoan_Tien, Lich_Su_Doi_San' }
     ]
   },
   {
-    groupTitle: 'KHÁCH HÀNG CỦA SÂN',
+    groupTitle: 'NHÂN VIÊN & KHÁCH HÀNG',
     groupIcon: Users,
     items: [
-      { id: 'KHACH_HANG_SAN', label: 'Danh Sách Khách Hàng', icon: Users, tableHint: 'Khach_Hang' }
+      { id: 'NGUOI_DUNG', label: 'Quản Lý Nhân Viên', icon: User, tableHint: 'Nguoi_Dung' },
+      { id: 'KHACH_HANG_SAN', label: 'Khách Hàng Đặt Sân', icon: Users, tableHint: 'Khach_Hang' }
     ]
   }
 ];
@@ -645,6 +653,86 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const [customerSearchKeyword, setCustomerSearchKeyword] = useState<string>('');
   const [coSoEditForm, setCoSoEditForm] = useState<any>(null);
   const [isSavingCoSo, setIsSavingCoSo] = useState<boolean>(false);
+
+  // Quản Lý 3 Gói Phần Mềm Chủ Sân theo Cơ Sở (Admin) & Phân Quyền Theo Gói (Chủ Sân)
+  const [goiDichVuList, setGoiDichVuList] = useState<any[]>([]);
+  const [adminCoSoPackages, setAdminCoSoPackages] = useState<any[]>([]);
+  const [adminPackageHistory, setAdminPackageHistory] = useState<any[]>([]);
+  const [packageSearch, setPackageSearch] = useState<string>('');
+  const [claimSelectedPackages, setClaimSelectedPackages] = useState<Record<number, { ma_goi_dich_vu: number; so_thang: number }>>({});
+  const [editGoiModal, setEditGoiModal] = useState<{ isOpen: boolean; data: any; isSaving?: boolean }>({
+    isOpen: false,
+    data: {}
+  });
+  const [assignCoSoPackageModal, setAssignCoSoPackageModal] = useState<{
+    isOpen: boolean;
+    coSo: any;
+    ma_goi_dich_vu: number;
+    so_thang: number;
+    gia_thuc_thu: string;
+    ghi_chu: string;
+    isSaving?: boolean;
+  }>({
+    isOpen: false,
+    coSo: null,
+    ma_goi_dich_vu: 1,
+    so_thang: 1,
+    gia_thuc_thu: '',
+    ghi_chu: ''
+  });
+
+  // Cấu hình Ngân Hàng + PayOS riêng từng cơ sở & Ví Đối Soát / Rút Tiền (Cách 1 + Cách 2)
+  const [bankList, setBankList] = useState<any[]>([]);
+  const [paymentConfigForm, setPaymentConfigForm] = useState<any>({
+    che_do_thanh_toan: 'SAN_THU_HO',
+    ty_le_phi_san: 0,
+    ten_ngan_hang: '',
+    ma_bin_ngan_hang: '',
+    so_tai_khoan: '',
+    ten_chu_tai_khoan: '',
+    payos_client_id: '',
+    payos_api_key: '',
+    payos_checksum_key: '',
+    payos_client_id_masked: '',
+    payos_api_key_masked: '',
+    payos_checksum_key_masked: '',
+    da_cau_hinh_payos_rieng: false
+  });
+  const [isSavingPaymentCfg, setIsSavingPaymentCfg] = useState<boolean>(false);
+  const [isTestingPayOS, setIsTestingPayOS] = useState<boolean>(false);
+  const [payoutOverview, setPayoutOverview] = useState<{
+    summary: {
+      doanh_thu_truc_tiep: number;
+      tong_san_thu_ho: number;
+      tong_phi_san: number;
+      so_du_kha_dung: number;
+      dang_cho_chi_tra: number;
+      da_chi_tra: number;
+      so_giao_dich_chua_rut: number;
+    };
+    requests: any[];
+  }>({
+    summary: {
+      doanh_thu_truc_tiep: 0,
+      tong_san_thu_ho: 0,
+      tong_phi_san: 0,
+      so_du_kha_dung: 0,
+      dang_cho_chi_tra: 0,
+      da_chi_tra: 0,
+      so_giao_dich_chua_rut: 0
+    },
+    requests: []
+  });
+  const [payoutNote, setPayoutNote] = useState<string>('');
+  const [isCreatingPayoutReq, setIsCreatingPayoutReq] = useState<boolean>(false);
+  const [adminCoSoPayConfigs, setAdminCoSoPayConfigs] = useState<any[]>([]);
+  const [payoutProcessModal, setPayoutProcessModal] = useState<{
+    isOpen: boolean;
+    item: any | null;
+    ma_giao_dich_chi: string;
+    ghi_chu_admin: string;
+  }>({ isOpen: false, item: null, ma_giao_dich_chi: '', ghi_chu_admin: '' });
+  const [isProcessingPayout, setIsProcessingPayout] = useState<boolean>(false);
 
   // Quản lý phân trang cho từng Tab (10 bản ghi/trang)
   const [tabPages, setTabPages] = useState<Record<string, number>>({});
@@ -1101,8 +1189,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   };
 
   // Kiểm tra quyền Admin khi tải trang (Bảo mật 2 lớp: Local + Xác thực Backend)
-  const verifyAdminRole = async (): Promise<boolean> => {
-    setIsAuthChecking(true);
+  const verifyAdminRole = async (silent: boolean = false): Promise<boolean> => {
+    if (!silent) setIsAuthChecking(true);
     try {
       const token = typeof window !== 'undefined'
         ? (localStorage.getItem('auth_token') || localStorage.getItem('token') || '')
@@ -1137,15 +1225,20 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             const serverUser = data.data;
             if (checkIsAuthorizedForPortal(serverUser)) {
               const userObj: AuthUser = {
+                ...(parsedUser || {}),
+                ...serverUser,
                 id: serverUser.id || parsedUser?.id,
                 ho_ten: serverUser.ho_ten || parsedUser?.ho_ten || 'Quản Trị Viên',
                 email: serverUser.email || parsedUser?.email || 'Admin@gmail.com',
                 so_dien_thoai: serverUser.so_dien_thoai || parsedUser?.so_dien_thoai || '',
-                vai_tro: serverUser.vai_tro || 'ADMIN',
+                vai_tro: serverUser.vai_tro || parsedUser?.vai_tro || 'ADMIN',
                 anh_dai_dien: serverUser.anh_dai_dien || parsedUser?.anh_dai_dien
               };
-              localStorage.setItem('auth_user', JSON.stringify(userObj));
-              setCurrentAdminUser(userObj);
+              const nextStr = JSON.stringify(userObj);
+              if (nextStr !== savedUserStr) {
+                localStorage.setItem('auth_user', nextStr);
+              }
+              setCurrentAdminUser((prev) => (prev && JSON.stringify(prev) === nextStr ? prev : userObj));
               setIsAuthorized(true);
               return true;
             } else {
@@ -1161,7 +1254,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
 
       // Fallback kiểm tra từ local storage
       if (parsedUser && checkIsAuthorizedForPortal(parsedUser)) {
-        setCurrentAdminUser(parsedUser);
+        setCurrentAdminUser((prev) => (prev && JSON.stringify(prev) === JSON.stringify(parsedUser) ? prev : parsedUser));
         setIsAuthorized(true);
         return true;
       }
@@ -1175,7 +1268,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       setIsAuthorized(false);
       return false;
     } finally {
-      setIsAuthChecking(false);
+      if (!silent) setIsAuthChecking(false);
     }
   };
 
@@ -1189,8 +1282,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       }
     });
 
-    const handleUserUpdated = () => {
-      verifyAdminRole();
+    const authKeys = new Set(['auth_user', 'auth_token', 'token', 'soccer_current_user']);
+    const handleUserUpdated = (ev?: Event) => {
+      if (ev && ev.type === 'storage') {
+        const key = (ev as StorageEvent).key;
+        if (key !== null && !authKeys.has(key)) return;
+      }
+      verifyAdminRole(true);
     };
     window.addEventListener('app:user-updated', handleUserUpdated);
     window.addEventListener('storage', handleUserUpdated);
@@ -1210,11 +1308,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     });
 
     socket.on('booking_updated', () => {
-      loadAllDataFromBackend();
+      loadAllDataFromBackend(false);
     });
 
     socket.on('payment_success', () => {
-      loadAllDataFromBackend();
+      loadAllDataFromBackend(false);
     });
 
     socket.on('service_updated', (payload?: any) => {
@@ -1235,10 +1333,25 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       loadAllDataFromBackend(false);
     });
 
+    socket.on('pitch_updated', () => {
+      loadAllDataFromBackend(false);
+    });
+
+    socket.on('payout_updated', () => {
+      loadPaymentAndPayoutData();
+    });
+
     return () => {
       socket.disconnect();
     };
   }, []);
+
+  // Bảo vệ tab Quản Lý Loại Sân & Khung Giờ Hệ Thống: Chỉ Admin Sàn (/Dashboard) được phép mở
+  useEffect(() => {
+    if (portalMode === 'CHU_SAN' && (activeTab === 'LOAI_SAN_GIA' || activeTab === 'KHUNG_GIO')) {
+      setActiveTab('OVERVIEW');
+    }
+  }, [portalMode, activeTab]);
 
   // Xử lý Đăng xuất Admin -> Chuyển hướng ngay về Trang chủ Khách hàng
   const handleAdminLogout = () => {
@@ -1342,8 +1455,12 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           : fetch(`${API_BASE}/thanh-toan/hoan-tien${ownerQuerySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 8: Khung giờ (danh mục dùng chung)
         fetch(`${API_BASE}/dat-san/khung-gio/all`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        // 9: Người dùng (Users)
-        fetch(`${API_BASE}/auth/users`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        // 9: Người dùng (Users - tách rõ portal Admin vs Chủ Sân)
+        isChuSanEmpty
+          ? emptySuccess
+          : fetch(
+              `${API_BASE}/auth/users?portal_mode=${portalMode}${portalMode === 'CHU_SAN' && activeChuSanId ? `&ma_chu_san=${activeChuSanId}` : ''}`
+            ).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 10: Vai trò (Roles)
         fetch(`${API_BASE}/auth/vai-tro`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 11: Banners quảng cáo
@@ -1366,16 +1483,23 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         isChuSanEmpty
           ? emptySuccess
           : fetch(`${API_BASE}/dat-san/doi-san/danh-sach${ownerQuerySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        // 19: Danh sách Voucher Khuyến Mãi
+        // 19: Danh sách Voucher Khuyến Mãi (lọc theo cơ sở khi ở portal Chủ Sân)
         isChuSanEmpty
           ? emptySuccess
-          : contentService.getVouchersAdmin(portalMode === 'CHU_SAN' && activeChuSanId ? { ma_chu_san: activeChuSanId } : undefined).catch(() => null),
-        // 20: Dữ liệu Quản trị Sàn Admin (hoặc Khách hàng của Chủ sân)
+          : contentService.getVouchersAdmin(
+              portalMode === 'CHU_SAN'
+                ? {
+                    ...(activeChuSanId ? { ma_chu_san: activeChuSanId } : {}),
+                    ...(activeCoSoId ? { ma_co_so: activeCoSoId } : {})
+                  }
+                : undefined
+            ).catch(() => null),
+        // 20: Dữ liệu Quản trị Sàn Admin (hoặc Khách hàng đặt sân tại cơ sở đang chọn của Chủ sân)
         portalMode === 'ADMIN'
           ? fetch(`${API_BASE}/co-so/admin/thong-ke`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
           : (isChuSanEmpty
             ? emptySuccess
-            : fetch(`${API_BASE}/co-so/chu-san/khach-hang${chuSanOnlySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
+            : fetch(`${API_BASE}/co-so/chu-san/khach-hang${ownerQuerySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
         // 21: Danh sách Chủ Sân (Admin)
         portalMode === 'ADMIN'
           ? fetch(`${API_BASE}/co-so/admin/chu-san`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
@@ -1528,10 +1652,163 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       if (res23 && res23.status === 'fulfilled' && res23.value?.success && Array.isArray(res23.value.data)) {
         setAdminYeuCauDatHo(res23.value.data);
       }
+
+      // Đồng bộ Ngân Hàng + PayOS riêng + Đối soát Chủ Sân (Cách 1 + Cách 2)
+      await loadPaymentAndPayoutData(activeCoSoId, activeChuSanId);
+      if (portalMode === 'ADMIN') {
+        await loadPackageAdminData();
+      }
     } catch (err) {
       console.warn('Lỗi tải dữ liệu từ CSDL:', err);
     } finally {
       if (showSpinner) setIsLoading(false);
+    }
+  };
+
+  const loadPaymentAndPayoutData = async (overrideCoSoId?: number | null, overrideChuSanId?: number | null) => {
+    try {
+      const headers = getAuthHeaders();
+      const targetCoSoId = overrideCoSoId !== undefined ? overrideCoSoId : selectedOwnerCoSoId;
+      const targetChuSanId = overrideChuSanId !== undefined ? overrideChuSanId : currentAdminUser?.id;
+
+      const jobs: Promise<any>[] = [
+        bankList.length > 0
+          ? Promise.resolve({ success: true, data: bankList })
+          : fetch(`${API_BASE}/thanh-toan/danh-sach-ngan-hang`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(
+          `${API_BASE}/thanh-toan/doi-soat${
+            portalMode === 'CHU_SAN'
+              ? `?${[targetChuSanId ? `ma_chu_san=${targetChuSanId}` : '', targetCoSoId ? `ma_co_so=${targetCoSoId}` : ''].filter(Boolean).join('&')}`
+              : ''
+          }`,
+          { headers }
+        ).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        portalMode === 'CHU_SAN' && targetCoSoId
+          ? fetch(`${API_BASE}/thanh-toan/cau-hinh-co-so/${targetCoSoId}`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          : portalMode === 'ADMIN'
+            ? fetch(`${API_BASE}/thanh-toan/cau-hinh-co-so`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+            : Promise.resolve(null)
+      ];
+
+      const [bRes, dsRes, cfgRes] = await Promise.all(jobs);
+      if (bRes?.success && Array.isArray(bRes.data)) {
+        setBankList(bRes.data);
+      }
+      if (dsRes?.success && dsRes.data) {
+        setPayoutOverview({
+          summary: dsRes.data.summary || {
+            doanh_thu_truc_tiep: 0,
+            tong_san_thu_ho: 0,
+            tong_phi_san: 0,
+            so_du_kha_dung: 0,
+            dang_cho_chi_tra: 0,
+            da_chi_tra: 0,
+            so_giao_dich_chua_rut: 0
+          },
+          requests: Array.isArray(dsRes.data.requests) ? dsRes.data.requests : []
+        });
+      }
+      if (portalMode === 'CHU_SAN' && cfgRes?.success && cfgRes.data) {
+        setPaymentConfigForm((prev: any) => ({
+          ...prev,
+          ...cfgRes.data,
+          payos_client_id: '',
+          payos_api_key: '',
+          payos_checksum_key: ''
+        }));
+      } else if (portalMode === 'ADMIN' && cfgRes?.success && Array.isArray(cfgRes.data)) {
+        setAdminCoSoPayConfigs(cfgRes.data);
+      }
+    } catch (e) {
+      console.warn('Lỗi tải dữ liệu đối soát/ngân hàng:', e);
+    }
+  };
+
+  const loadPackageAdminData = async () => {
+    try {
+      const headers = getAuthHeaders();
+      const [gRes, csRes] = await Promise.all([
+        fetch(`${API_BASE}/goi-dich-vu?all=1`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE}/co-so/admin/goi-dich-vu`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      ]);
+      if (gRes?.success && Array.isArray(gRes.data)) {
+        setGoiDichVuList(gRes.data);
+      }
+      if (csRes?.success && csRes.data) {
+        setAdminCoSoPackages(Array.isArray(csRes.data.facilities) ? csRes.data.facilities : []);
+        setAdminPackageHistory(Array.isArray(csRes.data.history) ? csRes.data.history : []);
+      }
+    } catch (e) {
+      console.warn('Lỗi tải dữ liệu gói dịch vụ:', e);
+    }
+  };
+
+  const handleSaveGoiDichVu = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editGoiModal.data?.id) return;
+    setEditGoiModal((p) => ({ ...p, isSaving: true }));
+    try {
+      const res = await fetch(`${API_BASE}/goi-dich-vu/${editGoiModal.data.id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ...editGoiModal.data,
+          gia_thang: Number(editGoiModal.data.gia_thang) || 0,
+          so_san_toi_da: editGoiModal.data.so_san_toi_da ? Number(editGoiModal.data.so_san_toi_da) : null
+        })
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setToastMessage({ type: 'success', message: `✅ Đã cập nhật ${editGoiModal.data.ten_goi} thành công!` });
+        setEditGoiModal({ isOpen: false, data: {} });
+        await loadPackageAdminData();
+      } else {
+        setToastMessage({ type: 'error', message: json.message || 'Không thể cập nhật gói dịch vụ' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    } finally {
+      setEditGoiModal((p) => ({ ...p, isSaving: false }));
+    }
+  };
+
+  const handleAssignCoSoPackage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignCoSoPackageModal.coSo?.ma_co_so) return;
+    setAssignCoSoPackageModal((p) => ({ ...p, isSaving: true }));
+    try {
+      const res = await fetch(`${API_BASE}/co-so/${assignCoSoPackageModal.coSo.ma_co_so}/goi-dich-vu`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ma_goi_dich_vu: Number(assignCoSoPackageModal.ma_goi_dich_vu),
+          so_thang: Number(assignCoSoPackageModal.so_thang),
+          gia_thuc_thu: assignCoSoPackageModal.gia_thuc_thu !== '' ? Number(assignCoSoPackageModal.gia_thuc_thu) : undefined,
+          ghi_chu: assignCoSoPackageModal.ghi_chu
+        })
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setToastMessage({
+          type: 'success',
+          message: `👑 Đã cập nhật gói cho cơ sở [${assignCoSoPackageModal.coSo.ten_co_so}]!`
+        });
+        setAssignCoSoPackageModal({
+          isOpen: false,
+          coSo: null,
+          ma_goi_dich_vu: 1,
+          so_thang: 1,
+          gia_thuc_thu: '',
+          ghi_chu: ''
+        });
+        await loadPackageAdminData();
+      } else {
+        setToastMessage({ type: 'error', message: json.message || 'Không thể gán gói cho cơ sở' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    } finally {
+      setAssignCoSoPackageModal((p) => ({ ...p, isSaving: false }));
     }
   };
 
@@ -2703,9 +2980,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     );
   };
 
-  // 3. Thêm/Sửa Loại Sân (Loai_San)
+  // 3. Thêm/Sửa Loại Sân (Loai_San - Chỉ Admin Sàn quản lý)
   const handleSaveLoaiSan = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (portalMode !== 'ADMIN') {
+      setToastMessage({ type: 'error', message: 'Chỉ Quản trị viên (Admin) mới có quyền quản lý Loại Sân!' });
+      return;
+    }
     const { id, ten_loai, mo_ta, icon } = loaiSanModal.data;
     if (!ten_loai || !ten_loai.trim()) {
       setToastMessage({ type: 'error', message: 'Vui lòng nhập tên loại sân!' });
@@ -2783,7 +3064,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         const res = await fetch(`${API_BASE}/dat-san/loai-san/${id}`, {
           method: 'PUT',
           headers: getAuthHeaders(),
-          body: JSON.stringify({ ten_loai: ten_loai.trim(), mo_ta: mo_ta?.trim() || '', icon: finalIcon || null })
+          body: JSON.stringify({ ten_loai: ten_loai.trim(), mo_ta: mo_ta?.trim() || '', icon: finalIcon || '' })
         });
         const data = await res.json();
         if (data.success) {
@@ -2812,6 +3093,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   };
 
   const handleDeleteLoaiSan = (id: number, tenLoai?: string) => {
+    if (portalMode !== 'ADMIN') {
+      setToastMessage({ type: 'error', message: 'Chỉ Quản trị viên (Admin) mới có quyền xóa Loại Sân!' });
+      return;
+    }
     const targetTenLoai = tenLoai || categoryList.find((l) => l.id === id)?.ten_loai || `ID #${id}`;
     const relatedCourts = courtList.filter((c) => Number(c.ma_loai_san) === Number(id));
     const hasCourts = relatedCourts.length > 0;
@@ -3117,16 +3402,27 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     );
   };
 
-  // 7. Thêm/Sửa Người Dùng (Nguoi_Dung)
+  // 7. Thêm/Sửa Người Dùng (Nguoi_Dung) - hỗ trợ Tên đăng nhập và/hoặc Gmail
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { id, ho_ten, email, so_dien_thoai, vai_tro, mat_khau, anh_dai_dien, ma_chu_san_quan_ly } = userModal.data;
-    if (!ho_ten || !email) {
-      setToastMessage({ type: 'error', message: 'Vui lòng nhập họ tên và email người dùng!' });
+    const { id, ho_ten, ten_dang_nhap, email, so_dien_thoai, vai_tro, mat_khau, anh_dai_dien, ma_chu_san_quan_ly } = userModal.data;
+    const cleanHoTen = ho_ten ? ho_ten.trim() : '';
+    const cleanUsername = ten_dang_nhap ? ten_dang_nhap.trim() : '';
+    const cleanEmail = email ? email.trim() : '';
+
+    if (!cleanHoTen || (!cleanUsername && !cleanEmail)) {
+      setToastMessage({ type: 'error', message: 'Vui lòng nhập Họ tên và ít nhất Tên đăng nhập hoặc Gmail!' });
       return;
     }
 
-    const chuSanQuanLyVal = vai_tro === 'NHAN_VIEN' && ma_chu_san_quan_ly ? Number(ma_chu_san_quan_ly) : 0;
+    const defaultRole = portalMode === 'ADMIN' ? 'CHU_SAN' : 'NHAN_VIEN';
+    const targetRole = vai_tro || defaultRole;
+    const activeOwnerId = portalMode === 'CHU_SAN'
+      ? (ownerCoSoList.find((c: any) => c.id === selectedOwnerCoSoId)?.ma_chu_san || currentAdminUser?.id || null)
+      : null;
+    const resolvedChuSanId = targetRole === 'NHAN_VIEN'
+      ? (ma_chu_san_quan_ly ? Number(ma_chu_san_quan_ly) : (activeOwnerId ? Number(activeOwnerId) : 0))
+      : 0;
 
     try {
       if (userModal.mode === 'ADD') {
@@ -3134,18 +3430,19 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           method: 'POST',
           headers: getAuthHeaders(),
           body: JSON.stringify({
-            ho_ten,
-            email,
+            ho_ten: cleanHoTen,
+            ten_dang_nhap: cleanUsername || null,
+            email: cleanEmail || null,
             so_dien_thoai: so_dien_thoai || '',
             mat_khau: mat_khau || '123456',
-            vai_tro: vai_tro || 'KHACH_HANG',
-            ma_chu_san_quan_ly: chuSanQuanLyVal > 0 ? chuSanQuanLyVal : null,
+            vai_tro: targetRole,
+            ma_chu_san_quan_ly: resolvedChuSanId > 0 ? resolvedChuSanId : null,
             anh_dai_dien: anh_dai_dien || ''
           })
         });
         const data = await res.json();
         if (data.success) {
-          setToastMessage({ type: 'success', message: `👤 Đã tạo tài khoản [${ho_ten}] thành công!` });
+          setToastMessage({ type: 'success', message: `👤 Đã tạo tài khoản [${cleanHoTen}] thành công!` });
           loadAllDataFromBackend();
           setUserModal({ isOpen: false, mode: 'ADD', data: {} });
           return;
@@ -3157,18 +3454,19 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           method: 'PUT',
           headers: getAuthHeaders(),
           body: JSON.stringify({
-            ho_ten,
-            email,
+            ho_ten: cleanHoTen,
+            ten_dang_nhap: cleanUsername || null,
+            email: cleanEmail || null,
             so_dien_thoai: so_dien_thoai || '',
-            vai_tro: vai_tro || 'KHACH_HANG',
-            ma_chu_san_quan_ly: chuSanQuanLyVal,
+            vai_tro: targetRole,
+            ma_chu_san_quan_ly: resolvedChuSanId,
             mat_khau: mat_khau || '',
             anh_dai_dien: anh_dai_dien || ''
           })
         });
         const data = await res.json();
         if (data.success) {
-          setToastMessage({ type: 'success', message: `👤 Đã cập nhật tài khoản [${ho_ten}]!` });
+          setToastMessage({ type: 'success', message: `👤 Đã cập nhật tài khoản [${cleanHoTen}]!` });
           loadAllDataFromBackend();
           setUserModal({ isOpen: false, mode: 'ADD', data: {} });
           return;
@@ -3182,29 +3480,32 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       const newId = Math.max(...userList.map((u) => u.id), 0) + 1;
       setUserList([...userList, {
         id: newId,
-        ho_ten,
-        email,
+        ho_ten: cleanHoTen,
+        ten_dang_nhap: cleanUsername || null,
+        email: cleanEmail || null,
         so_dien_thoai: so_dien_thoai || '',
-        vai_tro: vai_tro || 'KHACH_HANG',
+        vai_tro: targetRole,
         anh_dai_dien: anh_dai_dien || '',
         ngay_tao: new Date().toISOString().split('T')[0]
       }]);
-      setToastMessage({ type: 'success', message: `👤 Đã tạo tài khoản mới [${ho_ten}]!` });
+      setToastMessage({ type: 'success', message: `👤 Đã tạo tài khoản mới [${cleanHoTen}]!` });
     } else {
       setUserList(userList.map((u) => (u.id === id ? {
         ...u,
-        ho_ten,
-        email,
+        ho_ten: cleanHoTen,
+        ten_dang_nhap: cleanUsername || null,
+        email: cleanEmail || null,
         so_dien_thoai: so_dien_thoai || '',
-        vai_tro: vai_tro || u.vai_tro,
+        vai_tro: targetRole || u.vai_tro,
         anh_dai_dien: anh_dai_dien !== undefined ? anh_dai_dien : u.anh_dai_dien
       } : u)));
       setCurrentAdminUser((prevAdmin) => {
-        if (!prevAdmin || (prevAdmin.id !== id && prevAdmin.email?.toLowerCase() !== email.toLowerCase())) return prevAdmin;
+        if (!prevAdmin || (prevAdmin.id !== id && (!cleanEmail || prevAdmin.email?.toLowerCase() !== cleanEmail.toLowerCase()))) return prevAdmin;
         const updated = {
           ...prevAdmin,
-          ho_ten,
-          email,
+          ho_ten: cleanHoTen,
+          ten_dang_nhap: cleanUsername || prevAdmin.ten_dang_nhap,
+          email: cleanEmail || prevAdmin.email,
           so_dien_thoai: so_dien_thoai || '',
           anh_dai_dien: anh_dai_dien !== undefined ? anh_dai_dien : prevAdmin.anh_dai_dien
         };
@@ -3453,7 +3754,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         ngay_bat_dau: voucherModal.data.ngay_bat_dau || null,
         ngay_ket_thuc: voucherModal.data.ngay_ket_thuc || null,
         trang_thai: isStatusActive ? 1 : 0,
-        ma_chu_san: activeOwnerId
+        ma_chu_san: activeOwnerId,
+        ma_co_so: portalMode === 'CHU_SAN'
+          ? (voucherModal.data.ma_co_so || selectedOwnerCoSoId || null)
+          : (voucherModal.data.ma_co_so || null)
       };
 
       if (voucherModal.mode === 'ADD') {
@@ -4548,9 +4852,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     );
   };
 
-  // 11. Thêm/Sửa Khung Giờ (Khung_Gio)
+  // 11. Thêm/Sửa Khung Giờ (Khung_Gio - Chỉ Admin hệ thống)
   const handleSaveKhungGio = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (portalMode !== 'ADMIN') {
+      setToastMessage({ type: 'error', message: 'Chủ sân quản lý giờ mở/đóng cửa tại mục Thông Tin Cơ Sở Sân!' });
+      return;
+    }
     const { id, gio_bat_dau, gio_ket_thuc, nhan_hien_thi, thu_tu, trang_thai } = khungGioModal.data;
 
     try {
@@ -4610,6 +4918,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   };
 
   const handleDeleteKhungGio = (id: number, slotName?: string) => {
+    if (portalMode !== 'ADMIN') return;
     openDeleteConfirm(
       'Xóa Khung Giờ',
       'Bạn có chắc chắn muốn xóa khung giờ này khỏi hệ thống CSDL?',
@@ -4636,6 +4945,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
 
   // Nạp lại danh sách 27 khung giờ mặc định
   const handleResetKhungGio = () => {
+    if (portalMode !== 'ADMIN') return;
     openDeleteConfirm(
       'Khôi Phục Khung Giờ Mặc Định',
       'Hệ thống sẽ nạp lại toàn bộ 27 mốc thời gian chuẩn từ 6h00 đến 19h30.',
@@ -5125,19 +5435,27 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   };
 
   // Handlers Quản Trị Sàn & Chủ Sân
-  const handleApproveClaimOwner = async (id: number, trang_thai: 'DA_DUYET' | 'TU_CHOI') => {
+  const handleApproveClaimOwner = async (
+    id: number,
+    trang_thai: 'DA_DUYET' | 'TU_CHOI',
+    ma_goi_dich_vu?: number,
+    so_thang: number = 1
+  ) => {
     try {
       const res = await fetch(`${API_BASE}/co-so/yeu-cau-chu-san/${id}`, {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ trang_thai })
+        body: JSON.stringify({
+          trang_thai,
+          ...(trang_thai === 'DA_DUYET' && ma_goi_dich_vu ? { ma_goi_dich_vu, so_thang } : {})
+        })
       });
       const data = await res.json();
       if (data.success) {
         setToastMessage({
           type: 'success',
           message: trang_thai === 'DA_DUYET'
-            ? '✅ Đã duyệt yêu cầu Chủ sân! Tài khoản đã được nâng lên Chủ sân (CHU_SAN) và liên kết cơ sở.'
+            ? '✅ Đã duyệt yêu cầu Chủ sân, gán gói phần mềm cho cơ sở & kích hoạt tài khoản!'
             : 'Đã từ chối yêu cầu nhận quyền chủ sân.'
         });
         loadAllDataFromBackend(false);
@@ -5171,6 +5489,14 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const handleSaveCoSoInfo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!coSoEditForm) return;
+    const openHour = (coSoEditForm.gio_mo_cua || '06:00').trim();
+    const closeHour = (coSoEditForm.gio_dong_cua || '23:00').trim();
+    const openCmp = openHour === '24:00' ? '23:59' : openHour;
+    const closeCmp = closeHour === '24:00' ? '24:00' : closeHour;
+    if (openCmp >= closeCmp) {
+      setToastMessage({ type: 'error', message: 'Giờ mở cửa phải nhỏ hơn giờ đóng cửa trong ngày!' });
+      return;
+    }
     setIsSavingCoSo(true);
     try {
       const isCreate = !coSoEditForm.id;
@@ -5202,12 +5528,211 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     }
   };
 
+  // Khóa / Mở khóa sân nhanh trong Danh Sách Sân
+  const handleToggleCourtLock = async (court: SanBong) => {
+    const isLocked = court.trang_thai !== 'SAN_SANG';
+    const nextStatus = isLocked ? 'SAN_SANG' : 'KHOA_SAN';
+    try {
+      const res = await fetch(`${API_BASE}/dat-san/san-bong/${court.id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ten_san: court.ten_san,
+          ma_loai_san: court.ma_loai_san,
+          hinh_anh: court.hinh_anh,
+          don_gia_phut: court.don_gia_phut,
+          trang_thai: nextStatus,
+          tien_ich: court.tien_ich,
+          ma_co_so: (court as any).ma_co_so || selectedOwnerCoSoId || undefined
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setToastMessage({
+          type: 'success',
+          message: nextStatus === 'KHOA_SAN' ? `🔒 Đã khóa [${court.ten_san}] — Khách không thể đặt online.` : `🔓 Đã mở khóa [${court.ten_san}] — Sẵn sàng nhận đặt lịch.`
+        });
+        loadAllDataFromBackend(false);
+      } else {
+        setToastMessage({ type: 'error', message: data.message || 'Không thể đổi trạng thái sân.' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    }
+  };
+
+  // Lưu cấu hình Ngân hàng & PayOS riêng của Cơ sở (Chủ sân)
+  const handleSavePaymentConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetCoSoId = paymentConfigForm?.ma_co_so || selectedOwnerCoSoId || coSoEditForm?.id;
+    if (!targetCoSoId) {
+      setToastMessage({ type: 'error', message: 'Vui lòng tạo thông tin Cơ sở thể thao trước khi cấu hình thanh toán!' });
+      return;
+    }
+    setIsSavingPaymentCfg(true);
+    try {
+      const res = await fetch(`${API_BASE}/thanh-toan/cau-hinh-co-so/${targetCoSoId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          che_do_thanh_toan: paymentConfigForm.che_do_thanh_toan,
+          ten_ngan_hang: paymentConfigForm.ten_ngan_hang,
+          ma_bin_ngan_hang: paymentConfigForm.ma_bin_ngan_hang,
+          so_tai_khoan: paymentConfigForm.so_tai_khoan,
+          ten_chu_tai_khoan: paymentConfigForm.ten_chu_tai_khoan,
+          payos_client_id: paymentConfigForm.payos_client_id || undefined,
+          payos_api_key: paymentConfigForm.payos_api_key || undefined,
+          payos_checksum_key: paymentConfigForm.payos_checksum_key || undefined
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setToastMessage({ type: 'success', message: data.message || '✅ Đã lưu cấu hình thanh toán & ngân hàng!' });
+        await loadPaymentAndPayoutData(targetCoSoId);
+      } else {
+        setToastMessage({ type: 'error', message: data.message || 'Không thể lưu cấu hình thanh toán.' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    } finally {
+      setIsSavingPaymentCfg(false);
+    }
+  };
+
+  // Kiểm tra kết nối PayOS riêng (Chủ sân)
+  const handleTestPayOSConnection = async () => {
+    const targetCoSoId = paymentConfigForm?.ma_co_so || selectedOwnerCoSoId || coSoEditForm?.id;
+    if (!targetCoSoId) return;
+    setIsTestingPayOS(true);
+    try {
+      const res = await fetch(`${API_BASE}/thanh-toan/cau-hinh-co-so/${targetCoSoId}/kiem-tra-payos`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          payos_client_id: paymentConfigForm.payos_client_id || undefined,
+          payos_api_key: paymentConfigForm.payos_api_key || undefined,
+          payos_checksum_key: paymentConfigForm.payos_checksum_key || undefined
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setToastMessage({ type: 'success', message: `✅ ${data.message} (${data.data?.accountName || ''})` });
+      } else {
+        setToastMessage({ type: 'error', message: data.message || 'Kiểm tra kết nối PayOS thất bại.' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    } finally {
+      setIsTestingPayOS(false);
+    }
+  };
+
+  // Gửi yêu cầu rút tiền từ ví thu hộ Sàn về STK Chủ sân (Cách 1)
+  const handleCreatePayoutRequest = async () => {
+    setIsCreatingPayoutReq(true);
+    try {
+      const targetCoSoId = selectedOwnerCoSoId || coSoEditForm?.id || undefined;
+      const res = await fetch(`${API_BASE}/thanh-toan/rut-tien`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ma_co_so: targetCoSoId,
+          ghi_chu_chu_san: payoutNote.trim() || undefined
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setToastMessage({ type: 'success', message: data.message || '✅ Đã gửi yêu cầu rút tiền thành công!' });
+        setPayoutNote('');
+        await loadPaymentAndPayoutData();
+      } else {
+        setToastMessage({ type: 'error', message: data.message || 'Không thể gửi yêu cầu rút tiền.' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    } finally {
+      setIsCreatingPayoutReq(false);
+    }
+  };
+
+  // Admin xử lý duyệt chi trả hoặc từ chối yêu cầu rút tiền (Cách 1)
+  const handleAdminProcessPayout = async (trangThai: 'DA_CHUYEN_KHOAN' | 'TU_CHOI') => {
+    if (!payoutProcessModal.item?.id) return;
+    setIsProcessingPayout(true);
+    try {
+      const res = await fetch(`${API_BASE}/thanh-toan/rut-tien/${payoutProcessModal.item.id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          trang_thai: trangThai,
+          ma_giao_dich_chi: payoutProcessModal.ma_giao_dich_chi.trim() || undefined,
+          ghi_chu_admin: payoutProcessModal.ghi_chu_admin.trim() || undefined
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setToastMessage({ type: 'success', message: data.message });
+        setPayoutProcessModal({ isOpen: false, item: null, ma_giao_dich_chi: '', ghi_chu_admin: '' });
+        await loadPaymentAndPayoutData();
+      } else {
+        setToastMessage({ type: 'error', message: data.message || 'Lỗi khi xử lý yêu cầu rút tiền' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    } finally {
+      setIsProcessingPayout(false);
+    }
+  };
+
+  // Admin điều chỉnh % phí sàn khi thu hộ của từng cơ sở
+  const handleAdminUpdateFeePercent = async (cfg: any, newFeePercent: number) => {
+    try {
+      const res = await fetch(`${API_BASE}/thanh-toan/cau-hinh-co-so/${cfg.ma_co_so}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          che_do_thanh_toan: cfg.che_do_thanh_toan,
+          ty_le_phi_san: newFeePercent
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setToastMessage({ type: 'success', message: `✅ Đã cập nhật phí sàn cơ sở [${cfg.ten_co_so}] = ${newFeePercent}%` });
+        await loadPaymentAndPayoutData();
+      } else {
+        setToastMessage({ type: 'error', message: data.message });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    }
+  };
+
   // 1. Màn hình đang kiểm tra quyền Admin hoặc chuyển hướng về Trang chủ
   if (isAuthChecking || !isAuthorized) {
     return <SoccerLoader message={portalMode === 'CHU_SAN' ? 'Đang kiểm tra quyền Chủ sân...' : 'Đang kiểm tra quyền Quản trị viên...'} fullScreen={true} />;
   }
 
   const activeSidebarGroups = portalMode === 'CHU_SAN' ? CHU_SAN_SIDEBAR_GROUPS : ADMIN_SIDEBAR_GROUPS;
+
+  const activeOwnerCoSo: any = portalMode === 'CHU_SAN'
+    ? (ownerCoSoList.find((c: any) => Number(c.id) === Number(selectedOwnerCoSoId)) || ownerCoSoList[0] || null)
+    : null;
+  const activeOwnerPkgExpired: boolean = Boolean(
+    activeOwnerCoSo?.ngay_het_han_goi && new Date(activeOwnerCoSo.ngay_het_han_goi).getTime() < Date.now()
+  );
+  const activeOwnerMaxCourts: number | null =
+    activeOwnerCoSo && activeOwnerCoSo.so_san_toi_da !== null && activeOwnerCoSo.so_san_toi_da !== undefined
+      ? Number(activeOwnerCoSo.so_san_toi_da)
+      : null;
+  const activeOwnerHasPos: boolean = portalMode !== 'CHU_SAN' || !activeOwnerCoSo
+    ? true
+    : (!activeOwnerPkgExpired && Number(activeOwnerCoSo.co_man_hinh_quay_pos ?? 1) === 1);
+  const activeOwnerHasVoucher: boolean = portalMode !== 'CHU_SAN' || !activeOwnerCoSo
+    ? true
+    : (!activeOwnerPkgExpired && Number(activeOwnerCoSo.co_voucher ?? 1) === 1);
+  const activeOwnerCanAddCourt: boolean = portalMode !== 'CHU_SAN' || !activeOwnerCoSo
+    ? true
+    : (!activeOwnerPkgExpired && (activeOwnerMaxCourts === null || courtList.length < activeOwnerMaxCourts));
 
   return (
     <div className={`min-h-screen font-sans transition-colors duration-300 ${isDarkMode ? 'dark bg-[#070d1e] text-white bg-pitch-grid' : 'bg-[#f4f7f5] text-[#0f172a]'}`}>
@@ -5308,6 +5833,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                       {group.items.map((item) => {
                         const ItemIcon = item.icon;
                         const isActive = activeTab === item.id;
+                        const isTabLocked =
+                          portalMode === 'CHU_SAN' &&
+                          activeOwnerCoSo &&
+                          ((item.id === 'NGUOI_DUNG' && !activeOwnerHasPos) ||
+                            (item.id === 'VOUCHER' && !activeOwnerHasVoucher));
                         return (
                           <button
                             key={item.id}
@@ -5315,7 +5845,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               setActiveTab(item.id as TabType);
                               setIsMobileMenuOpen(false);
                             }}
-                            title={item.label}
+                            title={isTabLocked ? `${item.label} (Cần nâng cấp gói dịch vụ)` : item.label}
                             className={`w-full flex items-center justify-between lg:justify-center lg:group-hover/sidebar:justify-between px-2.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer group ${isActive
                               ? isDarkMode
                                 ? 'bg-gradient-to-r from-emerald-500 via-emerald-400 to-green-400 text-slate-950 shadow-md shadow-emerald-500/25 scale-[1.02]'
@@ -5331,7 +5861,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               <span className="inline lg:hidden lg:group-hover/sidebar:inline truncate whitespace-nowrap">{item.label}</span>
                             </div>
 
-                            {item.badge && (
+                            {isTabLocked ? (
+                              <Lock className="inline lg:hidden lg:group-hover/sidebar:inline w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            ) : item.badge && (
                               <span
                                 className={`inline lg:hidden lg:group-hover/sidebar:inline text-[9px] px-1.5 py-0.5 rounded-md font-bold shrink-0 ${isActive
                                   ? 'bg-slate-950 text-white dark:bg-slate-900 dark:text-emerald-300'
@@ -5467,6 +5999,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               <h2 className={`text-xs sm:text-sm md:text-base font-black tracking-tight truncate min-w-0 ${isDarkMode ? 'text-white' : 'text-[#0f172a]'}`}>
                 {activeTab === 'OVERVIEW' && (portalMode === 'CHU_SAN' ? 'Tổng Quan Kinh Doanh Sân' : 'Dashboard Tổng Quan Sàn')}
                 {activeTab === 'CHU_SAN_CO_SO' && 'Quản Lý Chủ Sân & Duyệt Yêu Cầu'}
+                {activeTab === 'GOI_DICH_VU' && 'Quản Lý Gói Phần Mềm Chủ Sân'}
                 {activeTab === 'CO_SO_CUA_TOI' && 'Thông Tin Cơ Sở Thể Thao Của Tôi'}
                 {activeTab === 'KHACH_HANG_SAN' && 'Danh Sách Khách Hàng Đặt Sân'}
                 {activeTab === 'BANNER' && 'Quản Lý Banner Quảng Cáo'}
@@ -5479,6 +6012,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 {activeTab === 'DICH_VU' && 'Danh Mục Dịch Vụ'}
                 {activeTab === 'PHIEU_NHAP_KHO' && 'Quản Lý Nhập Kho'}
                 {activeTab === 'DON_DAT_THANH_TOAN' && 'Đơn Đặt Sân & Chi Tiết Thanh Toán'}
+                {activeTab === 'DOI_SOAT_RUT_TIEN' && (portalMode === 'ADMIN' ? 'Chi Trả & Đối Soát Chủ Sân' : 'Ngân Hàng & Ví Rút Tiền')}
                 {activeTab === 'LICH_CO_DINH' && 'Quản Lý Hợp Đồng Lịch Cố Định'}
                 {activeTab === 'HOAN_TIEN' && 'Hủy Sân và Đổi Sân'}
                 {activeTab === 'KHUNG_GIO' && 'Bảng Khung Giờ Hoạt Động'}
@@ -5492,7 +6026,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
               {/* Bộ chọn Cơ Sở dành cho Chủ Sân (/chusan-dashboard) */}
               {portalMode === 'CHU_SAN' && ownerCoSoList.length > 0 && (
-                <div className="hidden md:flex items-center gap-1.5">
+                <div className="hidden md:flex items-center gap-2">
                   <select
                     value={selectedOwnerCoSoId}
                     onChange={(e) => {
@@ -5512,6 +6046,35 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                       </option>
                     ))}
                   </select>
+                  {activeOwnerCoSo && (
+                    <a
+                      href="/phan-mem#bang-gia"
+                      target="_blank"
+                      rel="noreferrer"
+                      title={
+                        activeOwnerCoSo.ngay_het_han_goi
+                          ? `Hết hạn gói: ${String(activeOwnerCoSo.ngay_het_han_goi).substring(0, 10)}`
+                          : 'Gói không giới hạn thời gian'
+                      }
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-black transition-all ${
+                        activeOwnerPkgExpired
+                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                          : isDarkMode
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+                            : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                      }`}
+                    >
+                      <Crown className="w-3.5 h-3.5 text-amber-400" />
+                      <span>{activeOwnerCoSo.ten_goi || 'Chưa gán gói'}</span>
+                      {activeOwnerPkgExpired ? (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px]">HẾT HẠN</span>
+                      ) : (
+                        <span className="text-[10px] opacity-80">
+                          ({activeOwnerMaxCourts !== null ? `${courtList.length}/${activeOwnerMaxCourts} sân` : '∞ sân'})
+                        </span>
+                      )}
+                    </a>
+                  )}
                 </div>
               )}
 
@@ -5615,6 +6178,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           <th className="p-3 font-black">Cơ sở sân</th>
                           <th className="p-3 font-black">Người đăng ký</th>
                           <th className="p-3 font-black">Liên hệ</th>
+                          <th className="p-3 font-black">Gói đề xuất</th>
                           <th className="p-3 font-black">Thông tin xác minh</th>
                           <th className="p-3 font-black">Trạng thái</th>
                           <th className="p-3 font-black text-right">Thao tác</th>
@@ -5622,12 +6186,24 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                       </thead>
                       <tbody className="divide-y divide-slate-800/40">
                         {adminYeuCauChuSan.length === 0 ? (
-                          <tr><td colSpan={6} className="p-6 text-center text-slate-400">Chưa có yêu cầu nhận quyền chủ sân nào.</td></tr>
-                        ) : adminYeuCauChuSan.map((yc) => (
+                          <tr><td colSpan={7} className="p-6 text-center text-slate-400">Chưa có yêu cầu nhận quyền chủ sân nào.</td></tr>
+                        ) : adminYeuCauChuSan.map((yc) => {
+                          const defaultPkgId = Number(yc.ma_goi_dich_vu || goiDichVuList[0]?.id || 1);
+                          const selPkg = claimSelectedPackages[yc.id] || { ma_goi_dich_vu: defaultPkgId, so_thang: 1 };
+                          return (
                           <tr key={yc.id} className="hover:bg-emerald-500/5">
                             <td className="p-3 font-bold">{yc.ten_co_so}<div className="text-[11px] text-slate-400 font-normal">{yc.tinh_thanh}</div></td>
                             <td className="p-3 font-bold">{yc.ho_ten}</td>
                             <td className="p-3">{yc.so_dien_thoai}<div className="text-[11px] text-slate-400">{yc.email}</div></td>
+                            <td className="p-3">
+                              {yc.ten_goi ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-500 font-black text-[11px]">
+                                  <Crown className="w-3 h-3" /> {yc.ten_goi}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 text-[11px]">Chưa chọn gói</span>
+                              )}
+                            </td>
                             <td className="p-3 max-w-xs truncate">{yc.ghi_chu_xac_minh || '—'}</td>
                             <td className="p-3">
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
@@ -5637,14 +6213,43 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             </td>
                             <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
                               {yc.trang_thai === 'CHO_DUYET' && (
-                                <>
-                                  <button onClick={() => handleApproveClaimOwner(yc.id, 'DA_DUYET')} className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">Duyệt</button>
+                                <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                                  {goiDichVuList.length > 0 && (
+                                    <select
+                                      value={selPkg.ma_goi_dich_vu}
+                                      onChange={(e) => setClaimSelectedPackages((p) => ({
+                                        ...p,
+                                        [yc.id]: { ...selPkg, ma_goi_dich_vu: Number(e.target.value) }
+                                      }))}
+                                      className={`px-2 py-1 rounded-lg border text-[11px] font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
+                                    >
+                                      {goiDichVuList.map((g) => (
+                                        <option key={g.id} value={g.id}>{g.ten_goi}</option>
+                                      ))}
+                                    </select>
+                                  )}
+                                  <select
+                                    value={selPkg.so_thang}
+                                    onChange={(e) => setClaimSelectedPackages((p) => ({
+                                      ...p,
+                                      [yc.id]: { ...selPkg, so_thang: Number(e.target.value) }
+                                    }))}
+                                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
+                                  >
+                                    <option value={1}>1 tháng</option>
+                                    <option value={3}>3 tháng</option>
+                                    <option value={6}>6 tháng</option>
+                                    <option value={12}>12 tháng</option>
+                                    <option value={0}>Vĩnh viễn</option>
+                                  </select>
+                                  <button onClick={() => handleApproveClaimOwner(yc.id, 'DA_DUYET', selPkg.ma_goi_dich_vu, selPkg.so_thang)} className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">Duyệt & Gán Gói</button>
                                   <button onClick={() => handleApproveClaimOwner(yc.id, 'TU_CHOI')} className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer">Từ chối</button>
-                                </>
+                                </div>
                               )}
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -5730,6 +6335,455 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             )}
 
             {/* =================================================================
+                TAB ADMIN: QUẢN LÝ GÓI PHẦN MỀM CHỦ SÂN THEO TỪNG CƠ SỞ (GOI_DICH_VU)
+                ================================================================= */}
+            {activeTab === 'GOI_DICH_VU' && portalMode === 'ADMIN' && (() => {
+              const filteredFacilities = adminCoSoPackages.filter((cs) => {
+                if (!packageSearch.trim()) return true;
+                const q = packageSearch.toLowerCase();
+                return (
+                  (cs.ten_co_so || '').toLowerCase().includes(q) ||
+                  (cs.ten_chu_san || '').toLowerCase().includes(q) ||
+                  (cs.tinh_thanh || '').toLowerCase().includes(q) ||
+                  (cs.ten_goi || '').toLowerCase().includes(q)
+                );
+              });
+
+              return (
+                <div className="space-y-6 animate-fade-in">
+                  {/* Banner đầu trang */}
+                  <div className={`rounded-2xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg ${isDarkMode ? 'bg-gradient-to-r from-[#0b132b] via-[#101c3d] to-[#0f2416] border-emerald-500/30' : 'bg-gradient-to-r from-emerald-50 to-amber-50 border-emerald-200'}`}>
+                    <div>
+                      <h3 className="text-base sm:text-lg font-black flex items-center gap-2">
+                        <Crown className="w-5 h-5 text-amber-500" />
+                        Quản Lý 3 Gói Phần Mềm & Gán Gói Theo Từng Cơ Sở
+                      </h3>
+                      <p className="text-xs font-medium text-slate-500 dark:text-slate-300 mt-1">
+                        Giới hạn số sân, quyền mở Màn hình quầy POS & Kho Voucher được áp dụng trực tiếp cho từng Cơ sở sân đối tác.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href="/phan-mem#bang-gia"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Xem Trang Bảng Giá Công Khai
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* 1. Cấu hình 3 Gói Dịch Vụ */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {goiDichVuList.map((g) => {
+                      const isFeatured = Number(g.noi_bat) === 1;
+                      return (
+                        <div
+                          key={g.id}
+                          className={`rounded-2xl border p-5 flex flex-col justify-between shadow-lg transition-all ${
+                            isFeatured
+                              ? isDarkMode
+                                ? 'bg-[#101c3d] border-emerald-500/50 ring-1 ring-emerald-500/30'
+                                : 'bg-emerald-50/70 border-emerald-400 ring-1 ring-emerald-300'
+                              : isDarkMode
+                                ? 'bg-[#0b132b] border-emerald-900/40'
+                                : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-500">
+                                {g.ma_goi}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setEditGoiModal({ isOpen: true, data: { ...g } })}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer ${isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-emerald-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}`}
+                              >
+                                <Edit2 className="w-3 h-3" /> Chỉnh giá & giới hạn
+                              </button>
+                            </div>
+                            <h4 className="text-base font-black">{g.ten_goi}</h4>
+                            <p className="text-xs text-slate-400 mt-1 line-clamp-2">{g.mo_ta_ngan}</p>
+                            <div className="mt-3 text-xl font-black text-emerald-500">
+                              {Number(g.gia_thang || 0).toLocaleString('vi-VN')}đ
+                              <span className="text-xs font-bold text-slate-400"> / tháng</span>
+                            </div>
+
+                            <div className="mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800 space-y-2 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-400">Số sân tối đa</span>
+                                <span className="font-black">
+                                  {g.so_san_toi_da ? `Tối đa ${g.so_san_toi_da} sân` : 'Không giới hạn'}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-400">Dashboard Chủ Sân & Doanh thu</span>
+                                <span className={`font-black ${Number(g.co_dashboard_chu_san) === 1 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                                  {Number(g.co_dashboard_chu_san) === 1 ? '✅ Có' : '❌ Không'}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-400">Màn hình quầy POS & Nhân viên</span>
+                                <span className={`font-black ${Number(g.co_man_hinh_quay_pos) === 1 ? 'text-emerald-500' : 'text-slate-400'}`}>
+                                  {Number(g.co_man_hinh_quay_pos) === 1 ? '✅ Đã mở' : '🔒 Khóa'}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-400">Kho Voucher & Khuyến mãi</span>
+                                <span className={`font-black ${Number(g.co_voucher) === 1 ? 'text-emerald-500' : 'text-slate-400'}`}>
+                                  {Number(g.co_voucher) === 1 ? '✅ Đã mở' : '🔒 Khóa'}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* 2. Danh sách Cơ sở đối tác và Gói phần mềm đang sử dụng */}
+                  <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
+                    <div className="p-4 border-b border-slate-200/60 dark:border-slate-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-black flex items-center gap-2">
+                          <Building2 className="w-4 h-4 text-emerald-500" />
+                          Danh Sách Cơ Sở Đối Tác & Gói Đang Áp Dụng ({filteredFacilities.length})
+                        </h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Cấp gói mới, nâng cấp hoặc gia hạn thời gian sử dụng cho từng cơ sở cụ thể
+                        </p>
+                      </div>
+                      <div className="relative w-full sm:w-72">
+                        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={packageSearch}
+                          onChange={(e) => setPackageSearch(e.target.value)}
+                          placeholder="Tìm cơ sở, chủ sân, gói..."
+                          className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs font-semibold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                        />
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className={`border-b ${isDarkMode ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+                            <th className="p-3 font-black">Cơ sở sân</th>
+                            <th className="p-3 font-black">Chủ sân</th>
+                            <th className="p-3 font-black">Gói đang dùng</th>
+                            <th className="p-3 font-black">Số sân (Dùng / Tối đa)</th>
+                            <th className="p-3 font-black">Quyền POS & Voucher</th>
+                            <th className="p-3 font-black">Hết hạn & Trạng thái</th>
+                            <th className="p-3 font-black text-right">Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/40">
+                          {filteredFacilities.length === 0 ? (
+                            <tr><td colSpan={7} className="p-6 text-center text-slate-400">Không tìm thấy cơ sở đối tác nào.</td></tr>
+                          ) : filteredFacilities.map((cs) => {
+                            const overQuota = cs.so_san_toi_da && Number(cs.so_san_hien_tai) >= Number(cs.so_san_toi_da);
+                            return (
+                              <tr key={cs.ma_co_so} className="hover:bg-emerald-500/5">
+                                <td className="p-3 font-black">
+                                  {cs.ten_co_so}
+                                  <div className="text-[11px] font-normal text-slate-400">{cs.tinh_thanh} • ID #{cs.ma_co_so}</div>
+                                </td>
+                                <td className="p-3">
+                                  <div className="font-bold">{cs.ten_chu_san}</div>
+                                  <div className="text-[11px] text-slate-400">{cs.sdt_chu_san || cs.email_chu_san || '—'}</div>
+                                </td>
+                                <td className="p-3">
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-500 font-black text-[11px]">
+                                    <Crown className="w-3 h-3" /> {cs.ten_goi}
+                                  </span>
+                                </td>
+                                <td className="p-3 font-bold">
+                                  <span className={overQuota ? 'text-amber-500 font-black' : 'text-emerald-500 font-black'}>
+                                    {cs.so_san_hien_tai}
+                                  </span>
+                                  <span className="text-slate-400"> / {cs.so_san_toi_da ? `${cs.so_san_toi_da} sân` : '∞ không giới hạn'}</span>
+                                </td>
+                                <td className="p-3 space-x-1 whitespace-nowrap">
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-black ${Number(cs.co_man_hinh_quay_pos) === 1 ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 text-slate-400'}`}>
+                                    POS: {Number(cs.co_man_hinh_quay_pos) === 1 ? 'Bật' : 'Khóa'}
+                                  </span>
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-black ${Number(cs.co_voucher) === 1 ? 'bg-purple-500/15 text-purple-400' : 'bg-slate-500/15 text-slate-400'}`}>
+                                    Voucher: {Number(cs.co_voucher) === 1 ? 'Bật' : 'Khóa'}
+                                  </span>
+                                </td>
+                                <td className="p-3">
+                                  <div className="font-mono text-[11px]">
+                                    {cs.ngay_het_han_goi ? String(cs.ngay_het_han_goi).substring(0, 10) : 'Vĩnh viễn'}
+                                  </div>
+                                  <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                    cs.trang_thai_goi === 'HET_HAN'
+                                      ? 'bg-rose-500/20 text-rose-400'
+                                      : cs.trang_thai_goi === 'SAP_HET_HAN'
+                                        ? 'bg-amber-500/20 text-amber-400'
+                                        : 'bg-emerald-500/20 text-emerald-400'
+                                  }`}>
+                                    {cs.trang_thai_goi === 'KHONG_GIOI_HAN' ? 'Không thời hạn'
+                                      : cs.trang_thai_goi === 'HET_HAN' ? 'Đã hết hạn'
+                                      : cs.trang_thai_goi === 'SAP_HET_HAN' ? 'Sắp hết hạn'
+                                      : cs.trang_thai_goi === 'CHUA_GAN' ? 'Chưa gán gói'
+                                      : 'Đang hiệu lực'}
+                                  </span>
+                                </td>
+                                <td className="p-3 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setAssignCoSoPackageModal({
+                                      isOpen: true,
+                                      coSo: cs,
+                                      ma_goi_dich_vu: Number(cs.ma_goi_dich_vu || goiDichVuList[0]?.id || 1),
+                                      so_thang: 1,
+                                      gia_thuc_thu: '',
+                                      ghi_chu: ''
+                                    })}
+                                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer shadow"
+                                  >
+                                    Cấp / Đổi gói
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* 3. Lịch sử Cấp / Gia Hạn Gói Cơ Sở */}
+                  <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
+                    <div className="p-4 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
+                      <h3 className="text-sm font-black flex items-center gap-2">
+                        <Receipt className="w-4 h-4 text-cyan-400" />
+                        Lịch Sử Cấp / Gia Hạn Gói Phần Mềm ({adminPackageHistory.length})
+                      </h3>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className={`border-b ${isDarkMode ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+                            <th className="p-3 font-black">Thời gian</th>
+                            <th className="p-3 font-black">Cơ sở sân</th>
+                            <th className="p-3 font-black">Gói áp dụng</th>
+                            <th className="p-3 font-black">Thời hạn</th>
+                            <th className="p-3 font-black">Số tiền thu</th>
+                            <th className="p-3 font-black">Ghi chú</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/40">
+                          {adminPackageHistory.length === 0 ? (
+                            <tr><td colSpan={6} className="p-6 text-center text-slate-400">Chưa có giao dịch cấp / gia hạn gói nào.</td></tr>
+                          ) : adminPackageHistory.map((h) => (
+                            <tr key={h.id} className="hover:bg-emerald-500/5">
+                              <td className="p-3 font-mono text-[11px]">{String(h.ngay_tao || '').substring(0, 16)}</td>
+                              <td className="p-3 font-bold">{h.ten_co_so}</td>
+                              <td className="p-3 font-black text-emerald-500">{h.ten_goi}</td>
+                              <td className="p-3">
+                                {Number(h.so_thang) === 0 ? 'Vĩnh viễn' : `${h.so_thang} tháng`}
+                                {h.den_ngay && <div className="text-[10px] text-slate-400">Đến: {String(h.den_ngay).substring(0, 10)}</div>}
+                              </td>
+                              <td className="p-3 font-black text-amber-500">{Number(h.so_tien || 0).toLocaleString('vi-VN')} đ</td>
+                              <td className="p-3 text-slate-400">{h.ghi_chu || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Modal Chỉnh Sửa Cấu Hình Gói Dịch Vụ */}
+                  {editGoiModal.isOpen && (
+                    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                      <form
+                        onSubmit={handleSaveGoiDichVu}
+                        className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/50 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                      >
+                        <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-3">
+                          <h4 className="text-base font-black flex items-center gap-2">
+                            <Crown className="w-5 h-5 text-amber-500" /> Chỉnh Sửa {editGoiModal.data.ten_goi}
+                          </h4>
+                          <button type="button" onClick={() => setEditGoiModal({ isOpen: false, data: {} })} className="p-1 rounded-lg hover:bg-slate-200/20 cursor-pointer">
+                            <X className="w-5 h-5" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <label className="font-bold block mb-1">Tên gói</label>
+                            <input
+                              type="text"
+                              required
+                              value={editGoiModal.data.ten_goi || ''}
+                              onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, ten_goi: e.target.value } }))}
+                              className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="font-bold block mb-1">Giá thuê / tháng (VNĐ)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              required
+                              value={editGoiModal.data.gia_thang ?? 0}
+                              onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, gia_thang: e.target.value } }))}
+                              className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="font-bold block mb-1">Số sân tối đa (để trống = ∞)</label>
+                            <input
+                              type="number"
+                              min={1}
+                              placeholder="Không giới hạn"
+                              value={editGoiModal.data.so_san_toi_da ?? ''}
+                              onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, so_san_toi_da: e.target.value ? Number(e.target.value) : null } }))}
+                              className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </div>
+                          <div className="flex flex-col justify-center gap-2 pt-2">
+                            <label className="flex items-center gap-2 font-bold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Number(editGoiModal.data.co_man_hinh_quay_pos) === 1}
+                                onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, co_man_hinh_quay_pos: e.target.checked ? 1 : 0 } }))}
+                              />
+                              Mở Màn hình quầy POS & Nhân viên
+                            </label>
+                            <label className="flex items-center gap-2 font-bold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Number(editGoiModal.data.co_voucher) === 1}
+                                onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, co_voucher: e.target.checked ? 1 : 0 } }))}
+                              />
+                              Mở Kho Voucher & Khuyến mãi
+                            </label>
+                          </div>
+                        </div>
+                        <div className="text-xs">
+                          <label className="font-bold block mb-1">Mô tả ngắn</label>
+                          <textarea
+                            rows={2}
+                            value={editGoiModal.data.mo_ta_ngan || ''}
+                            onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, mo_ta_ngan: e.target.value } }))}
+                            className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2 pt-2">
+                          <button type="button" onClick={() => setEditGoiModal({ isOpen: false, data: {} })} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-500/20 cursor-pointer">Hủy</button>
+                          <button type="submit" disabled={editGoiModal.isSaving} className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">
+                            {editGoiModal.isSaving ? 'Đang lưu...' : 'Lưu Cấu Hình Gói'}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+
+                  {/* Modal Cấp / Đổi / Gia Hạn Gói Cho Cơ Sở */}
+                  {assignCoSoPackageModal.isOpen && assignCoSoPackageModal.coSo && (
+                    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                      <form
+                        onSubmit={handleAssignCoSoPackage}
+                        className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/50 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                      >
+                        <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-3">
+                          <h4 className="text-base font-black flex items-center gap-2">
+                            <Crown className="w-5 h-5 text-amber-500" /> Cấp / Đổi Gói Cho Cơ Sở
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => setAssignCoSoPackageModal((p) => ({ ...p, isOpen: false, coSo: null }))}
+                            className="p-1 rounded-lg hover:bg-slate-200/20 cursor-pointer"
+                          >
+                            <X className="w-5 h-5" />
+                          </button>
+                        </div>
+                        <div className={`p-3 rounded-xl border text-xs ${isDarkMode ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className="font-black text-sm">{assignCoSoPackageModal.coSo.ten_co_so}</div>
+                          <div className="text-slate-400 mt-0.5">
+                            Chủ sân: {assignCoSoPackageModal.coSo.ten_chu_san} • Đang có {assignCoSoPackageModal.coSo.so_san_hien_tai} sân
+                          </div>
+                        </div>
+                        <div className="space-y-3 text-xs">
+                          <div>
+                            <label className="font-bold block mb-1">Chọn Gói Phần Mềm</label>
+                            <select
+                              value={assignCoSoPackageModal.ma_goi_dich_vu}
+                              onChange={(e) => setAssignCoSoPackageModal((p) => ({ ...p, ma_goi_dich_vu: Number(e.target.value) }))}
+                              className={`w-full px-3 py-2 rounded-xl border font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            >
+                              {goiDichVuList.map((g) => (
+                                <option key={g.id} value={g.id}>
+                                  {g.ten_goi} ({Number(g.gia_thang || 0).toLocaleString('vi-VN')}đ/tháng)
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="font-bold block mb-1">Thời hạn gia hạn</label>
+                              <select
+                                value={assignCoSoPackageModal.so_thang}
+                                onChange={(e) => setAssignCoSoPackageModal((p) => ({ ...p, so_thang: Number(e.target.value) }))}
+                                className={`w-full px-3 py-2 rounded-xl border font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                              >
+                                <option value={1}>1 tháng</option>
+                                <option value={3}>3 tháng</option>
+                                <option value={6}>6 tháng</option>
+                                <option value={12}>12 tháng</option>
+                                <option value={0}>Không giới hạn (Vĩnh viễn)</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="font-bold block mb-1">Số tiền thực thu (VNĐ)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="Mặc định theo giá gói"
+                                value={assignCoSoPackageModal.gia_thuc_thu}
+                                onChange={(e) => setAssignCoSoPackageModal((p) => ({ ...p, gia_thuc_thu: e.target.value }))}
+                                className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="font-bold block mb-1">Ghi chú thanh toán / cấp gói</label>
+                            <input
+                              type="text"
+                              placeholder="VD: Chuyển khoản gia hạn Gói 2..."
+                              value={assignCoSoPackageModal.ghi_chu}
+                              onChange={(e) => setAssignCoSoPackageModal((p) => ({ ...p, ghi_chu: e.target.value }))}
+                              className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex justify-end gap-2 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => setAssignCoSoPackageModal((p) => ({ ...p, isOpen: false, coSo: null }))}
+                            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-500/20 cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={assignCoSoPackageModal.isSaving}
+                            className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                          >
+                            {assignCoSoPackageModal.isSaving ? 'Đang xử lý...' : 'Xác Nhận Cấp Gói'}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* =================================================================
                 TAB CHỦ SÂN: THÔNG TIN CƠ SỞ SÂN CỦA TÔI (CO_SO_CUA_TOI)
                 ================================================================= */}
             {activeTab === 'CO_SO_CUA_TOI' && coSoEditForm && (
@@ -5769,13 +6823,53 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                       <label className="block font-bold mb-1">Tỉnh / Thành phố</label>
                       <input type="text" value={coSoEditForm.tinh_thanh || ''} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, tinh_thanh: e.target.value })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
                     </div>
-                    <div>
-                      <label className="block font-bold mb-1">Giờ mở cửa</label>
-                      <input type="text" value={coSoEditForm.gio_mo_cua || '06:00'} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, gio_mo_cua: e.target.value })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
-                    </div>
-                    <div>
-                      <label className="block font-bold mb-1">Giờ đóng cửa</label>
-                      <input type="text" value={coSoEditForm.gio_dong_cua || '23:00'} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, gio_dong_cua: e.target.value })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
+                    <div className="md:col-span-2 p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-3">
+                      <div>
+                        <label className="block font-black text-emerald-400 text-xs uppercase">⏰ Thời Gian Cơ Sở Hoạt Động Trong Ngày</label>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Quy định khung giờ khách được phép đặt lịch tại cơ sở của bạn (ví dụ: 06:00 → 21:00 thì khách đặt 2 tiếng cuối lúc 19:00, đặt 1 tiếng cuối lúc 20:00).
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-bold mb-1">Giờ mở cửa *</label>
+                          <select
+                            value={coSoEditForm.gio_mo_cua || '06:00'}
+                            onChange={(e) => setCoSoEditForm({ ...coSoEditForm, gio_mo_cua: e.target.value })}
+                            className={`w-full px-3 py-2 rounded-xl border font-bold outline-none cursor-pointer ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                          >
+                            {TIME_OPTIONS_24H.filter((t) => t !== '24:00').map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-bold mb-1">Giờ đóng cửa *</label>
+                          <select
+                            value={coSoEditForm.gio_dong_cua || '23:00'}
+                            onChange={(e) => setCoSoEditForm({ ...coSoEditForm, gio_dong_cua: e.target.value })}
+                            className={`w-full px-3 py-2 rounded-xl border font-bold outline-none cursor-pointer ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                          >
+                            {TIME_OPTIONS_24H.filter((t) => t !== '00:00').map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      {(() => {
+                        const openStr = coSoEditForm.gio_mo_cua || '06:00';
+                        const closeStr = coSoEditForm.gio_dong_cua || '23:00';
+                        const [ch, cm] = (closeStr === '24:00' ? '24:00' : closeStr).split(':').map(Number);
+                        const closeMin = ch * 60 + (cm || 0);
+                        const last2hMin = Math.max(0, closeMin - 120);
+                        const last1hMin = Math.max(0, closeMin - 60);
+                        const fmtMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+                        return (
+                          <div className="text-[11px] font-bold text-emerald-500">
+                            ✓ Hoạt động {openStr} – {closeStr}: Ca 2 tiếng cuối bắt đầu lúc {fmtMin(last2hMin)} ({fmtMin(last2hMin)}→{closeStr}), ca 1 tiếng cuối bắt đầu lúc {fmtMin(last1hMin)} ({fmtMin(last1hMin)}→{closeStr}).
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div>
                       <label className="block font-bold mb-1">Vĩ độ (GPS Latitude)</label>
@@ -5808,8 +6902,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
                   <div className="p-4 border-b border-slate-800/40 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm font-black">Khách Hàng Đã Đặt Sân Tại Cơ Sở</h3>
-                      <p className="text-xs text-slate-400">Tổng hợp lịch sử giao dịch và tổng chi tiêu của khách hàng thân thiết</p>
+                      <h3 className="text-sm font-black">
+                        Khách Hàng Đã Đặt Sân Tại Cơ Sở
+                        {selectedOwnerCoSoId && ownerCoSoList.find((c: any) => c.id === selectedOwnerCoSoId)?.ten_co_so
+                          ? ` — ${ownerCoSoList.find((c: any) => c.id === selectedOwnerCoSoId)?.ten_co_so}`
+                          : ''}
+                      </h3>
+                      <p className="text-xs text-slate-400">Hiển thị những khách hàng đã đặt sân ở cơ sở đang chọn (chỉ xem, quyền thêm/sửa tài khoản khách hàng thuộc Dashboard Admin)</p>
                     </div>
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -5866,6 +6965,406 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     </table>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* =================================================================
+                TAB TÀI CHÍNH ĐA CHỦ SÂN: NGÂN HÀNG & PAYOS RIÊNG + ĐỐI SOÁT RÚT TIỀN
+                ================================================================= */}
+            {activeTab === 'DOI_SOAT_RUT_TIEN' && (
+              <div className="space-y-6 animate-fade-in">
+                {/* KPI SỐ DƯ & KÊNH THU */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className={`p-4 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-[#0b132b] border-blue-900/40' : 'bg-white border-slate-200'}`}>
+                    <div className="text-[11px] font-black uppercase text-blue-400">Tiền Về Trực Tiếp Chủ Sân</div>
+                    <div className="text-xl font-black mt-1">{Number(payoutOverview.summary.doanh_thu_truc_tiep || 0).toLocaleString('vi-VN')} đ</div>
+                    <div className="text-[11px] text-slate-400 mt-1">PayOS riêng & thu tiền mặt tại sân</div>
+                  </div>
+                  <div className={`p-4 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
+                    <div className="text-[11px] font-black uppercase text-emerald-400">Số Dư Thu Hộ Khả Dụng</div>
+                    <div className="text-xl font-black text-emerald-400 mt-1">{Number(payoutOverview.summary.so_du_kha_dung || 0).toLocaleString('vi-VN')} đ</div>
+                    <div className="text-[11px] text-slate-400 mt-1">{payoutOverview.summary.so_giao_dich_chua_rut || 0} giao dịch Sàn thu hộ chưa rút</div>
+                  </div>
+                  <div className={`p-4 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-[#0b132b] border-amber-900/40' : 'bg-white border-slate-200'}`}>
+                    <div className="text-[11px] font-black uppercase text-amber-400">Đang Chờ Chi Trả</div>
+                    <div className="text-xl font-black text-amber-400 mt-1">{Number(payoutOverview.summary.dang_cho_chi_tra || 0).toLocaleString('vi-VN')} đ</div>
+                    <div className="text-[11px] text-slate-400 mt-1">Yêu cầu rút đang chờ chuyển khoản</div>
+                  </div>
+                  <div className={`p-4 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-[#0b132b] border-purple-900/40' : 'bg-white border-slate-200'}`}>
+                    <div className="text-[11px] font-black uppercase text-purple-400">Đã Chi Trả Về Ngân Hàng</div>
+                    <div className="text-xl font-black mt-1">{Number(payoutOverview.summary.da_chi_tra || 0).toLocaleString('vi-VN')} đ</div>
+                    <div className="text-[11px] text-slate-400 mt-1">Tổng phí sàn: {Number(payoutOverview.summary.tong_phi_san || 0).toLocaleString('vi-VN')} đ</div>
+                  </div>
+                </div>
+
+                {/* PHẦN DÀNH CHO CHỦ SÂN: CẤU HÌNH NGÂN HÀNG & CHẾ ĐỘ NHẬN TIỀN + TẠO LỆNH RÚT */}
+                {portalMode === 'CHU_SAN' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <form onSubmit={handleSavePaymentConfig} className={`lg:col-span-7 rounded-2xl border p-6 shadow-xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
+                      <div className="border-b border-slate-800/40 pb-3">
+                        <h3 className="text-base font-black flex items-center gap-2">
+                          <CreditCard className="w-5 h-5 text-emerald-500" /> Tài Khoản Ngân Hàng & Chế Độ Nhận Tiền Online
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Kết hợp Cách 1 (Sàn thu hộ & rút tiền về STK) và Cách 2 (PayOS riêng tiền về thẳng ngân hàng của bạn).
+                        </p>
+                      </div>
+
+                      {/* Chọn chế độ Cách 1 / Cách 2 */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentConfigForm((p: any) => ({ ...p, che_do_thanh_toan: 'SAN_THU_HO' }))}
+                          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                            paymentConfigForm.che_do_thanh_toan !== 'PAYOS_RIENG'
+                              ? 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40'
+                              : isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-black text-emerald-400 flex items-center justify-between">
+                            <span>🛡️ Cách 1: Sàn Sport247 Thu Hộ</span>
+                            {paymentConfigForm.che_do_thanh_toan !== 'PAYOS_RIENG' && <CheckCircle2 className="w-4 h-4" />}
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-1">
+                            Dùng bất kỳ ngân hàng VN nào. Khách quét QR của Sàn, tiền cộng vào ví để bạn rút về STK bên dưới.
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentConfigForm((p: any) => ({ ...p, che_do_thanh_toan: 'PAYOS_RIENG' }))}
+                          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                            paymentConfigForm.che_do_thanh_toan === 'PAYOS_RIENG'
+                              ? 'border-blue-500 bg-blue-500/15 ring-1 ring-blue-500/40'
+                              : isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-black text-blue-400 flex items-center justify-between">
+                            <span>⚡ Cách 2: PayOS Riêng (Về Thẳng TK)</span>
+                            {paymentConfigForm.che_do_thanh_toan === 'PAYOS_RIENG' && <CheckCircle2 className="w-4 h-4" />}
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-1">
+                            Khách quét QR chuyển thẳng vào tài khoản ngân hàng liên kết PayOS riêng của cơ sở, tự động duyệt 100%.
+                          </p>
+                        </button>
+                      </div>
+
+                      {/* Thông tin ngân hàng nhận tiền (Dùng cho cả rút tiền Cách 1 & hiển thị tên ngân hàng Cách 2) */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div className="sm:col-span-2">
+                          <label className="block font-bold mb-1">Ngân hàng nhận tiền *</label>
+                          <select
+                            value={paymentConfigForm.ma_bin_ngan_hang || ''}
+                            onChange={(e) => {
+                              const bin = e.target.value;
+                              const b = bankList.find((x) => String(x.bin) === String(bin));
+                              setPaymentConfigForm((p: any) => ({
+                                ...p,
+                                ma_bin_ngan_hang: bin,
+                                ten_ngan_hang: b ? `${b.shortName} - ${b.name}` : p.ten_ngan_hang
+                              }));
+                            }}
+                            className={`w-full px-3 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                          >
+                            <option value="">-- Chọn ngân hàng Việt Nam (VietQR) --</option>
+                            {bankList.map((b) => (
+                              <option key={b.bin || b.code} value={b.bin}>
+                                {b.shortName} ({b.code}) - {b.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-bold mb-1">Số tài khoản nhận tiền *</label>
+                          <input
+                            type="text"
+                            value={paymentConfigForm.so_tai_khoan || ''}
+                            onChange={(e) => setPaymentConfigForm((p: any) => ({ ...p, so_tai_khoan: e.target.value }))}
+                            placeholder="VD: 0123456789"
+                            className={`w-full px-3 py-2 rounded-xl border font-mono outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold mb-1">Tên chủ tài khoản (Không dấu) *</label>
+                          <input
+                            type="text"
+                            value={paymentConfigForm.ten_chu_tai_khoan || ''}
+                            onChange={(e) => setPaymentConfigForm((p: any) => ({ ...p, ten_chu_tai_khoan: e.target.value.toUpperCase() }))}
+                            placeholder="VD: NGUYEN VAN A"
+                            className={`w-full px-3 py-2 rounded-xl border uppercase outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Cấu hình PayOS riêng khi chọn Cách 2 */}
+                      {paymentConfigForm.che_do_thanh_toan === 'PAYOS_RIENG' && (
+                        <div className={`p-4 rounded-2xl border space-y-3 text-xs ${isDarkMode ? 'bg-blue-950/20 border-blue-800/40' : 'bg-blue-50 border-blue-200'}`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-blue-400">🔑 Khóa API PayOS Riêng Của Cơ Sở</span>
+                            {paymentConfigForm.da_cau_hinh_payos_rieng && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-black">
+                                ✅ Đã lưu khóa ({paymentConfigForm.payos_client_id_masked})
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <label className="block font-bold mb-1">PayOS Client ID</label>
+                            <input
+                              type="text"
+                              value={paymentConfigForm.payos_client_id || ''}
+                              onChange={(e) => setPaymentConfigForm((p: any) => ({ ...p, payos_client_id: e.target.value }))}
+                              placeholder={paymentConfigForm.payos_client_id_masked || 'Nhập Client ID từ my.payos.vn'}
+                              className={`w-full px-3 py-2 rounded-xl border font-mono outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                            />
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block font-bold mb-1">PayOS API Key</label>
+                              <input
+                                type="password"
+                                value={paymentConfigForm.payos_api_key || ''}
+                                onChange={(e) => setPaymentConfigForm((p: any) => ({ ...p, payos_api_key: e.target.value }))}
+                                placeholder={paymentConfigForm.payos_api_key_masked || 'Nhập API Key'}
+                                className={`w-full px-3 py-2 rounded-xl border font-mono outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-bold mb-1">PayOS Checksum Key</label>
+                              <input
+                                type="password"
+                                value={paymentConfigForm.payos_checksum_key || ''}
+                                onChange={(e) => setPaymentConfigForm((p: any) => ({ ...p, payos_checksum_key: e.target.value }))}
+                                placeholder={paymentConfigForm.payos_checksum_key_masked || 'Nhập Checksum Key'}
+                                className={`w-full px-3 py-2 rounded-xl border font-mono outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                              />
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Webhook URL dán vào my.payos.vn:{' '}
+                            <code className="px-1.5 py-0.5 rounded bg-slate-900 text-emerald-400 select-all">
+                              {`${API_BASE}/thanh-toan/payos/webhook/${paymentConfigForm.ma_co_so || selectedOwnerCoSoId || ''}`}
+                            </code>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleTestPayOSConnection}
+                            disabled={isTestingPayOS}
+                            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Zap className="w-3.5 h-3.5" />
+                            <span>{isTestingPayOS ? 'Đang kiểm tra...' : 'Kiểm Tra Kết Nối PayOS'}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="flex justify-end pt-2">
+                        <button
+                          type="submit"
+                          disabled={isSavingPaymentCfg}
+                          className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer"
+                        >
+                          <Save className="w-4 h-4" />
+                          <span>{isSavingPaymentCfg ? 'Đang lưu...' : 'Lưu Cấu Hình Ngân Hàng & Thanh Toán'}</span>
+                        </button>
+                      </div>
+                    </form>
+
+                    {/* Cột phải: Gửi Yêu Cầu Rút Tiền từ Ví Thu Hộ Sàn */}
+                    <div className={`lg:col-span-5 rounded-2xl border p-6 shadow-xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
+                      <div className="border-b border-slate-800/40 pb-3">
+                        <h3 className="text-base font-black flex items-center gap-2">
+                          <DollarSign className="w-5 h-5 text-emerald-500" /> Rút Tiền Từ Ví Thu Hộ Sàn
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Chuyển số dư Sàn đã thu hộ về đúng tài khoản ngân hàng của cơ sở bạn.
+                        </p>
+                      </div>
+                      <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-emerald-950/20 border-emerald-800/40' : 'bg-emerald-50 border-emerald-200'}`}>
+                        <div className="text-xs text-slate-400 font-bold">Số dư có thể rút ngay:</div>
+                        <div className="text-2xl font-black text-emerald-400 mt-1">
+                          {Number(payoutOverview.summary.so_du_kha_dung || 0).toLocaleString('vi-VN')} đ
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-2 space-y-0.5">
+                          <div>Ngân hàng nhận: <b>{paymentConfigForm.ten_ngan_hang || 'Chưa cấu hình'}</b></div>
+                          <div>Số TK: <b className="font-mono">{paymentConfigForm.so_tai_khoan || '—'}</b> • <b>{paymentConfigForm.ten_chu_tai_khoan || '—'}</b></div>
+                        </div>
+                      </div>
+                      <div className="text-xs">
+                        <label className="block font-bold mb-1">Ghi chú cho Admin (tùy chọn)</label>
+                        <input
+                          type="text"
+                          value={payoutNote}
+                          onChange={(e) => setPayoutNote(e.target.value)}
+                          placeholder="VD: Rút doanh thu đặt sân tuần này..."
+                          className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCreatePayoutRequest}
+                        disabled={isCreatingPayoutReq || Number(payoutOverview.summary.so_du_kha_dung || 0) <= 0}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Send className="w-4 h-4" />
+                        <span>{isCreatingPayoutReq ? 'Đang gửi...' : 'Gửi Yêu Cầu Rút Tiền Về Ngân Hàng'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* BẢNG YÊU CẦU RÚT TIỀN / CHI TRẢ (CHUNG CHO CẢ CHỦ SÂN & ADMIN) */}
+                <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
+                  <div className="p-4 border-b border-slate-800/40 flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-black">
+                        {portalMode === 'ADMIN' ? 'Danh Sách Yêu Cầu Rút Tiền & Chi Trả Chủ Sân' : 'Lịch Sử Yêu Cầu Rút Tiền Về Ngân Hàng'}
+                      </h3>
+                      <p className="text-xs text-slate-400">Theo dõi toàn bộ lệnh đối soát và chuyển khoản chi trả từ Sàn về tài khoản Chủ sân</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => loadPaymentAndPayoutData()}
+                      className="px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Làm mới
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-slate-900/70 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
+                          <th className="p-3">Mã / Ngày</th>
+                          <th className="p-3">Chủ Sân & Cơ Sở</th>
+                          <th className="p-3">Tài Khoản Nhận Tiền</th>
+                          <th className="p-3 text-right">Thực Nhận</th>
+                          <th className="p-3 text-center">Trạng Thái</th>
+                          {portalMode === 'ADMIN' && <th className="p-3 text-right">Thao Tác</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/30">
+                        {payoutOverview.requests.map((yc) => (
+                          <tr key={yc.id} className="hover:bg-emerald-500/5">
+                            <td className="p-3">
+                              <div className="font-black">#YCRT-{yc.id}</div>
+                              <div className="text-[11px] text-slate-400">{yc.ngay_tao ? new Date(yc.ngay_tao).toLocaleString('vi-VN') : ''}</div>
+                            </td>
+                            <td className="p-3">
+                              <div className="font-bold">{yc.ten_chu_san || `Chủ sân #${yc.ma_chu_san}`}</div>
+                              <div className="text-[11px] text-slate-400">{yc.ten_co_so || 'Tất cả cơ sở'}</div>
+                            </td>
+                            <td className="p-3">
+                              <div className="font-bold">{yc.ten_ngan_hang}</div>
+                              <div className="font-mono text-emerald-400">{yc.so_tai_khoan} • {yc.ten_chu_tai_khoan}</div>
+                            </td>
+                            <td className="p-3 text-right">
+                              <div className="font-black text-emerald-400">{Number(yc.so_tien_rut || 0).toLocaleString('vi-VN')} đ</div>
+                              {Number(yc.phi_san || 0) > 0 && (
+                                <div className="text-[10px] text-slate-400">Phí sàn: {Number(yc.phi_san).toLocaleString('vi-VN')} đ</div>
+                              )}
+                            </td>
+                            <td className="p-3 text-center">
+                              <span className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
+                                yc.trang_thai === 'DA_CHUYEN_KHOAN'
+                                  ? 'bg-emerald-500/20 text-emerald-400'
+                                  : yc.trang_thai === 'TU_CHOI'
+                                    ? 'bg-rose-500/20 text-rose-400'
+                                    : 'bg-amber-500/20 text-amber-400'
+                              }`}>
+                                {yc.trang_thai === 'DA_CHUYEN_KHOAN' ? '✅ Đã Chuyển Khoản' : yc.trang_thai === 'TU_CHOI' ? '❌ Từ Chối' : '⏳ Chờ Chi Trả'}
+                              </span>
+                              {yc.ma_giao_dich_chi && (
+                                <div className="text-[10px] font-mono text-slate-400 mt-1">GD: {yc.ma_giao_dich_chi}</div>
+                              )}
+                            </td>
+                            {portalMode === 'ADMIN' && (
+                              <td className="p-3 text-right">
+                                {yc.trang_thai === 'CHO_DUYET' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPayoutProcessModal({ isOpen: true, item: yc, ma_giao_dich_chi: '', ghi_chu_admin: '' })}
+                                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <QrCode className="w-3.5 h-3.5" /> Quét QR & Chi Trả
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-slate-400">{yc.ngay_xu_ly ? new Date(yc.ngay_xu_ly).toLocaleDateString('vi-VN') : 'Đã xử lý'}</span>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                        {payoutOverview.requests.length === 0 && (
+                          <tr><td colSpan={portalMode === 'ADMIN' ? 6 : 5} className="p-8 text-center text-slate-400">Chưa có yêu cầu rút tiền nào.</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* BẢNG CẤU HÌNH THANH TOÁN TỪNG CƠ SỞ (CHỈ ADMIN XEM & ĐIỀU CHỈNH PHÍ SÀN) */}
+                {portalMode === 'ADMIN' && (
+                  <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
+                    <div className="p-4 border-b border-slate-800/40">
+                      <h3 className="text-sm font-black">Cấu Hình Kênh Nhận Tiền & Ngân Hàng Các Cơ Sở Đối Tác</h3>
+                      <p className="text-xs text-slate-400">Theo dõi cơ sở nào đang thu hộ qua Sàn hoặc dùng PayOS riêng và điều chỉnh % phí sàn</p>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-slate-900/70 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
+                            <th className="p-3">Cơ Sở Thể Thao</th>
+                            <th className="p-3">Chủ Sân</th>
+                            <th className="p-3">Chế Độ Thu Tiền</th>
+                            <th className="p-3">Tài Khoản Ngân Hàng</th>
+                            <th className="p-3 text-right">Phí Sàn (%)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/30">
+                          {adminCoSoPayConfigs.map((cfg) => (
+                            <tr key={cfg.ma_co_so} className="hover:bg-emerald-500/5">
+                              <td className="p-3">
+                                <div className="font-bold">{cfg.ten_co_so}</div>
+                                <div className="text-[11px] text-slate-400">{cfg.tinh_thanh}</div>
+                              </td>
+                              <td className="p-3">{cfg.ten_chu_san || '—'}</td>
+                              <td className="p-3">
+                                <span className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
+                                  cfg.che_do_thanh_toan === 'PAYOS_RIENG' && cfg.da_cau_hinh_payos_rieng
+                                    ? 'bg-blue-500/20 text-blue-400'
+                                    : 'bg-emerald-500/20 text-emerald-400'
+                                }`}>
+                                  {cfg.che_do_thanh_toan === 'PAYOS_RIENG' && cfg.da_cau_hinh_payos_rieng
+                                    ? '⚡ PayOS Riêng (Về thẳng TK)'
+                                    : '🛡️ Thu Hộ Sàn (Cách 1)'}
+                                </span>
+                              </td>
+                              <td className="p-3">
+                                {cfg.so_tai_khoan ? (
+                                  <div>
+                                    <div className="font-bold">{cfg.ten_ngan_hang}</div>
+                                    <div className="font-mono text-emerald-400">{cfg.so_tai_khoan} • {cfg.ten_chu_tai_khoan}</div>
+                                  </div>
+                                ) : (
+                                  <span className="italic text-slate-400">Chưa khai báo STK</span>
+                                )}
+                              </td>
+                              <td className="p-3 text-right">
+                                <select
+                                  value={Number(cfg.ty_le_phi_san || 0)}
+                                  onChange={(e) => handleAdminUpdateFeePercent(cfg, Number(e.target.value))}
+                                  className={`px-2 py-1 rounded-lg border font-bold ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                                >
+                                  {[0, 2, 3, 5, 8, 10].map((fee) => (
+                                    <option key={fee} value={fee}>{fee}%</option>
+                                  ))}
+                                </select>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -6514,9 +8013,20 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                 <div className={`p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b ${isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'}`}>
                   <div>
-                    <h3 className="text-base sm:text-lg font-black text-[#0f172a] dark:text-white flex items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-black text-[#0f172a] dark:text-white flex items-center gap-2 flex-wrap">
                       <Layers className="w-5 h-5 text-emerald-600" />
-                      Danh Sách Sân
+                      <span>Danh Sách Sân</span>
+                      {portalMode === 'CHU_SAN' && activeOwnerCoSo && (
+                        <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-black ${
+                          activeOwnerPkgExpired
+                            ? 'bg-rose-500/20 text-rose-500'
+                            : activeOwnerMaxCourts !== null && courtList.length >= activeOwnerMaxCourts
+                              ? 'bg-amber-500/20 text-amber-500'
+                              : 'bg-emerald-500/15 text-emerald-500'
+                        }`}>
+                          {activeOwnerCoSo.ten_goi}: {courtList.length} / {activeOwnerMaxCourts ?? '∞'} sân
+                        </span>
+                      )}
                     </h3>
                   </div>
                   
@@ -6801,8 +8311,27 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     )}
 
                     {/* Nút Thêm Sân Mới */}
-                    <button onClick={() => setCourtModal({ isOpen: true, mode: 'ADD', data: { ma_loai_san: categoryList[0]?.id || 1, don_gia_phut: 5000, trang_thai: 'SAN_SANG' } })} className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer shrink-0">
-                      <Plus className="w-4 h-4 stroke-[3]" /> Thêm Sân Mới
+                    <button
+                      onClick={() => {
+                        if (!activeOwnerCanAddCourt) {
+                          setToastMessage({
+                            type: 'error',
+                            message: activeOwnerPkgExpired
+                              ? `Gói phần mềm của cơ sở [${activeOwnerCoSo?.ten_co_so}] đã hết hạn. Vui lòng liên hệ Admin để gia hạn!`
+                              : `${activeOwnerCoSo?.ten_goi} chỉ cho phép tối đa ${activeOwnerMaxCourts} sân. Vui lòng nâng cấp gói trên trang Phần mềm!`
+                          });
+                          return;
+                        }
+                        setCourtModal({ isOpen: true, mode: 'ADD', data: { ma_loai_san: categoryList[0]?.id || 1, don_gia_phut: 5000, trang_thai: 'SAN_SANG' } });
+                      }}
+                      className={`px-4 py-2 rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 shrink-0 ${
+                        activeOwnerCanAddCourt
+                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                          : 'bg-amber-500/20 border border-amber-500/40 text-amber-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {activeOwnerCanAddCourt ? <Plus className="w-4 h-4 stroke-[3]" /> : <Lock className="w-4 h-4" />}
+                      {activeOwnerCanAddCourt ? 'Thêm Sân Mới' : (activeOwnerPkgExpired ? 'Gói Hết Hạn' : `Đạt Giới Hạn ${activeOwnerMaxCourts} Sân`)}
                     </button>
                   </div>
                 </div>
@@ -6869,11 +8398,26 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           <td className="p-4">
                             {c.trang_thai === 'SAN_SANG' ? (
                               <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-black">Sẵn Sàng</span>
+                            ) : c.trang_thai === 'KHOA_SAN' ? (
+                              <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-black">🔒 Đã Khóa</span>
                             ) : (
                               <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-black">Bảo Trì</span>
                             )}
                           </td>
-                          <td className="p-4 text-right space-x-2">
+                          <td className="p-4 text-right space-x-2 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleCourtLock(c)}
+                              className={`p-2 rounded-lg cursor-pointer font-bold inline-flex items-center gap-1 ${
+                                c.trang_thai === 'SAN_SANG'
+                                  ? 'bg-amber-100 hover:bg-amber-200 text-amber-800'
+                                  : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'
+                              }`}
+                              title={c.trang_thai === 'SAN_SANG' ? 'Khóa sân tạm ngừng nhận khách' : 'Mở khóa sân hoạt động lại'}
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                              {c.trang_thai === 'SAN_SANG' ? 'Khóa sân' : 'Mở khóa'}
+                            </button>
                             <button onClick={() => setCourtModal({ isOpen: true, mode: 'EDIT', data: c })} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200 cursor-pointer font-bold inline-flex items-center gap-1" title="Sửa sân">
                               <Edit2 className="w-3.5 h-3.5" /> Sửa
                             </button>
@@ -6898,21 +8442,24 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             })()}
 
             {/* =================================================================
-                TAB 4: BẢNG 2 - LOAI_SAN (DANH MỤC LOẠI SÂN)
+                TAB 4: BẢNG 2 - LOAI_SAN (DANH MỤC LOẠI SÂN - CHỈ ADMIN SÀN QUẢN LÝ)
                 ================================================================= */}
-            {activeTab === 'LOAI_SAN_GIA' && (() => {
+            {activeTab === 'LOAI_SAN_GIA' && portalMode === 'ADMIN' && (() => {
               const pagedData = getPaginatedData(categoryList, 'LOAI_SAN_GIA', 10);
               return (
               <div className="space-y-6 animate-fade-in">
                 {/* BẢNG LOAI_SAN */}
                 <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
-                  <div className={`p-5 flex items-center justify-between border-b ${isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'}`}>
+                  <div className={`p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b ${isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'}`}>
                     <div>
                       <h3 className="text-base font-black flex items-center gap-2">
-                        <Layers className="w-5 h-5 text-emerald-600" /> Bảng Loại Sân (Loai_San)
+                        <Layers className="w-5 h-5 text-emerald-600" /> Quản Lý Loại Sân Toàn Hệ Thống (Loai_San)
                       </h3>
+                      <p className={`text-[11px] mt-0.5 font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Do Admin Sàn quản lý tập trung • Đồng bộ trực tiếp ra Trang Chủ, Trang Đặt Sân (/dat-san), Bản Đồ & mục chọn loại sân của Chủ Sân.
+                      </p>
                     </div>
-                    <button onClick={() => setLoaiSanModal({ isOpen: true, mode: 'ADD', data: {} })} className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer">
+                    <button onClick={() => setLoaiSanModal({ isOpen: true, mode: 'ADD', data: {} })} className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer shrink-0">
                       <Plus className="w-4 h-4 stroke-[3]" /> Thêm Loại Sân
                     </button>
                   </div>
@@ -6920,7 +8467,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-[#070d1e] text-emerald-300' : 'bg-slate-100 text-[#0f172a]'}`}>
-                          <th className="p-4">TÊN LOẠI SÂN</th>
+                          <th className="p-4">LOẠI SÂN / MÔN THỂ THAO</th>
                           <th className="p-4">SỐ SÂN BÓNG</th>
                           <th className="p-4">MÔ TẢ CHI TIẾT</th>
                           <th className="p-4 text-right">THAO TÁC</th>
@@ -6931,7 +8478,14 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           const courtCount = courtList.filter((c) => Number(c.ma_loai_san) === Number(l.id)).length;
                           return (
                             <tr key={l.id} className={isDarkMode ? 'hover:bg-emerald-950/20' : 'hover:bg-emerald-50/50'}>
-                              <td className="p-4 font-black text-sm">{l.ten_loai}</td>
+                              <td className="p-4 font-black text-sm">
+                                <div className="flex items-center gap-2.5">
+                                  <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-base border overflow-hidden shrink-0 ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
+                                    {getSportIcon(l.ten_loai, l.icon)}
+                                  </span>
+                                  <span>{l.ten_loai}</span>
+                                </div>
+                              </td>
                               <td className="p-4">
                                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black ${
                                   courtCount > 0
@@ -8339,9 +9893,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             })()}
 
             {/* =================================================================
-                TAB: KHUNG_GIO - BẢNG KHUNG GIỜ (CÓ ĐỦ THÊM SỬA XÓA)
+                TAB: KHUNG_GIO - BẢNG KHUNG GIỜ (CHỈ ADMIN SÀN QUẢN LÝ)
                 ================================================================= */}
-            {activeTab === 'KHUNG_GIO' && (() => {
+            {activeTab === 'KHUNG_GIO' && portalMode === 'ADMIN' && (() => {
               const pagedData = getPaginatedData(khungGioList, 'KHUNG_GIO', 10);
               return (
               <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
@@ -8440,43 +9994,111 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 TAB 11: BẢNG 10 - NGUOI_DUNG (CÓ ĐỦ THÊM SỬA XÓA, ẢNH, MẬT KHẨU, LỌC VAI TRÒ)
                 ================================================================= */}
             {activeTab === 'NGUOI_DUNG' && (() => {
-              const filteredUsers = userList.filter((u) => userRoleFilter === 'ALL' || u.vai_tro === userRoleFilter);
+              if (portalMode === 'CHU_SAN' && activeOwnerCoSo && !activeOwnerHasPos) {
+                return (
+                  <div className={`rounded-2xl border p-8 text-center shadow-xl max-w-2xl mx-auto my-6 ${isDarkMode ? 'bg-[#0b132b] border-amber-500/30 text-white' : 'bg-white border-amber-200 text-slate-900'}`}>
+                    <div className="w-16 h-16 rounded-2xl bg-amber-500/15 text-amber-500 border border-amber-500/30 flex items-center justify-center mx-auto mb-4">
+                      <Lock className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-lg font-black mb-2">
+                      {activeOwnerPkgExpired
+                        ? `Gói phần mềm của cơ sở "${activeOwnerCoSo.ten_co_so}" đã hết hạn`
+                        : 'Quản Lý Nhân Viên & Màn Hình Quầy POS Cần Gói 2 - Tiêu Chuẩn Trở Lên'}
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed mb-5">
+                      Cơ sở <strong>{activeOwnerCoSo.ten_co_so}</strong> hiện đang sử dụng{' '}
+                      <strong className="text-amber-500">{activeOwnerCoSo.ten_goi || 'Gói 1 - Cơ Bản'}</strong>.{' '}
+                      {activeOwnerPkgExpired
+                        ? 'Vui lòng gia hạn gói với Quản trị viên để tiếp tục sử dụng tính năng nhân viên & màn hình quầy.'
+                        : 'Tính năng tạo tài khoản Nhân viên và Màn hình quầy thu ngân POS chỉ được mở từ Gói 2 - Tiêu Chuẩn hoặc Gói 3 - Toàn Diện.'}
+                    </p>
+                    <a
+                      href="/phan-mem#bang-gia"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
+                    >
+                      <Crown className="w-4 h-4 text-amber-300" /> Xem Bảng Giá & Nâng Cấp Gói
+                    </a>
+                  </div>
+                );
+              }
+              const resolveRoleKey = (u: NguoiDung): 'ADMIN' | 'CHU_SAN' | 'NHAN_VIEN' | 'KHACH_HANG' => {
+                const roleNorm = (u.vai_tro || u.TenVaiTro || '').toUpperCase().replace(/\s+/g, '_');
+                if (roleNorm === 'ADMIN' || u.MaVaiTro === 1) return 'ADMIN';
+                if (roleNorm === 'CHU_SAN' || roleNorm === 'CHUSAN' || u.MaVaiTro === 4) return 'CHU_SAN';
+                if (roleNorm === 'NHAN_VIEN' || roleNorm === 'NHANVIEN' || roleNorm === 'STAFF' || u.MaVaiTro === 2) return 'NHAN_VIEN';
+                return 'KHACH_HANG';
+              };
+
+              // Portal Admin quản lý ADMIN, CHU_SAN, KHACH_HANG (không có Nhân Viên); Portal Chủ Sân chỉ quản lý NHAN_VIEN
+              const scopedUsers = userList.filter((u) => {
+                const r = resolveRoleKey(u);
+                return portalMode === 'ADMIN'
+                  ? (r === 'ADMIN' || r === 'CHU_SAN' || r === 'KHACH_HANG')
+                  : (r === 'NHAN_VIEN');
+              });
+
+              const roleFilterTabs = portalMode === 'ADMIN'
+                ? ([
+                    { key: 'ALL', label: 'Tất cả' },
+                    { key: 'ADMIN', label: '🛡️ Admin' },
+                    { key: 'CHU_SAN', label: '🏟️ Chủ sân' },
+                    { key: 'KHACH_HANG', label: '⚽ Khách hàng' },
+                  ] as const)
+                : ([
+                    { key: 'ALL', label: '💼 Nhân viên sân' },
+                  ] as const);
+
+              const activeFilterKey = roleFilterTabs.some((t) => t.key === userRoleFilter) ? userRoleFilter : 'ALL';
+              const filteredUsers = scopedUsers.filter((u) => activeFilterKey === 'ALL' || resolveRoleKey(u) === activeFilterKey);
               const pagedData = getPaginatedData(filteredUsers, 'NGUOI_DUNG', 10);
               return (
               <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                 <div className={`p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b ${isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'}`}>
                   <div>
                     <h3 className="text-base font-black flex items-center gap-2">
-                      <User className="w-5 h-5 text-emerald-600" /> Danh Sách Tài Khoản Người Dùng
+                      <User className="w-5 h-5 text-emerald-600" />
+                      {portalMode === 'CHU_SAN' ? 'Quản Lý Nhân Viên Sân' : 'Danh Sách Tài Khoản Người Dùng'}
                     </h3>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Bộ lọc vai trò */}
-                    <div className="flex flex-wrap items-center bg-slate-200/70 dark:bg-[#070d1e] p-1 rounded-xl gap-1 text-xs">
-                      {([
-                        { key: 'ALL', label: 'Tất cả' },
-                        { key: 'ADMIN', label: '🛡️ Admin' },
-                        { key: 'CHU_SAN', label: '🏟️ Chủ sân' },
-                        { key: 'NHAN_VIEN', label: '💼 Nhân viên' },
-                        { key: 'KHACH_HANG', label: '⚽ Khách hàng' },
-                      ] as const).map((tab) => (
-                        <button
-                          key={tab.key}
-                          onClick={() => setUserRoleFilter(tab.key)}
-                          className={`px-3 py-1.5 rounded-lg font-black transition-all cursor-pointer ${userRoleFilter === tab.key
-                            ? 'bg-emerald-600 text-white shadow-md'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-emerald-900/40'
-                            }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
+                    {/* Bộ lọc vai trò theo portal */}
+                    {portalMode === 'ADMIN' && (
+                      <div className="flex flex-wrap items-center bg-slate-200/70 dark:bg-[#070d1e] p-1 rounded-xl gap-1 text-xs">
+                        {roleFilterTabs.map((tab) => (
+                          <button
+                            key={tab.key}
+                            onClick={() => setUserRoleFilter(tab.key)}
+                            className={`px-3 py-1.5 rounded-lg font-black transition-all cursor-pointer ${activeFilterKey === tab.key
+                              ? 'bg-emerald-600 text-white shadow-md'
+                              : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-emerald-900/40'
+                              }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <button
-                      onClick={() => setUserModal({ isOpen: true, mode: 'ADD', data: { vai_tro: 'KHACH_HANG', mat_khau: '123456' } })}
+                      onClick={() => {
+                        const defaultRole = portalMode === 'ADMIN' ? 'KHACH_HANG' : 'NHAN_VIEN';
+                        const ownerId = portalMode === 'CHU_SAN'
+                          ? (ownerCoSoList.find((c: any) => c.id === selectedOwnerCoSoId)?.ma_chu_san || currentAdminUser?.id || null)
+                          : null;
+                        setUserModal({
+                          isOpen: true,
+                          mode: 'ADD',
+                          data: {
+                            vai_tro: defaultRole,
+                            mat_khau: '123456',
+                            ma_chu_san_quan_ly: ownerId ? Number(ownerId) : null
+                          }
+                        });
+                      }}
                       className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Plus className="w-4 h-4 stroke-[3]" /> Thêm Tài Khoản
+                      <Plus className="w-4 h-4 stroke-[3]" /> {portalMode === 'CHU_SAN' ? 'Thêm Nhân Viên' : 'Thêm Tài Khoản'}
                     </button>
                   </div>
                 </div>
@@ -8485,7 +10107,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <thead>
                       <tr className={`border-b font-black uppercase text-[11px] tracking-wider ${isDarkMode ? 'bg-[#070d1e] text-emerald-300' : 'bg-slate-100 text-[#0f172a]'}`}>
                         <th className="p-4">ẢNH & HỌ TÊN</th>
-                        <th className="p-4">EMAIL ĐĂNG NHẬP</th>
+                        <th className="p-4">TÊN ĐĂNG NHẬP / GMAIL</th>
                         <th className="p-4">SỐ ĐIỆN THOẠI</th>
                         <th className="p-4">MẬT KHẨU</th>
                         <th className="p-4">VAI TRÒ</th>
@@ -8519,7 +10141,18 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                 </div>
                               </div>
                             </td>
-                            <td className="p-4 font-mono text-slate-600 dark:text-slate-300 font-semibold whitespace-nowrap">{u.email}</td>
+                            <td className="p-4 font-mono text-slate-600 dark:text-slate-300 font-semibold whitespace-nowrap">
+                              <div className="space-y-1">
+                                {u.ten_dang_nhap && (
+                                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/30 text-[11px] font-black">
+                                    @{u.ten_dang_nhap}
+                                  </div>
+                                )}
+                                <div className="text-xs">
+                                  {u.email ? u.email : <span className="italic text-amber-500/90 text-[11px]">Chưa có Gmail (điền sau)</span>}
+                                </div>
+                              </div>
+                            </td>
                             <td className="p-4 font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">{u.so_dien_thoai || '—'}</td>
                             <td className="p-4 whitespace-nowrap">
                               <span className="inline-flex items-center gap-1.5 font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-[#070d1e] border border-slate-200 dark:border-emerald-950 px-2.5 py-1 rounded-lg text-xs font-black shadow-inner">
@@ -9270,6 +10903,35 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 TAB: QUẢN LÝ VOUCHER & KHUYẾN MÃI (VOUCHER)
                 ================================================================= */}
             {activeTab === 'VOUCHER' && (() => {
+              if (portalMode === 'CHU_SAN' && activeOwnerCoSo && !activeOwnerHasVoucher) {
+                return (
+                  <div className={`rounded-2xl border p-8 text-center shadow-xl max-w-2xl mx-auto my-6 ${isDarkMode ? 'bg-[#0b132b] border-purple-500/30 text-white' : 'bg-white border-purple-200 text-slate-900'}`}>
+                    <div className="w-16 h-16 rounded-2xl bg-purple-500/15 text-purple-400 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                      <Ticket className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-lg font-black mb-2">
+                      {activeOwnerPkgExpired
+                        ? `Gói phần mềm của cơ sở "${activeOwnerCoSo.ten_co_so}" đã hết hạn`
+                        : 'Kho Voucher & Khuyến Mãi Dành Riêng Cho Gói 3 - Toàn Diện'}
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed mb-5">
+                      Cơ sở <strong>{activeOwnerCoSo.ten_co_so}</strong> hiện đang sử dụng{' '}
+                      <strong className="text-amber-500">{activeOwnerCoSo.ten_goi || 'gói chưa hỗ trợ Voucher'}</strong>.{' '}
+                      {activeOwnerPkgExpired
+                        ? 'Vui lòng liên hệ Quản trị viên gia hạn gói để tiếp tục phát hành mã giảm giá.'
+                        : 'Hãy nâng cấp cơ sở lên Gói 3 - Toàn Diện để tạo mã giảm giá theo %, tiền mặt và mở khóa không giới hạn sân.'}
+                    </p>
+                    <a
+                      href="/phan-mem#bang-gia"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
+                    >
+                      <Crown className="w-4 h-4 text-amber-300" /> Nâng Cấp Lên Gói 3 - Toàn Diện
+                    </a>
+                  </div>
+                );
+              }
               const filteredVouchers = voucherList.filter((v) => {
                 const matchSearch = !voucherSearch.trim() ||
                   v.ma_code.toLowerCase().includes(voucherSearch.toLowerCase()) ||
@@ -9345,7 +11007,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           gio_ket_thuc: '',
                           thu_trong_tuan: '',
                           so_luong: '' as any,
-                          trang_thai: 1
+                          trang_thai: 1,
+                          ma_co_so: portalMode === 'CHU_SAN' ? (selectedOwnerCoSoId || null) : null
                         }
                       })}
                       className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
@@ -9396,6 +11059,15 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                   {v.thu_trong_tuan && (
                                     <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30">
                                       T{v.thu_trong_tuan.split(',').join('-T')}
+                                    </span>
+                                  )}
+                                  {v.ten_co_so ? (
+                                    <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 truncate max-w-[180px]" title={v.ten_co_so}>
+                                      {v.ten_co_so}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-slate-500/30">
+                                      Toàn hệ thống
                                     </span>
                                   )}
                                 </div>
@@ -9850,6 +11522,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         className={`w-full px-3 py-2 rounded-xl border font-bold text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                       >
                         <option value="SAN_SANG">Sẵn Sàng Vận Hành</option>
+                        <option value="KHOA_SAN">🔒 Khóa Sân (Tạm Ngưng Đặt Online)</option>
                         <option value="BAO_TRI">Bảo Trì / Sửa Chữa</option>
                       </select>
                     </div>
@@ -10052,8 +11725,74 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         </div>
       )}
 
-      {/* 2. Modal Loại Sân (Loai_San) */}
-      {loaiSanModal.isOpen && (
+      {/* Modal Admin Quét VietQR Chi Trả Rút Tiền Chủ Sân (Cách 1) */}
+      {payoutProcessModal.isOpen && payoutProcessModal.item && (() => {
+        const yc = payoutProcessModal.item;
+        const binCode = yc.ma_bin_ngan_hang || '970422';
+        const qrUrl = `https://img.vietqr.io/image/${binCode}-${yc.so_tai_khoan}-compact2.png?amount=${Math.round(Number(yc.so_tien_rut || 0))}&addInfo=${encodeURIComponent(`CHITRA_YCRT${yc.id}`)}&accountName=${encodeURIComponent(yc.ten_chu_tai_khoan || '')}`;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+            <div className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl space-y-4 text-xs ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-slate-900'}`}>
+              <div className="flex items-center justify-between pb-3 border-b border-slate-800/40">
+                <h3 className="font-black text-base">💸 Chi Trả Rút Tiền #YCRT-{yc.id}</h3>
+                <button type="button" onClick={() => setPayoutProcessModal({ isOpen: false, item: null, ma_giao_dich_chi: '', ghi_chu_admin: '' })}><X className="w-5 h-5" /></button>
+              </div>
+              <div className="text-center space-y-2">
+                <div className="p-2.5 bg-white rounded-2xl inline-block border-2 border-emerald-500/40">
+                  <img src={qrUrl} alt="VietQR Chi Trả Chủ Sân" className="w-52 h-52 object-contain" />
+                </div>
+                <div className="text-base font-black text-emerald-400">{Number(yc.so_tien_rut || 0).toLocaleString('vi-VN')} đ</div>
+                <div className="text-slate-400">
+                  {yc.ten_ngan_hang} • <b className="font-mono text-white">{yc.so_tai_khoan}</b> • {yc.ten_chu_tai_khoan}
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                <div>
+                  <label className="block font-bold mb-1">Mã giao dịch ngân hàng (tùy chọn)</label>
+                  <input
+                    type="text"
+                    value={payoutProcessModal.ma_giao_dich_chi}
+                    onChange={(e) => setPayoutProcessModal((p) => ({ ...p, ma_giao_dich_chi: e.target.value }))}
+                    placeholder="VD: FT26336123456"
+                    className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Ghi chú Admin</label>
+                  <input
+                    type="text"
+                    value={payoutProcessModal.ghi_chu_admin}
+                    onChange={(e) => setPayoutProcessModal((p) => ({ ...p, ghi_chu_admin: e.target.value }))}
+                    placeholder="VD: Đã chuyển khoản đối soát"
+                    className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                  />
+                </div>
+              </div>
+              <div className="flex gap-2 justify-end pt-2">
+                <button
+                  type="button"
+                  disabled={isProcessingPayout}
+                  onClick={() => handleAdminProcessPayout('TU_CHOI')}
+                  className="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-400 font-black cursor-pointer"
+                >
+                  Từ Chối
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessingPayout}
+                  onClick={() => handleAdminProcessPayout('DA_CHUYEN_KHOAN')}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer"
+                >
+                  {isProcessingPayout ? 'Đang xử lý...' : '✅ Xác Nhận Đã Chuyển Khoản'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 2. Modal Loại Sân (Loai_San - Chỉ Admin Sàn) */}
+      {loaiSanModal.isOpen && portalMode === 'ADMIN' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
           <div className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
             <div className="flex items-center justify-between pb-3 border-b mb-4">
@@ -11765,8 +13504,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       );
     })()}
 
-      {/* 6b. Modal Khung Giờ (Khung_Gio) */}
-      {khungGioModal.isOpen && (
+      {/* 6b. Modal Khung Giờ (Khung_Gio - Chỉ Admin Sàn) */}
+      {khungGioModal.isOpen && portalMode === 'ADMIN' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
           <div className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
             <div className="flex items-center justify-between pb-3 border-b mb-4">
@@ -12957,24 +14696,34 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 </div>
               </div>
 
+              <div>
+                <label className="block font-black uppercase mb-1">Họ Và Tên *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ví dụ: Nguyễn Văn A"
+                  value={userModal.data.ho_ten || ''}
+                  onChange={(e) => setUserModal({ ...userModal, data: { ...userModal.data, ho_ten: e.target.value } })}
+                  className={`w-full p-2.5 rounded-xl border font-bold ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                />
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-black uppercase mb-1">Họ Và Tên *</label>
+                  <label className="block font-black uppercase mb-1">Tên Đăng Nhập (Hoặc dùng Gmail)</label>
                   <input
                     type="text"
-                    required
-                    placeholder="Ví dụ: Nguyễn Văn A"
-                    value={userModal.data.ho_ten || ''}
-                    onChange={(e) => setUserModal({ ...userModal, data: { ...userModal.data, ho_ten: e.target.value } })}
+                    placeholder="VD: chusan_longbinh"
+                    value={userModal.data.ten_dang_nhap || ''}
+                    onChange={(e) => setUserModal({ ...userModal, data: { ...userModal.data, ten_dang_nhap: e.target.value } })}
                     className={`w-full p-2.5 rounded-xl border font-bold ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                   />
                 </div>
                 <div>
-                  <label className="block font-black uppercase mb-1">Email (Đăng Nhập) *</label>
+                  <label className="block font-black uppercase mb-1">Gmail / Email (Điền sau nếu chưa có)</label>
                   <input
                     type="email"
-                    required
-                    placeholder="user@example.com"
+                    placeholder="user@gmail.com (không bắt buộc nếu có tên ĐN)"
                     value={userModal.data.email || ''}
                     onChange={(e) => setUserModal({ ...userModal, data: { ...userModal.data, email: e.target.value } })}
                     className={`w-full p-2.5 rounded-xl border font-bold ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
@@ -12996,7 +14745,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 <div>
                   <label className="block font-black uppercase mb-1">Vai Trò Hệ Thống</label>
                   <select
-                    value={userModal.data.vai_tro || 'KHACH_HANG'}
+                    value={userModal.data.vai_tro || (portalMode === 'ADMIN' ? 'CHU_SAN' : 'NHAN_VIEN')}
                     onChange={(e) => setUserModal({
                       ...userModal,
                       data: {
@@ -13007,15 +14756,20 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     })}
                     className={`w-full p-2.5 rounded-xl border font-black ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                   >
-                    <option value="ADMIN">🛡️ ADMIN (Toàn quyền)</option>
-                    <option value="CHU_SAN">🏟️ CHỦ SÂN (Đối tác quản lý sân)</option>
-                    <option value="NHAN_VIEN">💼 NHÂN VIÊN (Quản lý sân)</option>
-                    <option value="KHACH_HANG">⚽ KHÁCH HÀNG</option>
+                    {portalMode === 'ADMIN' ? (
+                      <>
+                        <option value="ADMIN">🛡️ ADMIN (Toàn quyền)</option>
+                        <option value="CHU_SAN">🏟️ CHỦ SÂN (Đối tác quản lý sân)</option>
+                        <option value="KHACH_HANG">⚽ KHÁCH HÀNG</option>
+                      </>
+                    ) : (
+                      <option value="NHAN_VIEN">💼 NHÂN VIÊN (Quản lý sân)</option>
+                    )}
                   </select>
                 </div>
               </div>
 
-              {userModal.data.vai_tro === 'NHAN_VIEN' && (
+              {portalMode === 'ADMIN' && userModal.data.vai_tro === 'NHAN_VIEN' && (
                 <div>
                   <label className="block font-black uppercase mb-1">Thuộc Chủ Sân Quản Lý (Tùy chọn)</label>
                   <select
@@ -14496,6 +16250,28 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <Tag className="w-3.5 h-3.5" />
                     <span>Thông tin Voucher & Mức giảm</span>
                   </div>
+
+                  {portalMode === 'CHU_SAN' && ownerCoSoList.length > 0 && (
+                    <div>
+                      <label className="block font-black uppercase mb-1 text-slate-400 text-[11px]">CƠ SỞ ÁP DỤNG *</label>
+                      <select
+                        value={voucherModal.data.ma_co_so || selectedOwnerCoSoId || ''}
+                        onChange={(e) => setVoucherModal((prev) => ({
+                          ...prev,
+                          data: { ...prev.data, ma_co_so: e.target.value ? Number(e.target.value) : null }
+                        }))}
+                        className={`w-full px-3 py-2 rounded-xl border font-bold text-xs ${
+                          isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
+                        }`}
+                      >
+                        {ownerCoSoList.map((cs: any) => (
+                          <option key={cs.id} value={cs.id}>
+                            {cs.ten_co_so}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   {/* Mã code & Hình thức giảm */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
