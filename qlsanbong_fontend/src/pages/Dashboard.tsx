@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Head from 'next/head';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
+
+const LocationPickerMap = dynamic(() => import('../components/LocationPickerMap'), { ssr: false });
 import { io, Socket } from 'socket.io-client';
 import SoccerLoader from '../components/SoccerLoader';
 import { useAppTheme } from '../hooks/useAppTheme';
@@ -79,7 +82,8 @@ import {
   Landmark,
   Ticket,
   Building2,
-  Crown
+  Crown,
+  Wallet
 } from 'lucide-react';
 import { AuthUser } from './Login/login';
 import { contentService, BannerItem, LienHePayload, LoaiTinTuc, TinTucItem, AboutUsData, VoucherAdminItem } from '../services/contentService';
@@ -679,6 +683,23 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     so_thang: 1,
     gia_thuc_thu: '',
     ghi_chu: ''
+  });
+  const [ownerPackageModal, setOwnerPackageModal] = useState<{
+    isOpen: boolean;
+    ma_goi_dich_vu: number;
+    so_thang: number;
+    isSubmittingWallet: boolean;
+    isCreatingQR: boolean;
+    isTogglingAutoRenew: boolean;
+    qrData: any | null;
+  }>({
+    isOpen: false,
+    ma_goi_dich_vu: 1,
+    so_thang: 1,
+    isSubmittingWallet: false,
+    isCreatingQR: false,
+    isTogglingAutoRenew: false,
+    qrData: null
   });
 
   // Cấu hình Ngân Hàng + PayOS riêng từng cơ sở & Ví Đối Soát / Rút Tiền (Cách 1 + Cách 2)
@@ -1357,10 +1378,14 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const handleAdminLogout = () => {
     localStorage.removeItem('auth_user');
     localStorage.removeItem('auth_token');
+    localStorage.removeItem('token');
     localStorage.removeItem('soccer_current_user');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('app:logout'));
+    }
     setCurrentAdminUser(null);
     setIsAuthorized(false);
-    router.push('/');
+    router.replace('/');
   };
 
   // Đồng bộ toàn bộ các bảng từ Backend CSDL Stored Procedures (Hỗ trợ Multi-Tenant Chủ Sân)
@@ -1572,7 +1597,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               anh_dai_dien: matched.anh_dai_dien || prevAdmin.anh_dai_dien
             };
             try {
-              localStorage.setItem('auth_user', JSON.stringify(updated));
+              if (localStorage.getItem('auth_user')) {
+                localStorage.setItem('auth_user', JSON.stringify(updated));
+              }
             } catch (e) {}
             return updated;
           }
@@ -1657,6 +1684,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       await loadPaymentAndPayoutData(activeCoSoId, activeChuSanId);
       if (portalMode === 'ADMIN') {
         await loadPackageAdminData();
+      } else {
+        try {
+          const gRes = await fetch(`${API_BASE}/goi-dich-vu?all=1`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          if (gRes?.success && Array.isArray(gRes.data)) {
+            setGoiDichVuList(gRes.data);
+          }
+        } catch {}
       }
     } catch (err) {
       console.warn('Lỗi tải dữ liệu từ CSDL:', err);
@@ -1811,6 +1845,130 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       setAssignCoSoPackageModal((p) => ({ ...p, isSaving: false }));
     }
   };
+
+  const openOwnerPackageModal = (preferredGoiId?: number) => {
+    const fallbackGoi = preferredGoiId || Number(activeOwnerCoSo?.ma_goi_dich_vu || goiDichVuList[0]?.id || 1);
+    setOwnerPackageModal({
+      isOpen: true,
+      ma_goi_dich_vu: fallbackGoi,
+      so_thang: 1,
+      isSubmittingWallet: false,
+      isCreatingQR: false,
+      isTogglingAutoRenew: false,
+      qrData: null
+    });
+  };
+
+  const handleOwnerRenewByWallet = async () => {
+    const coSoId = Number(activeOwnerCoSo?.id || selectedOwnerCoSoId);
+    if (!coSoId) return;
+    setOwnerPackageModal((p) => ({ ...p, isSubmittingWallet: true }));
+    try {
+      const res = await fetch(`${API_BASE}/co-so/${coSoId}/goi-dich-vu/gia-han-vi`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ma_goi_dich_vu: Number(ownerPackageModal.ma_goi_dich_vu),
+          so_thang: Number(ownerPackageModal.so_thang || 1)
+        })
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setToastMessage({ type: 'success', message: `👑 ${json.message || 'Thanh toán gói bằng Số dư Thu Hộ thành công!'}` });
+        setOwnerPackageModal((p) => ({ ...p, isOpen: false, qrData: null }));
+        await loadAllDataFromBackend(true);
+      } else {
+        setToastMessage({ type: 'error', message: json.message || 'Số dư thu hộ không đủ, vui lòng tạo mã QR PayOS để thanh toán!' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message || 'Lỗi thanh toán bằng số dư thu hộ' });
+    } finally {
+      setOwnerPackageModal((p) => ({ ...p, isSubmittingWallet: false }));
+    }
+  };
+
+  const handleOwnerCreatePackageQR = async () => {
+    const coSoId = Number(activeOwnerCoSo?.id || selectedOwnerCoSoId);
+    if (!coSoId) return;
+    setOwnerPackageModal((p) => ({ ...p, isCreatingQR: true }));
+    try {
+      const res = await fetch(`${API_BASE}/co-so/${coSoId}/goi-dich-vu/tao-qr`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ma_goi_dich_vu: Number(ownerPackageModal.ma_goi_dich_vu),
+          so_thang: Number(ownerPackageModal.so_thang || 1)
+        })
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.data) {
+        setOwnerPackageModal((p) => ({ ...p, qrData: json.data }));
+        setToastMessage({ type: 'info', message: '📱 Đã tạo mã QR PayOS! Quét mã bằng app ngân hàng để kích hoạt gói tự động.' });
+      } else {
+        setToastMessage({ type: 'error', message: json.message || 'Không thể tạo mã QR thanh toán gói' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message || 'Lỗi tạo mã QR PayOS' });
+    } finally {
+      setOwnerPackageModal((p) => ({ ...p, isCreatingQR: false }));
+    }
+  };
+
+  const handleToggleAutoRenew = async (nextVal: boolean) => {
+    const coSoId = Number(activeOwnerCoSo?.id || selectedOwnerCoSoId);
+    if (!coSoId) return;
+    setOwnerPackageModal((p) => ({ ...p, isTogglingAutoRenew: true }));
+    try {
+      const res = await fetch(`${API_BASE}/co-so/${coSoId}/goi-dich-vu/tu-dong-gia-han`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ tu_dong_gia_han: nextVal })
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setToastMessage({ type: 'success', message: json.message || 'Đã cập nhật cài đặt tự động gia hạn!' });
+        await loadAllDataFromBackend(true);
+      } else {
+        setToastMessage({ type: 'error', message: json.message || 'Không thể cập nhật tự động gia hạn' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message });
+    } finally {
+      setOwnerPackageModal((p) => ({ ...p, isTogglingAutoRenew: false }));
+    }
+  };
+
+  useEffect(() => {
+    if (!ownerPackageModal.isOpen || !ownerPackageModal.qrData?.orderCode) return;
+    const orderCode = ownerPackageModal.qrData.orderCode;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE}/co-so/goi-dich-vu/kiem-tra-qr/${orderCode}`, { headers: getAuthHeaders() });
+        const json = await res.json();
+        if (json?.success && json?.isPaid) {
+          clearInterval(timer);
+          setToastMessage({ type: 'success', message: `🎉 ${json.message || 'Thanh toán QR thành công! Gói phần mềm đã được kích hoạt.'}` });
+          setOwnerPackageModal((p) => ({ ...p, isOpen: false, qrData: null }));
+          await loadAllDataFromBackend(true);
+        }
+      } catch {}
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [ownerPackageModal.isOpen, ownerPackageModal.qrData?.orderCode]);
+
+  useEffect(() => {
+    const paidOrder = router.query?.pkg_paid;
+    if (!paidOrder || portalMode !== 'CHU_SAN') return;
+    fetch(`${API_BASE}/co-so/goi-dich-vu/kiem-tra-qr/${paidOrder}`, { headers: getAuthHeaders() })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.isPaid) {
+          setToastMessage({ type: 'success', message: `🎉 ${json.message || 'Gói phần mềm đã được gia hạn thành công!'}` });
+          loadAllDataFromBackend(true);
+        }
+      })
+      .catch(() => {});
+  }, [router.query?.pkg_paid]);
 
   useEffect(() => {
     loadAllDataFromBackend();
@@ -5717,8 +5875,12 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const activeOwnerCoSo: any = portalMode === 'CHU_SAN'
     ? (ownerCoSoList.find((c: any) => Number(c.id) === Number(selectedOwnerCoSoId)) || ownerCoSoList[0] || null)
     : null;
+  const activeOwnerLostPkg: boolean = Boolean(
+    portalMode === 'CHU_SAN' && activeOwnerCoSo && !activeOwnerCoSo.ma_goi_dich_vu
+  );
   const activeOwnerPkgExpired: boolean = Boolean(
-    activeOwnerCoSo?.ngay_het_han_goi && new Date(activeOwnerCoSo.ngay_het_han_goi).getTime() < Date.now()
+    activeOwnerLostPkg ||
+    (activeOwnerCoSo?.ngay_het_han_goi && new Date(activeOwnerCoSo.ngay_het_han_goi).getTime() < Date.now())
   );
   const activeOwnerMaxCourts: number | null =
     activeOwnerCoSo && activeOwnerCoSo.so_san_toi_da !== null && activeOwnerCoSo.so_san_toi_da !== undefined
@@ -5726,13 +5888,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       : null;
   const activeOwnerHasPos: boolean = portalMode !== 'CHU_SAN' || !activeOwnerCoSo
     ? true
-    : (!activeOwnerPkgExpired && Number(activeOwnerCoSo.co_man_hinh_quay_pos ?? 1) === 1);
+    : (!activeOwnerPkgExpired && !activeOwnerLostPkg && Number(activeOwnerCoSo.co_man_hinh_quay_pos ?? 0) === 1);
   const activeOwnerHasVoucher: boolean = portalMode !== 'CHU_SAN' || !activeOwnerCoSo
     ? true
-    : (!activeOwnerPkgExpired && Number(activeOwnerCoSo.co_voucher ?? 1) === 1);
+    : (!activeOwnerPkgExpired && !activeOwnerLostPkg && Number(activeOwnerCoSo.co_voucher ?? 0) === 1);
   const activeOwnerCanAddCourt: boolean = portalMode !== 'CHU_SAN' || !activeOwnerCoSo
     ? true
-    : (!activeOwnerPkgExpired && (activeOwnerMaxCourts === null || courtList.length < activeOwnerMaxCourts));
+    : (!activeOwnerPkgExpired && !activeOwnerLostPkg && (activeOwnerMaxCourts === null || courtList.length < activeOwnerMaxCourts));
 
   return (
     <div className={`min-h-screen font-sans transition-colors duration-300 ${isDarkMode ? 'dark bg-[#070d1e] text-white bg-pitch-grid' : 'bg-[#f4f7f5] text-[#0f172a]'}`}>
@@ -5900,6 +6062,28 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   <Building2 className="w-4 h-4 text-amber-500 shrink-0" />
                   <span className="inline lg:hidden lg:group-hover/sidebar:inline whitespace-nowrap">Dashboard Chủ Sân</span>
                 </button>
+              ) : !checkIsAdmin(currentAdminUser) && (!activeOwnerCoSo || !activeOwnerHasPos) ? (
+                <button
+                  type="button"
+                  disabled
+                  title={
+                    activeOwnerPkgExpired
+                      ? `Gói phần mềm của cơ sở "${activeOwnerCoSo?.ten_co_so}" đã hết hạn. Vui lòng gia hạn để mở Quầy POS.`
+                      : `Quầy Thu Ngân POS chỉ mở từ Gói 2 - Tiêu Chuẩn trở lên (Hiện tại: ${activeOwnerCoSo?.ten_goi || 'Chưa gán gói'}).`
+                  }
+                  className={`w-full flex items-center justify-between lg:justify-center lg:group-hover/sidebar:justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-black cursor-not-allowed opacity-60 border ${isDarkMode
+                    ? 'bg-slate-800/60 text-slate-400 border-slate-700'
+                    : 'bg-slate-200/70 text-slate-500 border-slate-300'
+                    }`}
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span className="inline lg:hidden lg:group-hover/sidebar:inline whitespace-nowrap">Quầy Thu Ngân POS</span>
+                  </span>
+                  <span className="inline lg:hidden lg:group-hover/sidebar:inline text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 font-black shrink-0">
+                    Gói 2+
+                  </span>
+                </button>
               ) : (
                 <button
                   type="button"
@@ -6024,9 +6208,48 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             </div>
 
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-              {/* Bộ chọn Cơ Sở dành cho Chủ Sân (/chusan-dashboard) */}
+              {/* Bộ chọn Cơ Sở + Thời Hạn Gói dành cho Chủ Sân (/chusan-dashboard) */}
               {portalMode === 'CHU_SAN' && ownerCoSoList.length > 0 && (
                 <div className="hidden md:flex items-center gap-2">
+                  {activeOwnerCoSo && (() => {
+                    const expStr = activeOwnerCoSo.ngay_het_han_goi ? formatVNDate(String(activeOwnerCoSo.ngay_het_han_goi)) : null;
+                    const daysLeft = activeOwnerCoSo.so_ngay_con_lai !== undefined && activeOwnerCoSo.so_ngay_con_lai !== null
+                      ? Number(activeOwnerCoSo.so_ngay_con_lai)
+                      : (activeOwnerCoSo.ngay_het_han_goi
+                          ? Math.ceil((new Date(activeOwnerCoSo.ngay_het_han_goi).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                          : null);
+                    const isSoon = !activeOwnerPkgExpired && daysLeft !== null && daysLeft <= 5;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => openOwnerPackageModal()}
+                        title="Nhấn để gia hạn hoặc nâng cấp gói phần mềm"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-black transition-all cursor-pointer ${
+                          activeOwnerPkgExpired
+                            ? 'bg-rose-500/15 border-rose-500/40 text-rose-500 hover:bg-rose-500/25'
+                            : isSoon
+                              ? 'bg-amber-500/15 border-amber-500/40 text-amber-500 hover:bg-amber-500/25'
+                              : isDarkMode
+                                ? 'bg-sky-500/15 border-sky-500/35 text-sky-300 hover:bg-sky-500/25'
+                                : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        {activeOwnerLostPkg ? (
+                          <span>Đã hết hạn • Mất gói</span>
+                        ) : activeOwnerPkgExpired ? (
+                          <span>Hết hạn: {expStr || 'Đã hết hạn'}</span>
+                        ) : expStr ? (
+                          <span>
+                            HSD: {expStr}
+                            {daysLeft !== null ? ` (${daysLeft <= 0 ? 'Hôm nay' : `còn ${daysLeft} ngày`})` : ''}
+                          </span>
+                        ) : (
+                          <span>Thời hạn: Vĩnh viễn</span>
+                        )}
+                      </button>
+                    );
+                  })()}
                   <select
                     value={selectedOwnerCoSoId}
                     onChange={(e) => {
@@ -6047,33 +6270,36 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     ))}
                   </select>
                   {activeOwnerCoSo && (
-                    <a
-                      href="/phan-mem#bang-gia"
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => openOwnerPackageModal()}
                       title={
-                        activeOwnerCoSo.ngay_het_han_goi
-                          ? `Hết hạn gói: ${String(activeOwnerCoSo.ngay_het_han_goi).substring(0, 10)}`
-                          : 'Gói không giới hạn thời gian'
+                        activeOwnerLostPkg
+                          ? 'Gói đã hết hạn & bị thu hồi — Nhấn để gia hạn bằng Ví Thu Hộ hoặc QR PayOS'
+                          : activeOwnerCoSo.ngay_het_han_goi
+                            ? `Hết hạn gói: ${String(activeOwnerCoSo.ngay_het_han_goi).substring(0, 10)} (Nhấn để gia hạn / nâng cấp)`
+                            : 'Nhấn để xem / nâng cấp gói phần mềm'
                       }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-black transition-all ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-black transition-all cursor-pointer ${
                         activeOwnerPkgExpired
-                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-500 hover:bg-rose-500/25'
                           : isDarkMode
                             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
                             : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
                       }`}
                     >
                       <Crown className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{activeOwnerCoSo.ten_goi || 'Chưa gán gói'}</span>
+                      <span>{activeOwnerCoSo.ten_goi || 'Đã mất gói'}</span>
                       {activeOwnerPkgExpired ? (
-                        <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px]">HẾT HẠN</span>
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px]">
+                          {activeOwnerLostPkg ? 'MẤT GÓI • GIA HẠN NGAY' : 'HẾT HẠN'}
+                        </span>
                       ) : (
                         <span className="text-[10px] opacity-80">
                           ({activeOwnerMaxCourts !== null ? `${courtList.length}/${activeOwnerMaxCourts} sân` : '∞ sân'})
                         </span>
                       )}
-                    </a>
+                    </button>
                   )}
                 </div>
               )}
@@ -6788,6 +7014,52 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 ================================================================= */}
             {activeTab === 'CO_SO_CUA_TOI' && coSoEditForm && (
               <div className="max-w-3xl space-y-6 animate-fade-in">
+                {activeOwnerCoSo && (
+                  <div className={`rounded-2xl border p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                    activeOwnerPkgExpired
+                      ? isDarkMode ? 'bg-rose-950/25 border-rose-500/40' : 'bg-rose-50 border-rose-300'
+                      : isDarkMode ? 'bg-[#0b132b] border-amber-500/30' : 'bg-amber-50/70 border-amber-200'
+                  }`}>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Crown className="w-4 h-4 text-amber-400" />
+                        <span className="text-sm font-black">
+                          {activeOwnerLostPkg ? 'Đã mất gói phần mềm (Hết hạn gia hạn)' : (activeOwnerCoSo.ten_goi || 'Chưa có gói')}
+                        </span>
+                        {activeOwnerPkgExpired && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
+                            CẦN GIA HẠN
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {activeOwnerCoSo.ngay_het_han_goi
+                          ? `Hạn dùng: ${String(activeOwnerCoSo.ngay_het_han_goi).substring(0, 10)} • `
+                          : ''}
+                        Số dư Ví Thu Hộ hiện tại:{' '}
+                        <strong className="text-emerald-400">{Number(payoutOverview.summary.so_du_kha_dung || 0).toLocaleString('vi-VN')} đ</strong>
+                      </div>
+                      <label className="inline-flex items-center gap-2 text-[11px] font-bold pt-1 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Number(activeOwnerCoSo.tu_dong_gia_han ?? 1) === 1}
+                          disabled={ownerPackageModal.isTogglingAutoRenew}
+                          onChange={(e) => handleToggleAutoRenew(e.target.checked)}
+                          className="rounded border-slate-600 accent-emerald-500"
+                        />
+                        <span>Tự động gia hạn bằng Số dư Thu Hộ khi tới ngày hết hạn (nếu thiếu tiền sẽ mất gói)</span>
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openOwnerPackageModal()}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-600 hover:from-amber-400 hover:to-emerald-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-lg shrink-0 cursor-pointer"
+                    >
+                      <Crown className="w-4 h-4" />
+                      <span>{activeOwnerPkgExpired ? 'Gia Hạn / Mua Lại Gói' : 'Gia Hạn / Nâng Cấp Gói'}</span>
+                    </button>
+                  </div>
+                )}
                 <form onSubmit={handleSaveCoSoInfo} className={`rounded-2xl border p-6 shadow-xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
                   <div className="flex items-center justify-between border-b border-slate-800/40 pb-3">
                     <div>
@@ -6871,14 +7143,17 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         );
                       })()}
                     </div>
-                    <div>
-                      <label className="block font-bold mb-1">Vĩ độ (GPS Latitude)</label>
-                      <input type="number" step="any" value={coSoEditForm.vi_do || ''} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, vi_do: Number(e.target.value) })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
-                    </div>
-                    <div>
-                      <label className="block font-bold mb-1">Kinh độ (GPS Longitude)</label>
-                      <input type="number" step="any" value={coSoEditForm.kinh_do || ''} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, kinh_do: Number(e.target.value) })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
-                    </div>
+                    <LocationPickerMap
+                      viDo={coSoEditForm.vi_do}
+                      kinhDo={coSoEditForm.kinh_do}
+                      diaChi={coSoEditForm.dia_chi}
+                      quanHuyen={coSoEditForm.quan_huyen}
+                      tinhThanh={coSoEditForm.tinh_thanh}
+                      tenCoSo={coSoEditForm.ten_co_so}
+                      isDarkMode={isDarkMode}
+                      apiBase={API_BASE}
+                      onChange={(lat, lng) => setCoSoEditForm((prev: any) => ({ ...prev, vi_do: lat, kinh_do: lng }))}
+                    />
                     <div className="md:col-span-2">
                       <label className="block font-bold mb-1">Mô tả giới thiệu</label>
                       <textarea rows={3} value={coSoEditForm.mo_ta || ''} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, mo_ta: e.target.value })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
@@ -6984,6 +7259,16 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <div className="text-[11px] font-black uppercase text-emerald-400">Số Dư Thu Hộ Khả Dụng</div>
                     <div className="text-xl font-black text-emerald-400 mt-1">{Number(payoutOverview.summary.so_du_kha_dung || 0).toLocaleString('vi-VN')} đ</div>
                     <div className="text-[11px] text-slate-400 mt-1">{payoutOverview.summary.so_giao_dich_chua_rut || 0} giao dịch Sàn thu hộ chưa rút</div>
+                    {portalMode === 'CHU_SAN' && activeOwnerCoSo && (
+                      <button
+                        type="button"
+                        onClick={() => openOwnerPackageModal()}
+                        className="mt-2.5 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Crown className="w-3 h-3" />
+                        <span>Gia hạn gói bằng Số dư / QR</span>
+                      </button>
+                    )}
                   </div>
                   <div className={`p-4 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-[#0b132b] border-amber-900/40' : 'bg-white border-slate-200'}`}>
                     <div className="text-[11px] font-black uppercase text-amber-400">Đang Chờ Chi Trả</div>
@@ -10012,14 +10297,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         ? 'Vui lòng gia hạn gói với Quản trị viên để tiếp tục sử dụng tính năng nhân viên & màn hình quầy.'
                         : 'Tính năng tạo tài khoản Nhân viên và Màn hình quầy thu ngân POS chỉ được mở từ Gói 2 - Tiêu Chuẩn hoặc Gói 3 - Toàn Diện.'}
                     </p>
-                    <a
-                      href="/phan-mem#bang-gia"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
+                    <button
+                      type="button"
+                      onClick={() => openOwnerPackageModal(2)}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg cursor-pointer"
                     >
-                      <Crown className="w-4 h-4 text-amber-300" /> Xem Bảng Giá & Nâng Cấp Gói
-                    </a>
+                      <Crown className="w-4 h-4 text-amber-300" /> Gia Hạn / Nâng Cấp Gói (Ví / QR PayOS)
+                    </button>
                   </div>
                 );
               }
@@ -10921,14 +11205,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         ? 'Vui lòng liên hệ Quản trị viên gia hạn gói để tiếp tục phát hành mã giảm giá.'
                         : 'Hãy nâng cấp cơ sở lên Gói 3 - Toàn Diện để tạo mã giảm giá theo %, tiền mặt và mở khóa không giới hạn sân.'}
                     </p>
-                    <a
-                      href="/phan-mem#bang-gia"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
+                    <button
+                      type="button"
+                      onClick={() => openOwnerPackageModal(3)}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg cursor-pointer"
                     >
-                      <Crown className="w-4 h-4 text-amber-300" /> Nâng Cấp Lên Gói 3 - Toàn Diện
-                    </a>
+                      <Crown className="w-4 h-4 text-amber-300" /> Nâng Cấp Gói 3 (Ví Thu Hộ / QR PayOS)
+                    </button>
                   </div>
                 );
               }
@@ -16793,6 +17076,207 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           </div>
         </div>
       )}
+
+      {/* MODAL CHỦ SÂN: GIA HẠN / NÂNG CẤP GÓI BẰNG VÍ THU HỘ (CÁCH 3) HOẶC MÃ QR PAYOS (CÁCH 1) — BỐ CỤC NẰM NGANG TINH GỌN */}
+      {portalMode === 'CHU_SAN' && ownerPackageModal.isOpen && activeOwnerCoSo && (() => {
+        const selectedGoi = goiDichVuList.find((g: any) => Number(g.id) === Number(ownerPackageModal.ma_goi_dich_vu)) || goiDichVuList[0];
+        const unitPrice = Number(selectedGoi?.gia_thang || 0);
+        const totalCost = unitPrice * Number(ownerPackageModal.so_thang || 1);
+        const walletBalance = Number(payoutOverview.summary.so_du_kha_dung || 0);
+        const isWalletEnough = totalCost > 0 && walletBalance >= totalCost;
+        const shortfall = Math.max(0, totalCost - walletBalance);
+
+        return (
+          <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+            <div className={`w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border shadow-2xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
+              {/* Header tinh gọn */}
+              <div className="px-5 py-3 border-b border-slate-800/40 flex items-center justify-between bg-gradient-to-r from-amber-500/10 to-emerald-500/10">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Crown className="w-5 h-5 text-amber-400 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black truncate">Gia Hạn & Thanh Toán Gói Phần Mềm</h3>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      {activeOwnerCoSo.ten_co_so} •{' '}
+                      {activeOwnerLostPkg ? <span className="text-rose-400 font-bold">Đã mất gói</span> : (activeOwnerCoSo.ten_goi || 'Chưa có gói')}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOwnerPackageModal((p) => ({ ...p, isOpen: false, qrData: null }))}
+                  className="p-1.5 rounded-xl hover:bg-slate-800/40 text-slate-400 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Nội dung chia 2 cột nằm ngang */}
+              <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-4 text-xs items-stretch">
+                {/* Cột trái: Ví Thu Hộ + Chọn Gói + Thời hạn + Nút */}
+                <div className="md:col-span-7 flex flex-col justify-between gap-3">
+                  {/* Số dư ví & Auto-renew */}
+                  <div className={`px-3.5 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${isDarkMode ? 'bg-slate-900/70 border-emerald-800/40' : 'bg-emerald-50 border-emerald-200'}`}>
+                    <div>
+                      <span className="text-[10px] font-black uppercase text-emerald-500 block">Số dư Ví Thu Hộ</span>
+                      <span className="text-base font-black text-emerald-500">{walletBalance.toLocaleString('vi-VN')} đ</span>
+                    </div>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-bold cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Number(activeOwnerCoSo.tu_dong_gia_han ?? 1) === 1}
+                        disabled={ownerPackageModal.isTogglingAutoRenew}
+                        onChange={(e) => handleToggleAutoRenew(e.target.checked)}
+                        className="rounded accent-emerald-500"
+                      />
+                      <span>Tự gia hạn khi hết hạn</span>
+                    </label>
+                  </div>
+
+                  {/* Chọn gói 3 cột gọn */}
+                  <div className="grid grid-cols-3 gap-2">
+                    {goiDichVuList.map((g: any) => {
+                      const active = Number(ownerPackageModal.ma_goi_dich_vu) === Number(g.id);
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setOwnerPackageModal((p) => ({ ...p, ma_goi_dich_vu: Number(g.id), qrData: null }))}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            active
+                              ? 'border-emerald-500 bg-emerald-500/15 ring-2 ring-emerald-500/30'
+                              : isDarkMode ? 'border-slate-700 bg-slate-900/40 hover:border-slate-600' : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="font-black text-[11px] leading-tight">{g.ten_goi}</div>
+                          <div className="text-xs font-black text-amber-500 mt-1">{Number(g.gia_thang || 0).toLocaleString('vi-VN')} đ/th</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5 leading-tight">
+                            {g.so_san_toi_da ? `Tối đa ${g.so_san_toi_da} sân` : 'Không GH sân'}
+                            {Number(g.co_man_hinh_quay_pos || 0) === 1 ? ' • POS' : ''}
+                            {Number(g.co_voucher || 0) === 1 ? ' • Voucher' : ''}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Thời hạn & Tổng tiền */}
+                  <div className={`px-3 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${isDarkMode ? 'border-slate-700/60 bg-slate-900/30' : 'border-slate-200 bg-slate-50'}`}>
+                    <div className="flex items-center gap-1.5">
+                      {[1, 3, 6, 12].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setOwnerPackageModal((p) => ({ ...p, so_thang: m, qrData: null }))}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer ${
+                            ownerPackageModal.so_thang === m
+                              ? 'bg-emerald-600 text-white'
+                              : isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-white border border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {m} tháng
+                        </button>
+                      ))}
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-slate-400 mr-1.5">Tổng:</span>
+                      <span className="text-sm font-black text-amber-500">{totalCost.toLocaleString('vi-VN')} đ</span>
+                    </div>
+                  </div>
+
+                  {!isWalletEnough && totalCost > 0 && (
+                    <div className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 text-[11px] font-bold">
+                      ⚠️ Ví Thu Hộ thiếu <strong>{shortfall.toLocaleString('vi-VN')} đ</strong> — vui lòng tạo & quét mã QR PayOS bên cạnh.
+                    </div>
+                  )}
+
+                  {/* 2 nút thanh toán song song */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={!isWalletEnough || ownerPackageModal.isSubmittingWallet}
+                      onClick={handleOwnerRenewByWallet}
+                      className={`py-2.5 px-3 rounded-xl font-black text-[11px] flex items-center justify-center gap-1.5 transition-all ${
+                        isWalletEnough
+                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md cursor-pointer'
+                          : 'bg-slate-700/30 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <Wallet className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {ownerPackageModal.isSubmittingWallet
+                          ? 'Đang trừ ví...'
+                          : isWalletEnough
+                            ? `Trả Bằng Ví (${totalCost.toLocaleString('vi-VN')} đ)`
+                            : 'Ví Không Đủ'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={ownerPackageModal.isCreatingQR || totalCost <= 0}
+                      onClick={handleOwnerCreatePackageQR}
+                      className="py-2.5 px-3 rounded-xl font-black text-[11px] bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <QrCode className="w-3.5 h-3.5 shrink-0" />
+                      <span>{ownerPackageModal.isCreatingQR ? 'Đang tạo QR...' : 'Tạo Mã QR PayOS'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Cột phải: Khung QR PayOS nằm ngang tinh gọn */}
+                <div className={`md:col-span-5 rounded-2xl border p-3.5 flex flex-col items-center justify-center text-center ${
+                  ownerPackageModal.qrData
+                    ? isDarkMode ? 'bg-slate-950/90 border-blue-500/40' : 'bg-blue-50/70 border-blue-200'
+                    : isDarkMode ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'
+                }`}>
+                  {ownerPackageModal.qrData ? (
+                    <div className="space-y-2 w-full flex flex-col items-center">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-500 text-[10px] font-black">
+                        <RefreshCw className="w-3 h-3 animate-spin" /> CHỜ QUÉT QR • TỰ KÍCH HOẠT
+                      </div>
+                      <div className="bg-white p-2 rounded-xl shadow-sm inline-block">
+                        {ownerPackageModal.qrData.qrCode ? (
+                          <img
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(ownerPackageModal.qrData.qrCode)}`}
+                            alt="QR Thanh Toán PayOS"
+                            className="w-36 h-36 object-contain"
+                          />
+                        ) : (
+                          <img
+                            src={`https://img.vietqr.io/image/${ownerPackageModal.qrData.bin || '970422'}-${ownerPackageModal.qrData.accountNumber || 'VQRQAMKSW8778'}-compact2.png?amount=${ownerPackageModal.qrData.amount}&addInfo=${encodeURIComponent(ownerPackageModal.qrData.description || '')}&accountName=${encodeURIComponent(ownerPackageModal.qrData.accountName || '')}`}
+                            alt="VietQR PayOS"
+                            className="w-36 h-36 object-contain"
+                          />
+                        )}
+                      </div>
+                      <div className="w-full text-left space-y-0.5 text-[11px] font-mono bg-white/60 dark:bg-slate-900/70 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800">
+                        <div className="font-sans font-black text-xs text-slate-800 dark:text-white">
+                          {ownerPackageModal.qrData.ten_goi} ({ownerPackageModal.qrData.so_thang} tháng)
+                        </div>
+                        <div>NH: <strong>{ownerPackageModal.qrData.bankName}</strong></div>
+                        <div className="truncate">STK: <strong>{ownerPackageModal.qrData.accountNumber}</strong></div>
+                        <div>Chủ TK: <strong>{ownerPackageModal.qrData.accountName}</strong></div>
+                        <div>Số tiền: <strong className="text-emerald-500">{Number(ownerPackageModal.qrData.amount || 0).toLocaleString('vi-VN')} đ</strong></div>
+                        <div>Nội dung: <strong className="text-amber-500">{ownerPackageModal.qrData.description}</strong></div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 px-2 py-4">
+                      <div className="w-12 h-12 rounded-2xl bg-blue-500/15 text-blue-500 flex items-center justify-center mx-auto">
+                        <QrCode className="w-6 h-6" />
+                      </div>
+                      <div className="font-black text-xs">Thanh Toán QR PayOS</div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Chọn gói & thời hạn bên trái rồi nhấn <strong>Tạo Mã QR PayOS</strong> để hiển thị mã chuyển khoản tức thì tại đây.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

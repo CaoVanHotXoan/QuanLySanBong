@@ -416,6 +416,7 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
       localStorage.removeItem("soccer_current_user");
       localStorage.removeItem("auth_user");
       localStorage.removeItem("auth_token");
+      localStorage.removeItem("token");
     } catch {
       // Ignored
     }

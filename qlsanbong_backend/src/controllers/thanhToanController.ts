@@ -724,6 +724,19 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
                     kenhThu: resolvedOrder.kenhThu || payOSCtx.kenhThu,
                     nganHangLabel: payOSCtx.tenNganHang || 'MB Bank'
                 });
+            } else if (orderCode) {
+                try {
+                    const pkgRes = await pool.request()
+                        .input('order_code', sql.BigInt, Number(orderCode))
+                        .input('so_tien', sql.Decimal(12, 0), Number(paymentInfo.amountPaid || paymentInfo.amount || 0))
+                        .execute('dbo.sp_XacNhanThanhToanGoiPayOS');
+                    if (pkgRes.recordset?.[0]?.found) {
+                        const io = req.app.get('io');
+                        if (io) io.emit('payout_updated');
+                    }
+                } catch (pkgErr: any) {
+                    console.warn('⚠️ Lỗi sp_XacNhanThanhToanGoiPayOS (poll):', pkgErr.message);
+                }
             }
         }
 
@@ -826,6 +839,19 @@ export const xuLyWebhookPayOS = async (req: AuthRequest, res: Response) => {
                     kenhThu: resolvedOrder.kenhThu || (paramCoSoId ? 'PAYOS_RIENG' : payOSCtx.kenhThu),
                     nganHangLabel: payOSCtx.tenNganHang || 'MB Bank'
                 });
+            } else if (orderCode) {
+                try {
+                    const pkgRes = await pool.request()
+                        .input('order_code', sql.BigInt, Number(orderCode))
+                        .input('so_tien', sql.Decimal(12, 0), Number(amount || 0))
+                        .execute('dbo.sp_XacNhanThanhToanGoiPayOS');
+                    if (pkgRes.recordset?.[0]?.found) {
+                        const io = req.app.get('io');
+                        if (io) io.emit('payout_updated');
+                    }
+                } catch (pkgErr: any) {
+                    console.warn('⚠️ Lỗi sp_XacNhanThanhToanGoiPayOS (webhook):', pkgErr.message);
+                }
             }
         }
 
@@ -1508,6 +1534,14 @@ export const layTongQuanDoiSoat = async (req: AuthRequest, res: Response) => {
         const requestedOwner = req.query.ma_chu_san ? Number(req.query.ma_chu_san) : null;
         const maChuSan = admin ? (requestedOwner || 0) : Number(req.user?.id || 0);
         const maCoSo = req.query.ma_co_so ? Number(req.query.ma_co_so) : null;
+
+        try {
+            const expReq = pool.request();
+            if (maCoSo) expReq.input('ma_co_so', sql.Int, maCoSo);
+            await expReq.execute('dbo.sp_XuLyHetHanGoiCoSo');
+        } catch {
+            // Bỏ qua nếu chưa có procedure
+        }
 
         const reqDb = pool.request()
             .input('ma_chu_san', sql.Int, maChuSan || null);

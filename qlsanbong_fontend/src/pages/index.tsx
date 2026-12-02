@@ -553,6 +553,12 @@ export default function HomePage() {
       (currentUser as any).MaVaiTro === 2
     )
   );
+  const isPosLockedByPkg = Boolean(
+    !isUserAdmin &&
+    isUserStaffOrAdmin &&
+    Number((currentUser as any)?.so_co_so_so_huu || 0) > 0 &&
+    Number((currentUser as any)?.co_man_hinh_quay_pos ?? 0) === 0
+  );
 
   // State quản lý Mobile Hamburger Menu Drawer
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
@@ -781,6 +787,7 @@ export default function HomePage() {
               headers: { Authorization: `Bearer ${token}` }
             });
             const data = await res.json();
+            if (!localStorage.getItem('auth_user')) return;
             if (data.success && data.data) {
               const updated = {
                 ...normalized,
@@ -793,6 +800,9 @@ export default function HomePage() {
               const nextStr = JSON.stringify(updated);
               if (nextStr !== savedAuthUser) {
                 localStorage.setItem('auth_user', nextStr);
+                try {
+                  localStorage.setItem('soccer_current_user', nextStr);
+                } catch (_e) {}
               }
               setCurrentUser(updated);
             }
@@ -817,12 +827,17 @@ export default function HomePage() {
       }
       syncCurrentUser();
     };
+    const handleFocus = () => {
+      syncCurrentUser();
+    };
 
     window.addEventListener('app:user-updated', handleUserUpdated);
     window.addEventListener('storage', handleUserUpdated);
+    window.addEventListener('focus', handleFocus);
     return () => {
       window.removeEventListener('app:user-updated', handleUserUpdated);
       window.removeEventListener('storage', handleUserUpdated);
+      window.removeEventListener('focus', handleFocus);
     };
   }, []);
 
@@ -2807,9 +2822,13 @@ export default function HomePage() {
       dich_vu_chon: {},
     });
 
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('token');
+    }
     // 5. Xóa thông tin phiên đăng nhập
     localStorage.removeItem('auth_user');
     localStorage.removeItem('auth_token');
+    localStorage.removeItem('token');
     localStorage.removeItem('soccer_current_user');
     setCurrentUser(null);
     setUserDropdownOpen(false);
@@ -2935,7 +2954,11 @@ export default function HomePage() {
                 <div className="relative" ref={userDropdownRef}>
                   <button
                     type="button"
-                    onClick={() => setUserDropdownOpen((prev) => !prev)}
+                    onClick={() => {
+                      const next = !userDropdownOpen;
+                      setUserDropdownOpen(next);
+                      if (next) syncCurrentUser();
+                    }}
                     className={`flex items-center gap-2 p-1 sm:pr-3 rounded-full border transition-all cursor-pointer ${isDarkMode
                       ? 'bg-slate-900 border-emerald-800/50 hover:border-emerald-500/60'
                       : 'bg-slate-100 border-slate-300 hover:border-emerald-500'
@@ -2968,28 +2991,8 @@ export default function HomePage() {
 
                   {/* Dropdown Menu User */}
                   {userDropdownOpen && (
-                    <div className={`absolute right-0 mt-3 w-60 rounded-2xl border shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                    <div className={`absolute right-0 mt-3 w-64 rounded-2xl border shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
                       }`}>
-                      {/* Nút đi tới Management System cho Nhân viên & Admin */}
-                      {isUserStaffOrAdmin && (
-                        <a
-                          href="/management-system"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setUserDropdownOpen(false);
-                            router.push('/management-system');
-                          }}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-black rounded-xl transition-all text-left cursor-pointer mb-1 shadow-sm ${
-                            isDarkMode 
-                              ? 'text-emerald-300 hover:text-white hover:bg-emerald-900/60 bg-emerald-950/50 border border-emerald-500/40' 
-                              : 'text-emerald-700 hover:text-emerald-950 hover:bg-emerald-100 bg-emerald-50 border border-emerald-300'
-                          }`}
-                        >
-                          <LandPlot className="w-4 h-4 text-emerald-500 shrink-0" />
-                          <span className="truncate font-black">⚡ Quản Lý Sân (Management System)</span>
-                        </a>
-                      )}
-
                       {/* Nút đi tới Dashboard Chủ sân cho Chủ sân & Admin trong Dropdown */}
                       {isUserChuSanOrAdmin && (
                         <a
@@ -2999,15 +3002,65 @@ export default function HomePage() {
                             setUserDropdownOpen(false);
                             router.push('/chusan-dashboard');
                           }}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-black rounded-xl transition-all text-left cursor-pointer mb-1 shadow-sm ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs font-black rounded-xl transition-all text-left cursor-pointer mb-1 shadow-sm ${
                             isDarkMode 
                               ? 'text-cyan-300 hover:text-white hover:bg-cyan-900/60 bg-cyan-950/50 border border-cyan-500/40' 
                               : 'text-cyan-700 hover:text-cyan-950 hover:bg-cyan-100 bg-cyan-50 border border-cyan-300'
                           }`}
                         >
-                          <LandPlot className="w-4 h-4 text-cyan-500 shrink-0" />
-                          <span className="truncate">🏟️ Dashboard Chủ Sân</span>
+                          <span className="flex items-center gap-2 truncate">
+                            <LandPlot className="w-4 h-4 text-cyan-500 shrink-0" />
+                            <span className="truncate">🏟️ Dashboard Chủ Sân</span>
+                          </span>
+                          {(currentUser as any)?.ten_goi_dich_vu && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[9px] font-black shrink-0">
+                              {String((currentUser as any).ten_goi_dich_vu).split(' - ')[0]}
+                            </span>
+                          )}
                         </a>
+                      )}
+
+                      {/* Nút đi tới Management System cho Nhân viên, Chủ sân & Admin */}
+                      {isUserStaffOrAdmin && (
+                        isPosLockedByPkg ? (
+                          <button
+                            type="button"
+                            disabled
+                            title={`Màn hình quầy POS mở từ Gói 2 - Tiêu Chuẩn trở lên (Hiện tại: ${(currentUser as any)?.ten_goi_dich_vu || 'Gói 1 - Cơ Bản'})`}
+                            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs font-black rounded-xl text-left cursor-not-allowed mb-1 opacity-60 border ${
+                              isDarkMode
+                                ? 'text-slate-400 bg-slate-800/60 border-slate-700'
+                                : 'text-slate-500 bg-slate-100 border-slate-300'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 truncate">
+                              <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                              <span className="truncate font-black">Quản Lý Sân (POS)</span>
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[9px] font-black shrink-0">
+                              🔒 Gói 2+
+                            </span>
+                          </button>
+                        ) : (
+                          <a
+                            href="/management-system"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              setUserDropdownOpen(false);
+                              router.push('/management-system');
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs font-black rounded-xl transition-all text-left cursor-pointer mb-1 shadow-sm ${
+                              isDarkMode 
+                                ? 'text-emerald-300 hover:text-white hover:bg-emerald-900/60 bg-emerald-950/50 border border-emerald-500/40' 
+                                : 'text-emerald-700 hover:text-emerald-950 hover:bg-emerald-100 bg-emerald-50 border border-emerald-300'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 truncate">
+                              <LandPlot className="w-4 h-4 text-emerald-500 shrink-0" />
+                              <span className="truncate font-black">⚡ Quản Lý Sân (POS)</span>
+                            </span>
+                          </a>
+                        )
                       )}
 
                       {/* Nút đi tới Dashboard cho Admin trong Dropdown */}
@@ -3278,17 +3331,32 @@ export default function HomePage() {
           </Link>
 
           {isUserStaffOrAdmin && (
-            <a
-              href="/management-system"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition-all border mt-1 ${
-                isDarkMode
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
-                  : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-              }`}
-            >
-              <span>⚡ Quản Lý Sân (POS)</span>
-            </a>
+            isPosLockedByPkg ? (
+              <button
+                type="button"
+                disabled
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-black border mt-1 cursor-not-allowed opacity-60 ${
+                  isDarkMode
+                    ? 'bg-slate-800/60 border-slate-700 text-slate-400'
+                    : 'bg-slate-100 border-slate-300 text-slate-500'
+                }`}
+              >
+                <span>🔒 Quản Lý Sân (POS)</span>
+                <span className="text-[10px] text-amber-500">Gói 2+</span>
+              </button>
+            ) : (
+              <a
+                href="/management-system"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition-all border mt-1 ${
+                  isDarkMode
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
+                    : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                }`}
+              >
+                <span>⚡ Quản Lý Sân (POS)</span>
+              </a>
+            )
           )}
 
           {isUserChuSanOrAdmin && (

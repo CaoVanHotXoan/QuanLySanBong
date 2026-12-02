@@ -15,7 +15,44 @@
 
 import { Response } from 'express';
 import { sql, poolPromise } from '../config/db';
+import payOS from '../config/payos';
 import { AuthRequest } from '../types';
+
+const xuLyHetHanGoiHelper = async (pool: any, maCoSo?: number | null) => {
+    try {
+        const reqDb = pool.request();
+        if (maCoSo && !isNaN(Number(maCoSo))) {
+            reqDb.input('ma_co_so', sql.Int, Number(maCoSo));
+        }
+        await reqDb.execute('dbo.sp_XuLyHetHanGoiCoSo');
+    } catch {
+        // Bỏ qua an toàn nếu procedure chưa có
+    }
+};
+
+const createPayOSPkgLink = async (payload: any) => {
+    const client: any = payOS;
+    if (!client) return null;
+    if (client.paymentRequests && typeof client.paymentRequests.create === 'function') {
+        return client.paymentRequests.create(payload);
+    }
+    if (typeof client.createPaymentLink === 'function') {
+        return client.createPaymentLink(payload);
+    }
+    return null;
+};
+
+const getPayOSPkgLink = async (numOrderCode: number) => {
+    const client: any = payOS;
+    if (!client) return null;
+    if (client.paymentRequests && typeof client.paymentRequests.get === 'function') {
+        return client.paymentRequests.get(numOrderCode);
+    }
+    if (typeof client.getPaymentLinkInformation === 'function') {
+        return client.getPaymentLinkInformation(numOrderCode);
+    }
+    return null;
+};
 
 /**
  * 1. Lấy danh sách cơ sở thể thao (hỗ trợ lọc tỉnh thành, trạng thái liên kết, môn, GPS)
@@ -38,6 +75,7 @@ export const layDanhSachCoSo = async (req: AuthRequest, res: Response) => {
         } = req.query;
 
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, null);
         const request = pool.request();
 
         const parsedPage = page && !isNaN(Number(page)) && Number(page) >= 1 ? Math.floor(Number(page)) : null;
@@ -110,6 +148,7 @@ export const layChiTietCoSo = async (req: AuthRequest, res: Response) => {
         }
 
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, Number(id));
         const result = await pool.request()
             .input('id', sql.Int, Number(id))
             .execute('sp_LayChiTietCoSo');
@@ -145,6 +184,7 @@ export const layDanhSachTinhThanh = async (req: AuthRequest, res: Response) => {
     try {
         const { vung_mien } = req.query;
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, null);
         const request = pool.request();
         if (vung_mien && String(vung_mien).trim() !== '' && vung_mien !== 'ALL') {
             request.input('vung_mien', sql.NVarChar(30), String(vung_mien).trim());
@@ -251,6 +291,7 @@ export const layDanhSachYeuCauDatHo = async (req: AuthRequest, res: Response) =>
     try {
         const { trang_thai } = req.query;
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, null);
         const request = pool.request();
         if (trang_thai && trang_thai !== 'ALL') {
             request.input('trang_thai', sql.VarChar(30), String(trang_thai));
@@ -349,6 +390,7 @@ export const layDanhSachYeuCauChuSan = async (req: AuthRequest, res: Response) =
     try {
         const { trang_thai } = req.query;
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, null);
         const request = pool.request();
         if (trang_thai && trang_thai !== 'ALL') {
             request.input('trang_thai', sql.VarChar(30), String(trang_thai));
@@ -530,6 +572,7 @@ export const layDanhSachChuSan = async (req: AuthRequest, res: Response) => {
     try {
         const { tu_khoa } = req.query;
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, null);
         const request = pool.request();
         if (tu_khoa) request.input('tu_khoa', sql.NVarChar(100), String(tu_khoa));
 
@@ -612,6 +655,7 @@ export const layKhachHangTheoChuSan = async (req: AuthRequest, res: Response) =>
     try {
         const { ma_chu_san, ma_co_so, tu_khoa } = req.query;
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, null);
         const request = pool.request();
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
@@ -660,6 +704,7 @@ export const layDuLieuBanDoTongHop = async (req: AuthRequest, res: Response) => 
     try {
         const { loai_san_chinh, da_lien_ket } = req.query;
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, null);
         const request = pool.request();
         if (loai_san_chinh && loai_san_chinh !== 'ALL') {
             request.input('loai_san_chinh', sql.NVarChar(100), String(loai_san_chinh).trim());
@@ -691,6 +736,7 @@ export const layDanhSachCoSoGoiDichVu = async (req: AuthRequest, res: Response) 
     try {
         const { tu_khoa } = req.query;
         const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, null);
         const reqDb = pool.request();
         if (tu_khoa && String(tu_khoa).trim() !== '') {
             reqDb.input('tu_khoa', sql.NVarChar(100), String(tu_khoa).trim());
@@ -742,6 +788,421 @@ export const capNhatGoiDichVuCoSo = async (req: AuthRequest, res: Response) => {
         });
     } catch (error: any) {
         console.error('Lỗi capNhatGoiDichVuCoSo:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * 22. Kiểm tra quyền truy cập Màn hình quầy POS theo gói dịch vụ của Cơ sở
+ * GET /api/co-so/kiem-tra-pos
+ */
+export const kiemTraQuyenPOS = async (req: AuthRequest, res: Response) => {
+    try {
+        const maNguoiDung = req.query.ma_nguoi_dung ? Number(req.query.ma_nguoi_dung) : (req.user?.id ? Number(req.user.id) : null);
+        const maCoSo = req.query.ma_co_so && req.query.ma_co_so !== 'ALL' ? Number(req.query.ma_co_so) : null;
+
+        const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, maCoSo && !isNaN(maCoSo) ? maCoSo : null);
+        const reqDb = pool.request()
+            .input('ma_nguoi_dung', sql.Int, maNguoiDung && !isNaN(maNguoiDung) ? maNguoiDung : null)
+            .input('ma_co_so', sql.Int, maCoSo && !isNaN(maCoSo) ? maCoSo : null);
+
+        const result = await reqDb.execute('dbo.sp_KiemTraQuyenPOS');
+        const row = result.recordset?.[0] || { duoc_truy_cap: false, duoc_dung_voucher: false, ten_goi: null, ly_do: 'Không có quyền truy cập POS.' };
+
+        return res.status(200).json({
+            success: true,
+            data: {
+                duoc_truy_cap: Boolean(row.duoc_truy_cap),
+                duoc_dung_voucher: row.duoc_dung_voucher === undefined ? Boolean(row.duoc_truy_cap) : Boolean(row.duoc_dung_voucher),
+                ten_goi: row.ten_goi || null,
+                ly_do: row.ly_do || ''
+            }
+        });
+    } catch (error: any) {
+        console.error('Lỗi kiemTraQuyenPOS:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+const extractCoordsFromText = (raw: string): { vi_do: number; kinh_do: number; place_name?: string } | null => {
+    if (!raw) return null;
+    // 1. Google Maps exact pin (!3dLAT!4dLNG)
+    const d3d4 = raw.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
+    // 2. Viewport / center (@LAT,LNG)
+    const atMatch = raw.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
+    // 3. Query string (q=LAT,LNG / ll=LAT,LNG / center=LAT,LNG)
+    const qMatch = raw.match(/[?&](?:q|query|ll|center)=(-?\d{1,2}\.\d+)(?:,|%2C|\s+)(-?\d{1,3}\.\d+)/i);
+    // 4. Plain "LAT, LNG" string
+    const plainMatch = raw.trim().match(/^(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)$/);
+
+    const m = d3d4 || atMatch || qMatch || plainMatch;
+    if (!m) return null;
+
+    const vi_do = Number(m[1]);
+    const kinh_do = Number(m[2]);
+    if (!Number.isFinite(vi_do) || !Number.isFinite(kinh_do) || vi_do < -90 || vi_do > 90 || kinh_do < -180 || kinh_do > 180) {
+        return null;
+    }
+
+    let place_name: string | undefined;
+    const placeMatch = raw.match(/\/maps\/place\/([^/@?]+)/);
+    if (placeMatch?.[1]) {
+        try {
+            place_name = decodeURIComponent(placeMatch[1]).replace(/\+/g, ' ');
+        } catch (_e) {}
+    }
+    return { vi_do, kinh_do, place_name };
+};
+
+/**
+ * 23. Giải mã link Google Maps (kể cả link rút gọn maps.app.goo.gl) ra Vĩ độ / Kinh độ
+ * POST /api/co-so/giai-ma-link-map
+ */
+export const giaiMaLinkGoogleMaps = async (req: AuthRequest, res: Response) => {
+    try {
+        const rawInput = String(req.body?.url || req.query?.url || '').trim();
+        if (!rawInput) {
+            return res.status(400).json({ success: false, message: 'Vui lòng dán link Google Maps hoặc tọa độ.' });
+        }
+
+        // Thử tách trực tiếp nếu link đã chứa tọa độ hoặc là chuỗi lat, lng
+        const direct = extractCoordsFromText(rawInput);
+        if (direct) {
+            return res.status(200).json({ success: true, data: { ...direct, resolved_url: rawInput } });
+        }
+
+        let parsedUrl: URL;
+        try {
+            parsedUrl = new URL(rawInput);
+        } catch (_e) {
+            return res.status(400).json({ success: false, message: 'Link không hợp lệ. Vui lòng dán đúng link Google Maps (ví dụ: https://maps.app.goo.gl/...).' });
+        }
+
+        if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+            return res.status(400).json({ success: false, message: 'Giao thức URL không hợp lệ.' });
+        }
+
+        const host = parsedUrl.hostname.toLowerCase();
+        const allowedHosts = ['maps.app.goo.gl', 'goo.gl', 'www.google.com', 'google.com', 'maps.google.com', 'www.google.com.vn', 'google.com.vn'];
+        if (!allowedHosts.includes(host)) {
+            return res.status(400).json({ success: false, message: 'Chỉ hỗ trợ giải mã đường dẫn từ Google Maps (maps.app.goo.gl hoặc google.com/maps).' });
+        }
+
+        const resp = await fetch(parsedUrl.toString(), {
+            redirect: 'follow',
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
+            }
+        });
+
+        const resolvedUrl = resp.url || rawInput;
+        let coords = extractCoordsFromText(resolvedUrl);
+        if (!coords) {
+            const html = await resp.text();
+            coords = extractCoordsFromText(html);
+        }
+
+        if (!coords) {
+            return res.status(400).json({
+                success: false,
+                message: 'Không tìm thấy tọa độ từ link Google Maps này. Vui lòng thử mở link rồi copy URL có chứa tọa độ @lat,lng hoặc chấm trực tiếp trên bản đồ.'
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: {
+                ...coords,
+                resolved_url: resolvedUrl
+            }
+        });
+    } catch (error: any) {
+        console.error('Lỗi giaiMaLinkGoogleMaps:', error.message);
+        return res.status(400).json({ success: false, message: 'Không thể giải mã link Google Maps: ' + error.message });
+    }
+};
+
+/**
+ * 24. Tìm tọa độ GPS theo địa chỉ văn bản (Nominatim OpenStreetMap)
+ * GET /api/co-so/tim-toa-do?q=...&fallback=...
+ */
+export const timToaDoTheoDiaChi = async (req: AuthRequest, res: Response) => {
+    try {
+        const q = String(req.query?.q || '').trim();
+        const fallback = String(req.query?.fallback || '').trim();
+        if (!q && !fallback) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ hoặc tỉnh/thành để tìm tọa độ.' });
+        }
+
+        const queryNominatim = async (text: string) => {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=vn&q=${encodeURIComponent(text)}`;
+            const resp = await fetch(url, {
+                headers: {
+                    'User-Agent': 'Sport247-FacilityLocator/1.0',
+                    'Accept-Language': 'vi,en'
+                }
+            });
+            if (!resp.ok) return null;
+            const list: any = await resp.json();
+            return Array.isArray(list) && list.length > 0 ? list[0] : null;
+        };
+
+        let hit = q ? await queryNominatim(q) : null;
+        if (!hit && fallback && fallback !== q) {
+            hit = await queryNominatim(fallback);
+        }
+
+        if (!hit) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy địa chỉ trên bản đồ. Bạn có thể dán link Google Maps hoặc bấm chọn trực tiếp trên bản đồ.'
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: {
+                vi_do: Number(hit.lat),
+                kinh_do: Number(hit.lon),
+                display_name: hit.display_name || q
+            }
+        });
+    } catch (error: any) {
+        console.error('Lỗi timToaDoTheoDiaChi:', error.message);
+        return res.status(400).json({ success: false, message: 'Lỗi khi tìm tọa độ từ địa chỉ: ' + error.message });
+    }
+};
+
+/**
+ * 25. Cập nhật nhanh tọa độ GPS của cơ sở (dbo.sp_CapNhatToaDoCoSo)
+ * PUT /api/co-so/:id/toa-do
+ */
+export const capNhatToaDoCoSo = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = Number(req.params.id);
+        const vi_do = Number(req.body?.vi_do);
+        const kinh_do = Number(req.body?.kinh_do);
+        if (!coSoId || !Number.isFinite(vi_do) || !Number.isFinite(kinh_do)) {
+            return res.status(400).json({ success: false, message: 'Vui lòng cung cấp đầy đủ ID cơ sở, Vĩ độ và Kinh độ hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, coSoId)
+            .input('vi_do', sql.Decimal(10, 8), vi_do)
+            .input('kinh_do', sql.Decimal(11, 8), kinh_do)
+            .execute('dbo.sp_CapNhatToaDoCoSo');
+
+        return res.status(200).json({
+            success: true,
+            data: result.recordset?.[0] || null,
+            message: 'Đã cập nhật tọa độ cơ sở thành công!'
+        });
+    } catch (error: any) {
+        console.error('Lỗi capNhatToaDoCoSo:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * 25. Cách 3: Gia hạn / Nâng cấp gói bằng Số dư Ví Thu Hộ của Chủ Sân
+ * POST /api/co-so/:id/goi-dich-vu/gia-han-vi
+ */
+export const giaHanGoiBangVi = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = parseInt(String(req.params.id), 10);
+        const { ma_goi_dich_vu, so_thang } = req.body || {};
+        if (isNaN(coSoId)) {
+            return res.status(400).json({ success: false, message: 'ID cơ sở không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        await xuLyHetHanGoiHelper(pool, coSoId);
+
+        const reqDb = pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .input('so_thang', sql.Int, so_thang !== undefined && so_thang !== null ? Math.max(1, Number(so_thang)) : 1);
+        if (ma_goi_dich_vu !== undefined && ma_goi_dich_vu !== null && ma_goi_dich_vu !== '') {
+            reqDb.input('ma_goi_dich_vu', sql.Int, Number(ma_goi_dich_vu));
+        }
+        if (req.user?.id) {
+            reqDb.input('ma_chu_san', sql.Int, Number(req.user.id));
+        }
+
+        const result = await reqDb.execute('dbo.sp_GiaHanGoiBangViThuHo');
+        const row = result.recordset?.[0] || null;
+
+        const io = req.app.get('io');
+        if (io) io.emit('payout_updated');
+
+        return res.status(200).json({
+            success: true,
+            message: `Thanh toán ${row?.ten_goi || 'gói phần mềm'} (${row?.so_thang || 1} tháng) bằng Số dư Thu Hộ thành công!`,
+            data: row
+        });
+    } catch (error: any) {
+        console.error('Lỗi giaHanGoiBangVi:', error.message);
+        const insufficient = String(error.message || '').includes('không đủ');
+        return res.status(400).json({
+            success: false,
+            insufficientBalance: insufficient,
+            message: error.message || 'Không thể thanh toán gói bằng số dư thu hộ.'
+        });
+    }
+};
+
+/**
+ * 26. Cách 1: Tạo mã QR PayOS để Chủ sân thanh toán / gia hạn / nâng cấp gói
+ * POST /api/co-so/:id/goi-dich-vu/tao-qr
+ */
+export const taoQRThanhToanGoi = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = parseInt(String(req.params.id), 10);
+        const { ma_goi_dich_vu, so_thang, returnUrl: clientReturnUrl, cancelUrl: clientCancelUrl } = req.body || {};
+        if (isNaN(coSoId) || !ma_goi_dich_vu) {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn cơ sở và gói dịch vụ hợp lệ.' });
+        }
+
+        const months = so_thang !== undefined && so_thang !== null ? Math.max(1, Number(so_thang)) : 1;
+        const orderCode = Number(`${Date.now().toString().slice(-7)}${Math.floor(1000 + Math.random() * 9000)}`);
+
+        const pool = await poolPromise;
+        const reqDb = pool.request()
+            .input('order_code', sql.BigInt, orderCode)
+            .input('ma_co_so', sql.Int, coSoId)
+            .input('ma_goi_dich_vu', sql.Int, Number(ma_goi_dich_vu))
+            .input('so_thang', sql.Int, months);
+        if (req.user?.id) {
+            reqDb.input('ma_chu_san', sql.Int, Number(req.user.id));
+        }
+
+        const dbRes = await reqDb.execute('dbo.sp_TaoDonThanhToanGoiPayOS');
+        const orderRow = dbRes.recordset?.[0];
+        if (!orderRow) {
+            return res.status(400).json({ success: false, message: 'Không thể khởi tạo đơn thanh toán gói.' });
+        }
+
+        const amount = Math.round(Number(orderRow.so_tien || 0));
+        const origin = req.headers.origin || process.env.FRONTEND_URL || 'http://localhost:3000';
+        const returnUrl = clientReturnUrl || `${origin}/chusan-dashboard?pkg_paid=${orderCode}`;
+        const cancelUrl = clientCancelUrl || `${origin}/chusan-dashboard?pkg_cancel=${orderCode}`;
+        const description = `GOI CS${coSoId} G${ma_goi_dich_vu} ${months}T`.slice(0, 25);
+
+        const paymentResult = await createPayOSPkgLink({
+            orderCode,
+            amount,
+            description,
+            cancelUrl,
+            returnUrl,
+            items: [
+                {
+                    name: `${orderRow.ten_goi || 'Goi phan mem'} (${months} thang)`.slice(0, 50),
+                    quantity: 1,
+                    price: amount
+                }
+            ]
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: 'Tạo mã QR PayOS thanh toán gói thành công!',
+            data: {
+                orderCode,
+                ma_co_so: coSoId,
+                ten_co_so: orderRow.ten_co_so,
+                ma_goi_dich_vu: Number(ma_goi_dich_vu),
+                ten_goi: orderRow.ten_goi,
+                so_thang: months,
+                amount: paymentResult?.amount || amount,
+                description: paymentResult?.description || description,
+                accountNumber: paymentResult?.accountNumber || 'VQRQAMKSW8778',
+                accountName: paymentResult?.accountName || 'CAO VAN HOT XOAN',
+                bin: paymentResult?.bin || '970422',
+                bankName: 'MB Bank (Sport247)',
+                checkoutUrl: paymentResult?.checkoutUrl || null,
+                qrCode: paymentResult?.qrCode || null,
+                paymentLinkId: paymentResult?.paymentLinkId || paymentResult?.id || null,
+                status: paymentResult?.status || 'PENDING'
+            }
+        });
+    } catch (error: any) {
+        console.error('Lỗi taoQRThanhToanGoi:', error.message);
+        return res.status(400).json({ success: false, message: error.message || 'Không thể tạo mã QR thanh toán gói.' });
+    }
+};
+
+/**
+ * 27. Kiểm tra trạng thái đơn QR PayOS mua/gia hạn gói & tự động kích hoạt
+ * GET /api/co-so/goi-dich-vu/kiem-tra-qr/:orderCode
+ */
+export const kiemTraQRThanhToanGoi = async (req: AuthRequest, res: Response) => {
+    try {
+        const orderCodeNum = Number(req.params.orderCode);
+        if (!orderCodeNum || isNaN(orderCodeNum)) {
+            return res.status(400).json({ success: false, message: 'Mã đơn PayOS không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const paymentInfo = await getPayOSPkgLink(orderCodeNum);
+        const isPaid = Boolean(
+            paymentInfo &&
+            (paymentInfo.status === 'PAID' || (paymentInfo.amountPaid && Number(paymentInfo.amountPaid) >= Number(paymentInfo.amount || 0)))
+        );
+
+        let activated: any = null;
+        if (isPaid) {
+            const confirmRes = await pool.request()
+                .input('order_code', sql.BigInt, orderCodeNum)
+                .input('so_tien', sql.Decimal(12, 0), Number(paymentInfo.amountPaid || paymentInfo.amount || 0))
+                .execute('dbo.sp_XacNhanThanhToanGoiPayOS');
+            activated = confirmRes.recordset?.[0] || null;
+            const io = req.app.get('io');
+            if (io && activated?.found) io.emit('payout_updated');
+        }
+
+        return res.status(200).json({
+            success: true,
+            isPaid,
+            status: paymentInfo?.status || 'PENDING',
+            activated,
+            message: isPaid
+                ? `Thanh toán thành công! Gói ${activated?.ten_goi || ''} đã được kích hoạt.`
+                : 'Đang chờ chủ sân quét mã QR thanh toán...'
+        });
+    } catch (error: any) {
+        console.error('Lỗi kiemTraQRThanhToanGoi:', error.message);
+        return res.status(400).json({ success: false, message: error.message || 'Lỗi kiểm tra thanh toán gói PayOS.' });
+    }
+};
+
+/**
+ * 28. Bật / Tắt tự động gia hạn gói bằng Ví Thu Hộ khi tới hạn
+ * PUT /api/co-so/:id/goi-dich-vu/tu-dong-gia-han
+ */
+export const capNhatTuDongGiaHan = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = parseInt(String(req.params.id), 10);
+        const { tu_dong_gia_han } = req.body || {};
+        if (isNaN(coSoId) || tu_dong_gia_han === undefined) {
+            return res.status(400).json({ success: false, message: 'Dữ liệu cập nhật không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, coSoId)
+            .input('tu_dong_gia_han', sql.Bit, Boolean(tu_dong_gia_han) ? 1 : 0)
+            .execute('dbo.sp_CapNhatTuDongGiaHanGoi');
+
+        return res.status(200).json({
+            success: true,
+            data: result.recordset?.[0] || null,
+            message: Boolean(tu_dong_gia_han)
+                ? 'Đã bật tự động gia hạn gói bằng Số dư Thu Hộ!'
+                : 'Đã tắt tự động gia hạn (gói sẽ bị hủy nếu không gia hạn trước ngày hết hạn).'
+        });
+    } catch (error: any) {
+        console.error('Lỗi capNhatTuDongGiaHan:', error.message);
         return res.status(400).json({ success: false, message: error.message });
     }
 };

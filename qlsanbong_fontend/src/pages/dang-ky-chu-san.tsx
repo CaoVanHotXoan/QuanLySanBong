@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { Building2, CheckCircle2, AlertCircle, Lock, ArrowLeft, MapPin, ShieldCheck, KeyRound } from 'lucide-react';
+import { Building2, CheckCircle2, AlertCircle, Lock, ArrowLeft, MapPin, ShieldCheck, KeyRound, Search, X, ChevronDown } from 'lucide-react';
 import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -29,6 +29,9 @@ export default function DangKyChuSanPage() {
 
   const [selectedCoSo, setSelectedCoSo] = useState<CoSoOption | null>(null);
   const [unlinkedList, setUnlinkedList] = useState<CoSoOption[]>([]);
+  const [facilitySearch, setFacilitySearch] = useState<string>('');
+  const [isFacilityDropdownOpen, setIsFacilityDropdownOpen] = useState<boolean>(false);
+  const facilityPickerRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
     ma_co_so: '',
     ho_ten: '',
@@ -76,8 +79,33 @@ export default function DangKyChuSanPage() {
     };
     syncAuth();
     window.addEventListener('app:user-updated', syncAuth);
-    return () => window.removeEventListener('app:user-updated', syncAuth);
+    window.addEventListener('app:logout', syncAuth);
+    return () => {
+      window.removeEventListener('app:user-updated', syncAuth);
+      window.removeEventListener('app:logout', syncAuth);
+    };
   }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (ev: MouseEvent) => {
+      if (facilityPickerRef.current && !facilityPickerRef.current.contains(ev.target as Node)) {
+        setIsFacilityDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const normalizeText = (s: string) =>
+    (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+
+  const filteredFacilities = useMemo(() => {
+    const q = normalizeText(facilitySearch.trim());
+    if (!q) return unlinkedList;
+    return unlinkedList.filter((cs) =>
+      normalizeText(`${cs.ten_co_so} ${cs.dia_chi} ${cs.tinh_thanh || ''}`).includes(q)
+    );
+  }, [unlinkedList, facilitySearch]);
 
   // Nạp cơ sở từ ?co_so_id=... hoặc tải danh sách sân tham khảo để chọn
   useEffect(() => {
@@ -180,12 +208,19 @@ export default function DangKyChuSanPage() {
         <title>Đăng Ký Nhận Quyền Chủ Sân | Sport247</title>
       </Head>
 
-      <HeaderNav activeTab="map" />
+      <HeaderNav activeTab={router.query.goi ? 'software' : 'map'} />
 
-      <main className="flex-1 pt-24 pb-16 max-w-2xl w-full mx-auto px-4">
-        <Link href="/ban-do" className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 hover:underline mb-5">
-          <ArrowLeft className="w-4 h-4" /> Quay lại Bản Đồ Sân
-        </Link>
+      <main className="flex-1 pt-32 pb-16 max-w-2xl w-full mx-auto px-4">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <Link href="/ban-do" className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-500 hover:underline">
+            <ArrowLeft className="w-4 h-4" /> Quay lại Bản Đồ Sân
+          </Link>
+          {router.query.goi && (
+            <Link href="/phan-mem#bang-gia" className="text-xs font-bold text-slate-400 hover:text-emerald-500 hover:underline">
+              ← Xem lại Bảng Giá Gói
+            </Link>
+          )}
+        </div>
 
         <div className={`rounded-3xl border p-6 sm:p-8 shadow-2xl ${
           isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
@@ -270,28 +305,113 @@ export default function DangKyChuSanPage() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
               {!router.query.co_so_id && (
-                <div>
-                  <label className="block font-bold mb-1">Chọn cơ sở sân thể thao *</label>
-                  <select
-                    required
-                    value={form.ma_co_so}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setForm({ ...form, ma_co_so: val });
-                      const found = unlinkedList.find((x) => String(x.id) === val) || null;
-                      setSelectedCoSo(found);
-                    }}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${
-                      isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'
-                    }`}
-                  >
-                    <option value="">— Chọn sân trên bản đồ —</option>
-                    {unlinkedList.map((cs) => (
-                      <option key={cs.id} value={cs.id}>
-                        {cs.ten_co_so} ({cs.tinh_thanh || 'VN'})
-                      </option>
-                    ))}
-                  </select>
+                <div ref={facilityPickerRef} className="relative">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="font-bold">Chọn cơ sở sân thể thao *</label>
+                    <span className="text-[11px] font-semibold text-slate-400">
+                      {filteredFacilities.length}/{unlinkedList.length} sân khả dụng
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-emerald-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={isFacilityDropdownOpen ? facilitySearch : (selectedCoSo ? `${selectedCoSo.ten_co_so} (${selectedCoSo.tinh_thanh || 'VN'})` : facilitySearch)}
+                      onFocus={() => {
+                        setIsFacilityDropdownOpen(true);
+                        if (selectedCoSo && !facilitySearch) setFacilitySearch('');
+                      }}
+                      onChange={(e) => {
+                        setFacilitySearch(e.target.value);
+                        setIsFacilityDropdownOpen(true);
+                      }}
+                      placeholder="Tìm kiếm tên sân, địa chỉ, tỉnh thành..."
+                      className={`w-full pl-10 pr-16 py-2.5 rounded-xl border outline-none transition-colors ${
+                        isDarkMode
+                          ? 'bg-slate-950 border-slate-700 focus:border-emerald-500 text-white placeholder:text-slate-500'
+                          : 'bg-slate-50 border-slate-300 focus:border-emerald-500 text-slate-900 placeholder:text-slate-400'
+                      }`}
+                    />
+                    <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                      {(facilitySearch || selectedCoSo) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFacilitySearch('');
+                            setSelectedCoSo(null);
+                            setForm((prev) => ({ ...prev, ma_co_so: '' }));
+                            setIsFacilityDropdownOpen(true);
+                          }}
+                          title="Xóa chọn sân"
+                          className="p-1 rounded-lg hover:bg-slate-500/20 text-slate-400 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setIsFacilityDropdownOpen((o) => !o)}
+                        title="Mở danh sách sân"
+                        className="p-1 rounded-lg hover:bg-slate-500/20 text-slate-400 cursor-pointer"
+                      >
+                        <ChevronDown className={`w-4 h-4 transition-transform ${isFacilityDropdownOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {isFacilityDropdownOpen && (
+                    <div
+                      className={`mt-1.5 rounded-2xl border shadow-2xl max-h-64 overflow-y-auto z-30 relative divide-y ${
+                        isDarkMode
+                          ? 'bg-slate-900 border-slate-700 divide-slate-800'
+                          : 'bg-white border-slate-200 divide-slate-100'
+                      }`}
+                    >
+                      {filteredFacilities.length === 0 ? (
+                        <div className="p-4 text-center text-slate-400 text-xs">
+                          Không tìm thấy sân phù hợp với từ khóa &ldquo;{facilitySearch}&rdquo;.
+                        </div>
+                      ) : (
+                        filteredFacilities.map((cs) => {
+                          const isPicked = String(form.ma_co_so) === String(cs.id);
+                          return (
+                            <button
+                              key={cs.id}
+                              type="button"
+                              onClick={() => {
+                                setForm((prev) => ({ ...prev, ma_co_so: String(cs.id) }));
+                                setSelectedCoSo(cs);
+                                setFacilitySearch('');
+                                setIsFacilityDropdownOpen(false);
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                                isPicked
+                                  ? isDarkMode
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : 'bg-emerald-50 text-emerald-800'
+                                  : isDarkMode
+                                    ? 'hover:bg-slate-800/80 text-slate-200'
+                                    : 'hover:bg-slate-50 text-slate-800'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-bold text-xs truncate">{cs.ten_co_so}</div>
+                                <div className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
+                                  <MapPin className="w-3 h-3 text-rose-400 shrink-0" />
+                                  <span className="truncate">{cs.dia_chi}</span>
+                                </div>
+                              </div>
+                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                                isDarkMode ? 'bg-slate-800 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
+                              }`}>
+                                {cs.tinh_thanh || 'VN'}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

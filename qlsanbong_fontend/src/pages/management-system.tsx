@@ -612,6 +612,14 @@ export default function ManagementSystem() {
 
   // Bộ lọc lịch đặt sân & Dropdown tùy chỉnh đẹp mắt
   const [coSoList, setCoSoList] = useState<any[]>([]);
+  const [isCoSoLoaded, setIsCoSoLoaded] = useState<boolean>(false);
+  const [serverPosAccess, setServerPosAccess] = useState<{
+    checked: boolean;
+    allowed: boolean;
+    allowVoucher?: boolean;
+    reason?: string;
+    packageName?: string;
+  }>({ checked: false, allowed: true, allowVoucher: true });
   const [selectedCoSoId, setSelectedCoSoId] = useState<number | 'ALL'>(1);
   const [isFilterCoSoOpen, setIsFilterCoSoOpen] = useState<boolean>(false);
   const filterCoSoRef = useRef<HTMLDivElement>(null);
@@ -1115,10 +1123,12 @@ export default function ManagementSystem() {
       }
     } catch (err) {
       console.error('Lỗi tải danh sách cơ sở:', err);
+    } finally {
+      setIsCoSoLoaded(true);
     }
   };
 
-  const fetchSanBong = async () => {
+  const fetchSanBong = async (): Promise<number> => {
     try {
       const { isChuSanOnly, userId } = getChuSanFilterUser();
       const url = isChuSanOnly && userId
@@ -1128,9 +1138,12 @@ export default function ManagementSystem() {
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setSanBongList(data.data);
+        return data.data.length;
       }
+      return 0;
     } catch (err) {
       console.error('Lỗi tải danh sách sân từ SQL Server:', err);
+      return 0;
     }
   };
 
@@ -1866,7 +1879,7 @@ export default function ManagementSystem() {
   useEffect(() => {
     const initData = async () => {
       setIsLoadingData(true);
-      await Promise.all([
+      const [, , , sanCount] = await Promise.all([
         fetchUsers(),
         fetchCoSo(),
         fetchLoaiSan(),
@@ -1876,9 +1889,53 @@ export default function ManagementSystem() {
         fetchVouchers(),
         fetchHistory(),
       ]);
+      if (!sanCount) {
+        setIsLoadingData(false);
+      }
     };
     initData();
   }, [fetchHistory]);
+
+  // Kiểm tra quyền POS theo gói cơ sở từ SQL Server Procedure (dbo.sp_KiemTraQuyenPOS)
+  useEffect(() => {
+    if (isAuthChecking || !currentUser || !isCoSoLoaded) return;
+    const r = (currentUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
+    const em = (currentUser?.email || '').trim().toLowerCase();
+    const mv = (currentUser as any)?.MaVaiTro;
+    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1 || em === 'admin@gmail.com' || em === 'xoancao2.0@gmail.com';
+    if (isAdmin) {
+      setServerPosAccess({ checked: true, allowed: true, allowVoucher: true });
+      return;
+    }
+
+    let cancelled = false;
+    const coSoParam = selectedCoSoId !== 'ALL' && coSoList.some((c) => Number(c.id) === Number(selectedCoSoId))
+      ? `&ma_co_so=${selectedCoSoId}`
+      : '';
+    fetch(`${API_BASE_URL}/co-so/kiem-tra-pos?ma_nguoi_dung=${currentUser.id}${coSoParam}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (cancelled) return;
+        if (json?.success && json?.data) {
+          setServerPosAccess({
+            checked: true,
+            allowed: Boolean(json.data.duoc_truy_cap),
+            allowVoucher: json.data.duoc_dung_voucher !== undefined ? Boolean(json.data.duoc_dung_voucher) : true,
+            reason: json.data.ly_do || '',
+            packageName: json.data.ten_goi || ''
+          });
+        } else {
+          setServerPosAccess({ checked: true, allowed: false, allowVoucher: false, reason: json?.message || 'Không đủ điều kiện truy cập POS.' });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setServerPosAccess({ checked: true, allowed: true, allowVoucher: true });
+        }
+      });
+
+    return () => { cancelled = true; };
+  }, [isAuthChecking, currentUser?.id, isCoSoLoaded, selectedCoSoId, coSoList.length]);
 
   // Cập nhật ma trận lịch khi danh sách sân hoặc ngày thay đổi
   useEffect(() => {
@@ -1894,12 +1951,27 @@ export default function ManagementSystem() {
     }
   }, [activeTab, fetchHistory]);
 
-  // Tải danh sách voucher khi mở tab Giảm giá
+  // Tải danh sách voucher khi mở tab Giảm giá (chỉ khi cơ sở đạt Gói 3 hoặc Admin)
   useEffect(() => {
+    const r = (currentUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
+    const em = (currentUser?.email || '').trim().toLowerCase();
+    const mv = (currentUser as any)?.MaVaiTro;
+    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1 || em === 'admin@gmail.com' || em === 'xoancao2.0@gmail.com';
+    const curCoSo = selectedCoSoId !== 'ALL' ? coSoList.find((c) => Number(c.id) === Number(selectedCoSoId)) || coSoList[0] : coSoList[0];
+    const expired = Boolean(curCoSo?.ngay_het_han_goi && new Date(curCoSo.ngay_het_han_goi).getTime() < Date.now());
+    const locked = !isAdmin && (
+      (serverPosAccess.checked && serverPosAccess.allowVoucher === false) ||
+      (Boolean(curCoSo) && (Number(curCoSo.co_voucher ?? 0) === 0 || expired))
+    );
+    if (locked) {
+      if (appliedVoucher) setAppliedVoucher(null);
+      if (activeTab === 'discounts') setActiveTab('home');
+      return;
+    }
     if (activeTab === 'discounts') {
       fetchVouchers();
     }
-  }, [activeTab]);
+  }, [activeTab, serverPosAccess, selectedCoSoId, coSoList]);
 
   // -------------------------------------------------------------
   // KẾT NỐI REAL-TIME SOCKET.IO ĐỒNG BỘ 100% VỚI WEB VÀ APP
@@ -2118,8 +2190,10 @@ export default function ManagementSystem() {
   const handleLogout = () => {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('auth_token');
+      localStorage.removeItem('token');
       localStorage.removeItem('auth_user');
       localStorage.removeItem('soccer_current_user');
+      window.dispatchEvent(new Event('app:logout'));
     }
     setCurrentUser(null);
     setIsSettingsOpen(false);
@@ -2897,6 +2971,7 @@ export default function ManagementSystem() {
 
   // Áp dụng chiết khấu nhanh theo % hoặc số tiền cố định tại quầy
   const handleApplyQuickDiscount = (val: number, isPercent: boolean) => {
+    if (!checkVoucherAllowedForCoSo()) return;
     const rawOrderTotal = (selectedPitches.length === 0 && !loadedBookingState)
       ? totalServicePrice
       : (totalPitchPrice + totalServicePrice);
@@ -4479,24 +4554,48 @@ export default function ManagementSystem() {
     posMaVaiTro === 1 ||
     posEmailStr === 'admin@gmail.com' ||
     posEmailStr === 'xoancao2.0@gmail.com';
+
+  if (!activePosIsAdmin && (!isCoSoLoaded || !serverPosAccess.checked)) {
+    return (
+      <div className="min-h-screen bg-[#070b14] flex flex-col items-center justify-center text-white select-none">
+        <Head>
+          <title>Đang Kiểm Tra Gói Phần Mềm... - Management System</title>
+        </Head>
+        <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-4 shadow-lg shadow-emerald-500/20" />
+        <p className="text-sm font-bold text-slate-300">Đang kiểm tra điều kiện gói dịch vụ POS...</p>
+      </div>
+    );
+  }
+
   const activePosCoSo: any =
     selectedCoSoId !== 'ALL'
       ? coSoList.find((c) => Number(c.id) === Number(selectedCoSoId)) || coSoList[0] || null
       : coSoList[0] || null;
+  const isPosPkgLost = Boolean(activePosCoSo && !activePosCoSo.ma_goi_dich_vu);
   const isPosPkgExpired = Boolean(
-    activePosCoSo?.ngay_het_han_goi && new Date(activePosCoSo.ngay_het_han_goi).getTime() < Date.now()
+    isPosPkgLost ||
+    (activePosCoSo?.ngay_het_han_goi && new Date(activePosCoSo.ngay_het_han_goi).getTime() < Date.now())
+  );
+  const isDiscountLockedByPkg = Boolean(
+    !activePosIsAdmin &&
+    (
+      (serverPosAccess.checked && serverPosAccess.allowVoucher === false) ||
+      (Boolean(activePosCoSo) && (Number(activePosCoSo.co_voucher ?? 0) === 0 || isPosPkgExpired))
+    )
   );
   const isPosPkgLocked =
-    !isLoadingData &&
     !activePosIsAdmin &&
-    Boolean(activePosCoSo) &&
-    (Number(activePosCoSo.co_man_hinh_quay_pos ?? 1) === 0 || isPosPkgExpired);
+    (
+      !serverPosAccess.allowed ||
+      (Boolean(activePosCoSo) && (Number(activePosCoSo.co_man_hinh_quay_pos ?? 0) === 0 || isPosPkgExpired)) ||
+      (coSoList.length === 0 && (posRoleStr === 'CHU_SAN' || posRoleStr === 'CHUSAN' || posMaVaiTro === 4))
+    );
 
-  if (isPosPkgLocked && activePosCoSo) {
+  if (isPosPkgLocked) {
     return (
       <div className="min-h-screen bg-[#070b14] flex flex-col items-center justify-center p-6 text-center text-white select-none">
         <Head>
-          <title>Cần Nâng Cấp Gói Phần Mềm - Màn Hình Quầy POS</title>
+          <title>Khóa Màn Hình Quầy POS - Cần Nâng Cấp Gói</title>
         </Head>
         <div className="max-w-lg w-full p-8 rounded-3xl bg-slate-900/95 border border-amber-500/30 shadow-2xl backdrop-blur-xl space-y-5">
           <div className="w-16 h-16 rounded-2xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center mx-auto shadow-inner">
@@ -4504,16 +4603,20 @@ export default function ManagementSystem() {
           </div>
           <div>
             <h2 className="text-xl font-black text-white mb-2">
-              {isPosPkgExpired
-                ? `Gói Phần Mềm Cơ Sở "${activePosCoSo.ten_co_so}" Đã Hết Hạn`
-                : 'Màn Hình Quầy POS Mở Từ Gói 2 - Tiêu Chuẩn'}
+              {isPosPkgLost
+                ? `Cơ Sở "${activePosCoSo?.ten_co_so || ''}" Đã Mất Gói (Hết Hạn)`
+                : isPosPkgExpired
+                  ? `Gói Phần Mềm Cơ Sở "${activePosCoSo?.ten_co_so || ''}" Đã Hết Hạn`
+                  : 'Màn Hình Quầy POS Đang Bị Khóa'}
             </h2>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Cơ sở <strong>{activePosCoSo.ten_co_so}</strong> hiện đang sử dụng{' '}
-              <strong className="text-amber-400">{activePosCoSo.ten_goi || 'Gói 1 - Cơ Bản'}</strong>.{' '}
-              {isPosPkgExpired
-                ? 'Vui lòng liên hệ Quản trị viên gia hạn gói cho cơ sở này để tiếp tục sử dụng màn hình thu ngân.'
-                : 'Gói 1 chỉ hỗ trợ Dashboard Chủ Sân quản lý lịch đặt & doanh thu. Hãy nâng cấp cơ sở lên Gói 2 - Tiêu Chuẩn hoặc Gói 3 - Toàn Diện để mở Màn hình quầy POS cho nhân viên.'}
+              {serverPosAccess.reason || (
+                <>
+                  Cơ sở <strong>{activePosCoSo?.ten_co_so || 'của bạn'}</strong> hiện đang sử dụng{' '}
+                  <strong className="text-amber-400">{activePosCoSo?.ten_goi || 'Gói 1 - Cơ Bản'}</strong>. Màn hình quầy POS chỉ mở cho các cơ sở từ{' '}
+                  <strong>Gói 2 - Tiêu Chuẩn</strong> hoặc <strong>Gói 3 - Toàn Diện</strong> trở lên.
+                </>
+              )}
             </p>
           </div>
 
@@ -4538,11 +4641,11 @@ export default function ManagementSystem() {
 
           <div className="space-y-2.5 pt-1">
             <a
-              href="/phan-mem#bang-gia"
+              href="/chusan-dashboard?tab=CO_SO_CUA_TOI"
               className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
             >
               <Crown className="w-4 h-4" />
-              <span>Xem Bảng Giá & Nâng Cấp Gói Cơ Sở</span>
+              <span>Gia Hạn / Mua Gói (Ví Thu Hộ hoặc QR PayOS)</span>
             </a>
             <button
               type="button"
@@ -5657,7 +5760,38 @@ export default function ManagementSystem() {
             )}
 
             {/* TAB: GIẢM GIÁ (DISCOUNTS & VOUCHER TỪ CSDL) */}
-            {activeTab === 'discounts' && (
+            {activeTab === 'discounts' && isDiscountLockedByPkg && (
+              <div className="max-w-xl mx-auto my-8 p-8 rounded-3xl border border-purple-500/30 bg-slate-900/95 text-center text-white shadow-2xl space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-purple-500/15 text-purple-400 border border-purple-500/30 flex items-center justify-center mx-auto">
+                  <LockIcon className="w-8 h-8" />
+                </div>
+                <h3 className="text-lg font-black">Tính Năng Giảm Giá & Voucher Đang Bị Khóa</h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Cơ sở <strong>{activePosCoSo?.ten_co_so || 'hiện tại'}</strong> đang sử dụng{' '}
+                  <strong className="text-amber-400">{activePosCoSo?.ten_goi || serverPosAccess.packageName || 'Gói 2 - Tiêu Chuẩn'}</strong>.{' '}
+                  Tính năng <strong>Voucher & Giảm giá tại quầy</strong> chỉ được mở ở <strong>Gói 3 - Toàn Diện</strong>.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('home')}
+                    className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    Quay Lại Lịch Sân
+                  </button>
+                  <a
+                    href="/phan-mem#bang-gia"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5"
+                  >
+                    <Crown className="w-4 h-4" /> Nâng Cấp Lên Gói 3
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'discounts' && !isDiscountLockedByPkg && (
               <div className="space-y-5 animate-in fade-in duration-300">
                 {/* Header Banner */}
                 <div className={`p-5 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'}`}>
@@ -8886,17 +9020,38 @@ export default function ManagementSystem() {
             {/* 3. Giảm giá */}
             <button
               type="button"
-              onClick={() => setActiveTab('discounts')}
-              className={`relative flex flex-col items-center justify-center gap-1 py-1 px-3 sm:px-4 rounded-2xl transition-all duration-200 cursor-pointer ${activeTab === 'discounts'
-                ? 'text-emerald-500 font-extrabold scale-105'
-                : isDarkMode
-                  ? 'text-slate-400 hover:text-slate-200'
-                  : 'text-slate-700 font-bold hover:text-slate-950'
-                }`}
+              disabled={isDiscountLockedByPkg}
+              onClick={() => {
+                if (isDiscountLockedByPkg) return;
+                setActiveTab('discounts');
+              }}
+              title={
+                isDiscountLockedByPkg
+                  ? `Mục Giảm giá & Voucher chỉ mở ở Gói 3 - Toàn Diện (Hiện tại: ${activePosCoSo?.ten_goi || serverPosAccess.packageName || 'Gói 2 - Tiêu Chuẩn'})`
+                  : 'Giảm giá & Voucher ưu đãi'
+              }
+              className={`relative flex flex-col items-center justify-center gap-1 py-1 px-3 sm:px-4 rounded-2xl transition-all duration-200 ${
+                isDiscountLockedByPkg
+                  ? 'opacity-45 cursor-not-allowed text-slate-500'
+                  : activeTab === 'discounts'
+                    ? 'text-emerald-500 font-extrabold scale-105 cursor-pointer'
+                    : isDarkMode
+                      ? 'text-slate-400 hover:text-slate-200 cursor-pointer'
+                      : 'text-slate-700 font-bold hover:text-slate-950 cursor-pointer'
+              }`}
             >
-              <Tag className="h-5 w-5" />
-              <span className="text-[11px] tracking-tight">Giảm giá</span>
-              {appliedVoucher && (
+              {isDiscountLockedByPkg ? (
+                <div className="relative">
+                  <Tag className="h-5 w-5 opacity-70" />
+                  <LockIcon className="h-3 w-3 text-amber-500 absolute -top-1 -right-1.5" />
+                </div>
+              ) : (
+                <Tag className="h-5 w-5" />
+              )}
+              <span className="text-[11px] tracking-tight">
+                {isDiscountLockedByPkg ? 'Giảm giá 🔒' : 'Giảm giá'}
+              </span>
+              {!isDiscountLockedByPkg && appliedVoucher && (
                 <span className="absolute top-1 right-2 sm:right-3 w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
               )}
             </button>

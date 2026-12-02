@@ -41,6 +41,16 @@ router.get('/chu-san/khach-hang', coSoController.layKhachHangTheoChuSan);
 // Thống kê bản đồ 3 miền - 63 tỉnh thành - môn thể thao
 router.get('/ban-do/thong-ke', coSoController.layDuLieuBanDoTongHop);
 
+// Kiểm tra quyền truy cập Màn hình quầy POS theo gói Cơ sở
+router.get('/kiem-tra-pos', coSoController.kiemTraQuyenPOS);
+
+// Thanh toán / Gia hạn Gói phần mềm (Cách 1 PayOS QR & Cách 3 Ví Thu Hộ)
+router.get('/goi-dich-vu/kiem-tra-qr/:orderCode', coSoController.kiemTraQRThanhToanGoi);
+
+// Hỗ trợ lấy tọa độ GPS dễ dàng (từ Link Google Maps rút gọn hoặc Địa chỉ)
+router.post('/giai-ma-link-map', coSoController.giaiMaLinkGoogleMaps);
+router.get('/tim-toa-do', coSoController.timToaDoTheoDiaChi);
+
 // Lấy danh sách cơ sở (lọc theo tỉnh thành, liên kết/tham khảo, từ khóa, GPS)
 router.get('/', coSoController.layDanhSachCoSo);
 
@@ -49,7 +59,11 @@ router.get('/:id', coSoController.layChiTietCoSo);
 
 // Thêm, sửa, xóa cơ sở (Chủ sân / Admin)
 router.post('/', coSoController.themCoSo);
+router.post('/:id/goi-dich-vu/gia-han-vi', verifyToken, coSoController.giaHanGoiBangVi);
+router.post('/:id/goi-dich-vu/tao-qr', verifyToken, coSoController.taoQRThanhToanGoi);
+router.put('/:id/goi-dich-vu/tu-dong-gia-han', verifyToken, coSoController.capNhatTuDongGiaHan);
 router.put('/:id/goi-dich-vu', coSoController.capNhatGoiDichVuCoSo);
+router.put('/:id/toa-do', coSoController.capNhatToaDoCoSo);
 router.put('/:id', coSoController.suaCoSo);
 router.delete('/:id', coSoController.xoaCoSo);
 

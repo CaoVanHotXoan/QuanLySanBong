@@ -293,7 +293,7 @@ export default function Footer() {
               ).map((ls) => (
                 <li key={ls.id}>
                   <Link
-                    href={`/ban-do?sport=${encodeURIComponent(ls.ten_loai)}`}
+                    href="/phan-mem"
                     className="inline-flex items-center gap-2 hover:text-emerald-400 transition-colors"
                   >
                     <span className="text-sm leading-none">{getSportEmoji(ls.ten_loai)}</span>
@@ -302,16 +302,6 @@ export default function Footer() {
                 </li>
               ))}
             </ul>
-
-            <div className="pt-2">
-              <Link
-                href="/management-system"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-black transition-all shadow-sm"
-              >
-                <span>Mở hệ thống quản lý POS</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
           </div>
 
           {/* CỘT 4: KHU VỰC HÀNG ĐẦU (TOP 10 TỈNH TỪ SQL SERVER) */}

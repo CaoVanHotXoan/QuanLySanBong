@@ -25,6 +25,7 @@ GO
 -- 2. XÓA BẢNG CŨ NẾU ĐÃ TỒN TẠI (THEO THỨ TỰ RÀNG BUỘC KHÓA NGOẠI)
 -- =====================================================================
 IF OBJECT_ID('Lich_Su_Dung_Voucher', 'U') IS NOT NULL DROP TABLE Lich_Su_Dung_Voucher;
+IF OBJECT_ID('Don_Thanh_Toan_Goi_Dich_Vu', 'U') IS NOT NULL DROP TABLE Don_Thanh_Toan_Goi_Dich_Vu;
 IF OBJECT_ID('Lich_Su_Cap_Goi_Co_So', 'U') IS NOT NULL DROP TABLE Lich_Su_Cap_Goi_Co_So;
 IF OBJECT_ID('Khuyen_Mai', 'U') IS NOT NULL DROP TABLE Khuyen_Mai;
 IF OBJECT_ID('Chi_Tiet_Don_Dat', 'U') IS NOT NULL DROP TABLE Chi_Tiet_Don_Dat;
@@ -148,6 +149,7 @@ CREATE TABLE Co_So (
     da_lien_ket BIT DEFAULT 0, -- 1 = Đối tác đặt Online (Nhóm 1), 0 = Sân tham khảo bản đồ (Nhóm 2)
     ma_goi_dich_vu INT NULL,
     ngay_het_han_goi DATETIME NULL,
+    tu_dong_gia_han BIT DEFAULT 1, -- 1 = Tự động trừ Số dư thu hộ để gia hạn 1 tháng khi tới hạn (nếu không đủ tiền -> mất gói)
     che_do_thanh_toan VARCHAR(20) DEFAULT 'SAN_THU_HO', -- 'SAN_THU_HO' (Cach 1) | 'PAYOS_RIENG' (Cach 2)
     ty_le_phi_san DECIMAL(5, 2) DEFAULT 0,
     ten_ngan_hang NVARCHAR(100) NULL,
@@ -178,6 +180,30 @@ CREATE TABLE Lich_Su_Cap_Goi_Co_So (
     FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE CASCADE,
     FOREIGN KEY (ma_goi_dich_vu) REFERENCES Goi_Dich_Vu(id)
 );
+GO
+
+-- 3.4e. Bảng Don_Thanh_Toan_Goi_Dich_Vu (Giao dịch mua/gia hạn gói qua QR PayOS hoặc trừ Ví Thu Hộ)
+CREATE TABLE Don_Thanh_Toan_Goi_Dich_Vu (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    order_code BIGINT NULL,
+    ma_co_so INT NOT NULL,
+    ma_chu_san INT NOT NULL,
+    ma_goi_dich_vu INT NOT NULL,
+    so_thang INT NOT NULL DEFAULT 1,
+    so_tien DECIMAL(12, 0) NOT NULL,
+    phuong_thuc VARCHAR(30) NOT NULL, -- 'PAYOS_QR' | 'VI_THU_HO' | 'TU_DONG_VI'
+    trang_thai VARCHAR(30) DEFAULT 'CHO_THANH_TOAN', -- 'CHO_THANH_TOAN' | 'DA_THANH_TOAN' | 'DA_HUY'
+    ma_yeu_cau_rut INT NULL,
+    ghi_chu NVARCHAR(300) NULL,
+    ngay_tao DATETIME DEFAULT GETDATE(),
+    ngay_thanh_toan DATETIME NULL,
+    FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE CASCADE,
+    FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id),
+    FOREIGN KEY (ma_goi_dich_vu) REFERENCES Goi_Dich_Vu(id)
+);
+GO
+
+CREATE UNIQUE INDEX UX_Don_Thanh_Toan_Goi_OrderCode ON Don_Thanh_Toan_Goi_Dich_Vu(order_code) WHERE order_code IS NOT NULL;
 GO
 
 -- 3.4b. Bảng Yeu_Cau_Dat_Ho (Nhóm 2 - Cách 2: Khách gửi yêu cầu đặt hộ đối với sân chưa liên kết)
@@ -4056,4 +4082,17 @@ GO
 UPDATE Co_So
 SET ma_goi_dich_vu = (SELECT TOP 1 id FROM Goi_Dich_Vu WHERE ma_goi = 'GOI_3_TOAN_DIEN')
 WHERE (ISNULL(da_lien_ket, 0) = 1 OR ma_chu_san IS NOT NULL) AND ma_goi_dich_vu IS NULL;
+GO
+
+-- Đồng bộ vai trò CHU_SAN cho những tài khoản đang đứng tên chủ sở hữu Cơ sở đã liên kết/gán gói
+UPDATE Nguoi_Dung
+SET MaVaiTro = (SELECT TOP 1 MaVaiTro FROM Vai_Tro WHERE UPPER(TenVaiTro) = 'CHU_SAN')
+WHERE (MaVaiTro IS NULL OR MaVaiTro = 3)
+  AND EXISTS (
+      SELECT 1 FROM Co_So cs
+      WHERE cs.ma_chu_san = Nguoi_Dung.id
+        AND cs.trang_thai = 1
+        AND (ISNULL(cs.da_lien_ket, 0) = 1 OR cs.ma_goi_dich_vu IS NOT NULL)
+  )
+  AND EXISTS (SELECT 1 FROM Vai_Tro WHERE UPPER(TenVaiTro) = 'CHU_SAN');
 GO

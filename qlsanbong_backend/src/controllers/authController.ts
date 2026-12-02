@@ -434,6 +434,12 @@ export const layThongTinCaNhan = async (req: AuthRequest, res: Response) => {
         let user: any = null;
 
         try {
+            await pool.request().execute('dbo.sp_XuLyHetHanGoiCoSo');
+        } catch {
+            // Bỏ qua nếu chưa có procedure
+        }
+
+        try {
             const result = await pool.request()
                 .input('ma_nguoi_dung', sql.Int, ma_nguoi_dung)
                 .execute('sp_LayThongTinNguoiDung');
