@@ -274,6 +274,7 @@ export default function PhanMemPage() {
 
     setIsSubmitting(true);
     try {
+      const isTrialPackage = selectedGoiCode === 'GOI_2_TIEU_CHUAN';
       const res = await fetch(`${API_BASE_URL}/co-so/yeu-cau-chu-san`, {
         method: 'POST',
         headers: {
@@ -287,15 +288,17 @@ export default function PhanMemPage() {
           so_dien_thoai: form.so_dien_thoai,
           email: loggedInUser.email || form.email,
           ghi_chu_xac_minh: form.ghi_chu_xac_minh || 'Đăng ký dùng thử 30 ngày Gói 2 - Tiêu Chuẩn',
-          ma_goi: selectedGoiCode || 'GOI_2_TIEU_CHUAN',
-          la_dung_thu: true
+          ma_goi: isTrialPackage ? 'GOI_2_TIEU_CHUAN' : selectedGoiCode,
+          la_dung_thu: isTrialPackage
         })
       });
       const json = await res.json();
       if (json.success) {
         setSubmitStatus({
           type: 'success',
-          message: 'Đã gửi thông tin đăng ký thành công! Admin sẽ duyệt và cấp cho tài khoản của bạn dùng thử Gói 2 - Tiêu Chuẩn miễn phí trong 30 ngày.'
+          message: isTrialPackage
+            ? 'Đã gửi yêu cầu thành công! Nếu Admin duyệt, hệ thống sẽ tạo tài khoản chủ sân riêng, cấp Gói 2 dùng thử 30 ngày và gửi thông tin đăng nhập đến Gmail của bạn.'
+            : 'Đã gửi yêu cầu thành công! Nếu Admin duyệt, hệ thống sẽ tạo tài khoản chủ sân riêng và gửi thông tin đăng nhập đến Gmail của bạn.'
         });
       } else {
         setSubmitStatus({ type: 'error', message: json.message || 'Không thể gửi yêu cầu.' });
@@ -332,7 +335,7 @@ export default function PhanMemPage() {
     {
       icon: <QrCode className="w-6 h-6 text-amber-400" />,
       title: 'Thanh Toán VietQR & Đối Soát Tự Động',
-      desc: 'Tự động sinh mã VietQR chính xác số tiền cọc 30% hoặc 100%, hỗ trợ cả thu hộ qua Sàn hoặc gắn PayOS riêng về thẳng ngân hàng chủ sân.'
+      desc: 'Tự động sinh mã VietQR chính xác số tiền cọc 30% hoặc 100%, thu hộ qua Sàn và hỗ trợ đối soát, rút tiền về ngân hàng Chủ sân.'
     },
     {
       icon: <BarChart3 className="w-6 h-6 text-purple-400" />,
@@ -731,16 +734,28 @@ export default function PhanMemPage() {
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/15 text-purple-400 text-[11px] font-black">
                   <Building2 className="w-3.5 h-3.5" /> DÀNH CHO CHỦ SÂN / ĐỐI TÁC
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-black">
-                  <Gift className="w-3.5 h-3.5" /> TẶNG DÙNG THỬ 30 NGÀY GÓI 2 - TIÊU CHUẨN
-                </span>
+                {selectedGoiCode === 'GOI_2_TIEU_CHUAN' ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-black">
+                    <Gift className="w-3.5 h-3.5" /> TẶNG DÙNG THỬ 30 NGÀY GÓI 2 - TIÊU CHUẨN
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 text-amber-400 text-[11px] font-black">
+                    ĐĂNG KÝ {packages.find((pkg) => pkg.ma_goi === selectedGoiCode)?.ten_goi || 'GÓI DỊCH VỤ'}
+                  </span>
+                )}
               </div>
               <h2 className="text-xl sm:text-2xl font-black">
-                Nhập Thông Tin Chủ Sân & Kích Hoạt Dùng Thử 30 Ngày
+                {selectedGoiCode === 'GOI_2_TIEU_CHUAN'
+                  ? 'Nhập Thông Tin Chủ Sân & Kích Hoạt Dùng Thử 30 Ngày'
+                  : 'Nhập Thông Tin Chủ Sân & Gửi Yêu Cầu Đăng Ký'}
               </h2>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Sau khi gửi thông tin, Admin sẽ duyệt và cấp cho tài khoản của bạn quyền quản lý cơ sở với{' '}
-                <strong className="text-emerald-400">Gói 2 - Tiêu Chuẩn (miễn phí 30 ngày)</strong>. Sau 30 ngày nếu không gia hạn, gói sẽ tự động thu hồi.
+                Sau khi gửi thông tin, Admin sẽ duyệt yêu cầu. Nếu được chấp thuận, hệ thống tạo tài khoản chủ sân riêng và gửi thông tin đăng nhập đến Gmail của bạn.
+                {selectedGoiCode === 'GOI_2_TIEU_CHUAN' ? (
+                  <> Gói áp dụng là <strong className="text-emerald-400">Gói 2 - Tiêu Chuẩn (miễn phí 30 ngày)</strong>. Sau 30 ngày nếu không gia hạn, gói sẽ tự động thu hồi.</>
+                ) : (
+                  <> Gói đăng ký: <strong className="text-emerald-400">{packages.find((pkg) => pkg.ma_goi === selectedGoiCode)?.ten_goi || 'Gói dịch vụ'}</strong>.</>
+                )}
               </p>
             </div>
 

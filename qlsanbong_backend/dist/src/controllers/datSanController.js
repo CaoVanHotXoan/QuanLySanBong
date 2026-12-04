@@ -61,6 +61,17 @@ const db_1 = require("../config/db");
 const cacheService_1 = __importDefault(require("../services/cacheService"));
 const datSanService = __importStar(require("../services/datSanService"));
 const emailService = __importStar(require("../services/emailService"));
+const checkPosFacilityAccess = async (pool, userId, coSoId) => {
+    const result = await pool.request()
+        .input('ma_nguoi_dung', db_1.sql.Int, userId)
+        .input('ma_co_so', db_1.sql.Int, coSoId)
+        .execute('dbo.sp_KiemTraQuyenPOS');
+    const access = result.recordset?.[0];
+    return {
+        allowed: Boolean(access?.duoc_truy_cap),
+        reason: access?.ly_do
+    };
+};
 const cleanTimeForSql = (val, fallback = '00:00:00') => {
     if (!val)
         return fallback;
@@ -109,8 +120,8 @@ exports.cleanDateForSql = cleanDateForSql;
  */
 const layDanhSachSan = async (req, res) => {
     try {
-        const { ma_loai_san, trang_thai, tu_khoa } = req.query;
-        const cacheKey = `danh_sach_san_${ma_loai_san || 'ALL'}_${trang_thai || 'ALL'}_${tu_khoa || 'ALL'}`;
+        const { ma_loai_san, trang_thai, tu_khoa, ma_co_so, ma_chu_san } = req.query;
+        const cacheKey = `danh_sach_san_${ma_loai_san || 'ALL'}_${trang_thai || 'ALL'}_${tu_khoa || 'ALL'}_${ma_co_so || 'ALL'}_${ma_chu_san || 'ALL'}`;
         const cached = cacheService_1.default.get(cacheKey);
         if (cached) {
             return res.status(200).json({
@@ -128,6 +139,12 @@ const layDanhSachSan = async (req, res) => {
         }
         if (tu_khoa && String(tu_khoa).trim() !== '') {
             request.input('tu_khoa', db_1.sql.NVarChar(100), String(tu_khoa).trim());
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
         }
         const result = await request.execute('sp_LayDanhSachSan');
         const data = result.recordset || [];
@@ -180,12 +197,31 @@ const layDanhSachLoaiSan = async (req, res) => {
 };
 exports.layDanhSachLoaiSan = layDanhSachLoaiSan;
 /**
- * 2b. Thêm loại sân mới (Admin Dashboard)
+ * Kiểm tra quyền Quản trị viên Sàn (Admin) để cấu hình danh mục dùng chung (như Loại Sân)
+ */
+const isPlatformAdmin = (user) => {
+    if (!user)
+        return false;
+    const role = String(user.vai_tro || '').trim().toUpperCase();
+    const maVaiTro = Number(user.MaVaiTro);
+    return (role === 'ADMIN' ||
+        role === 'QUAN_TRI_VIEN' ||
+        role === 'QUANTRIVIEN' ||
+        maVaiTro === 1);
+};
+/**
+ * 2b. Thêm loại sân mới (Admin Dashboard - Chỉ Admin Sàn)
  * Method: POST /api/dat-san/loai-san
  * Procedure: sp_ThemLoaiSan
  */
 const themLoaiSan = async (req, res) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Chỉ Quản trị viên (Admin) mới có quyền thêm Loại Sân!'
+            });
+        }
         const { ten_loai, mo_ta, trang_thai, icon } = req.body;
         if (!ten_loai || !ten_loai.trim()) {
             return res.status(400).json({
@@ -198,10 +234,15 @@ const themLoaiSan = async (req, res) => {
             .input('ten_loai', db_1.sql.NVarChar(50), ten_loai.trim())
             .input('mo_ta', db_1.sql.NVarChar(db_1.sql.MAX), mo_ta || null)
             .input('trang_thai', db_1.sql.Bit, trang_thai !== false ? 1 : 0)
-            .input('icon', db_1.sql.NVarChar(50), icon || null)
+            .input('icon', db_1.sql.NVarChar(500), icon || null)
             .execute('sp_ThemLoaiSan');
         cacheService_1.default.del('danh_sach_loai_san');
         cacheService_1.default.delPrefix('danh_sach_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated', { entity: 'loai_san' });
+            io.emit('pitch_updated');
+        }
         return res.status(201).json({
             success: true,
             message: 'Thêm loại sân mới thành công!',
@@ -218,12 +259,18 @@ const themLoaiSan = async (req, res) => {
 };
 exports.themLoaiSan = themLoaiSan;
 /**
- * 2c. Sửa thông tin loại sân (Admin Dashboard)
+ * 2c. Sửa thông tin loại sân (Admin Dashboard - Chỉ Admin Sàn)
  * Method: PUT /api/dat-san/loai-san/:id
  * Procedure: sp_SuaLoaiSan
  */
 const suaLoaiSan = async (req, res) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Chỉ Quản trị viên (Admin) mới có quyền sửa Loại Sân!'
+            });
+        }
         const id = String(req.params.id);
         const { ten_loai, mo_ta, trang_thai, icon } = req.body;
         if (!ten_loai || !ten_loai.trim()) {
@@ -238,10 +285,15 @@ const suaLoaiSan = async (req, res) => {
             .input('ten_loai', db_1.sql.NVarChar(50), ten_loai.trim())
             .input('mo_ta', db_1.sql.NVarChar(db_1.sql.MAX), mo_ta !== undefined ? (mo_ta ? mo_ta.trim() : null) : null)
             .input('trang_thai', db_1.sql.Bit, trang_thai !== false ? 1 : 0)
-            .input('icon', db_1.sql.NVarChar(50), icon !== undefined ? (icon ? icon.trim() : null) : null)
+            .input('icon', db_1.sql.NVarChar(500), icon !== undefined ? (icon ? icon.trim() : '') : null)
             .execute('sp_SuaLoaiSan');
         cacheService_1.default.del('danh_sach_loai_san');
         cacheService_1.default.delPrefix('danh_sach_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated', { entity: 'loai_san' });
+            io.emit('pitch_updated');
+        }
         return res.status(200).json({
             success: true,
             message: 'Cập nhật loại sân thành công!',
@@ -258,12 +310,18 @@ const suaLoaiSan = async (req, res) => {
 };
 exports.suaLoaiSan = suaLoaiSan;
 /**
- * 2d. Xóa loại sân (Admin Dashboard)
+ * 2d. Xóa loại sân (Admin Dashboard - Chỉ Admin Sàn)
  * Method: DELETE /api/dat-san/loai-san/:id
  * Procedure: sp_XoaLoaiSan
  */
 const xoaLoaiSan = async (req, res) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Chỉ Quản trị viên (Admin) mới có quyền xóa Loại Sân!'
+            });
+        }
         const id = String(req.params.id);
         const pool = await db_1.poolPromise;
         await pool.request()
@@ -271,6 +329,11 @@ const xoaLoaiSan = async (req, res) => {
             .execute('sp_XoaLoaiSan');
         cacheService_1.default.del('danh_sach_loai_san');
         cacheService_1.default.delPrefix('danh_sach_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated', { entity: 'loai_san' });
+            io.emit('pitch_updated');
+        }
         return res.status(200).json({
             success: true,
             message: 'Xóa loại sân thành công!'
@@ -292,7 +355,7 @@ exports.xoaLoaiSan = xoaLoaiSan;
  */
 const themSanBong = async (req, res) => {
     try {
-        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich } = req.body;
+        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich, ma_co_so } = req.body;
         if (!ten_san || !ten_san.trim()) {
             return res.status(400).json({
                 success: false,
@@ -300,14 +363,17 @@ const themSanBong = async (req, res) => {
             });
         }
         const pool = await db_1.poolPromise;
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('ten_san', db_1.sql.NVarChar(50), ten_san.trim())
             .input('ma_loai_san', db_1.sql.Int, ma_loai_san ? parseInt(String(ma_loai_san), 10) : null)
             .input('hinh_anh', db_1.sql.VarChar(255), hinh_anh || null)
             .input('don_gia_phut', db_1.sql.Decimal(10, 2), don_gia_phut ? parseFloat(String(don_gia_phut)) : 5000.00)
             .input('trang_thai', db_1.sql.VarChar(20), trang_thai || 'SAN_SANG')
-            .input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), tien_ich ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : String(tien_ich).trim()) : null)
-            .execute('sp_ThemSanBong');
+            .input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), tien_ich ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : String(tien_ich).trim()) : null);
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await reqDb.execute('sp_ThemSanBong');
         cacheService_1.default.delPrefix('danh_sach_san_');
         return res.status(201).json({
             success: true,
@@ -332,7 +398,7 @@ exports.themSanBong = themSanBong;
 const suaSanBong = async (req, res) => {
     try {
         const id = String(req.params.id);
-        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich } = req.body;
+        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich, ma_co_so } = req.body;
         if (!ten_san || !ten_san.trim()) {
             return res.status(400).json({
                 success: false,
@@ -340,16 +406,24 @@ const suaSanBong = async (req, res) => {
             });
         }
         const pool = await db_1.poolPromise;
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('id', db_1.sql.Int, parseInt(id, 10))
             .input('ten_san', db_1.sql.NVarChar(50), ten_san.trim())
             .input('ma_loai_san', db_1.sql.Int, ma_loai_san ? parseInt(String(ma_loai_san), 10) : null)
             .input('hinh_anh', db_1.sql.VarChar(255), hinh_anh !== undefined ? (hinh_anh ? hinh_anh.trim() : null) : null)
             .input('don_gia_phut', db_1.sql.Decimal(10, 2), don_gia_phut ? parseFloat(String(don_gia_phut)) : null)
             .input('trang_thai', db_1.sql.VarChar(20), trang_thai || 'SAN_SANG')
-            .input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), tien_ich !== undefined ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : (tien_ich ? String(tien_ich).trim() : null)) : null)
-            .execute('sp_SuaSanBong');
+            .input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), tien_ich !== undefined ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : (tien_ich ? String(tien_ich).trim() : null)) : null);
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await reqDb.execute('sp_SuaSanBong');
         cacheService_1.default.delPrefix('danh_sach_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('pitch_updated');
+            io.emit('booking_updated');
+        }
         return res.status(200).json({
             success: true,
             message: 'Cập nhật sân bóng thành công!',
@@ -513,8 +587,16 @@ exports.xoaKhungGioGia = xoaKhungGioGia;
  */
 const layTatCaDonDat = async (req, res) => {
     try {
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await db_1.poolPromise;
-        const result = await pool.request().execute('sp_LayTatCaDonDat');
+        const reqDb = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            reqDb.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await reqDb.execute('sp_LayTatCaDonDat');
         const bookings = result.recordset || [];
         // Lấy toàn bộ chi tiết dịch vụ cho các đơn bằng Procedure sp_LayDanhSachChiTietDichVu
         const detailsRes = await pool.request().execute('sp_LayDanhSachChiTietDichVu');
@@ -1469,6 +1551,9 @@ exports.layTatCaKhungGioAdmin = layTatCaKhungGioAdmin;
  */
 const themKhungGio = async (req, res) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin hệ thống mới được quản lý bảng khung giờ!' });
+        }
         const { gio_bat_dau, gio_ket_thuc, nhan_hien_thi, thu_tu, trang_thai } = req.body;
         if (!gio_bat_dau || !gio_ket_thuc || !nhan_hien_thi) {
             return res.status(400).json({
@@ -1506,6 +1591,9 @@ exports.themKhungGio = themKhungGio;
  */
 const suaKhungGio = async (req, res) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin hệ thống mới được quản lý bảng khung giờ!' });
+        }
         const id = String(req.params.id);
         const { gio_bat_dau, gio_ket_thuc, nhan_hien_thi, thu_tu, trang_thai } = req.body;
         const pool = await db_1.poolPromise;
@@ -1539,6 +1627,9 @@ exports.suaKhungGio = suaKhungGio;
  */
 const xoaKhungGio = async (req, res) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin hệ thống mới được quản lý bảng khung giờ!' });
+        }
         const id = String(req.params.id);
         const pool = await db_1.poolPromise;
         await pool.request()
@@ -1565,6 +1656,9 @@ exports.xoaKhungGio = xoaKhungGio;
  */
 const resetKhungGio = async (req, res) => {
     try {
+        if (!isPlatformAdmin(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin hệ thống mới được quản lý bảng khung giờ!' });
+        }
         const pool = await db_1.poolPromise;
         const result = await pool.request().execute('sp_ResetKhungGio');
         return res.status(200).json({
@@ -1636,8 +1730,24 @@ async function resolveCustomerUserId(pool, ten_khach_hang, so_dien_thoai, fallba
  */
 const themDonDatVaThanhToan = async (req, res) => {
     try {
-        const { ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai } = req.body;
+        const { ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia } = req.body;
         const pool = await db_1.poolPromise;
+        if (String(req.originalUrl || req.path).includes('/pos/')) {
+            const requestedCoSoId = parseInt(String(req.body.ma_co_so || ''), 10);
+            if (!req.user?.id || !Number.isInteger(requestedCoSoId) || requestedCoSoId <= 0) {
+                return res.status(400).json({ success: false, message: 'Vui lòng đăng nhập và chọn cơ sở hợp lệ để thu tiền tại quầy.' });
+            }
+            const pitchRes = await pool.request()
+                .input('ma_san', db_1.sql.Int, parseInt(String(ma_san), 10))
+                .query('SELECT ma_co_so FROM San WHERE id = @ma_san');
+            if (Number(pitchRes.recordset?.[0]?.ma_co_so) !== requestedCoSoId) {
+                return res.status(403).json({ success: false, message: 'Sân không thuộc cơ sở đang được chọn.' });
+            }
+            const access = await checkPosFacilityAccess(pool, Number(req.user.id), requestedCoSoId);
+            if (!access.allowed) {
+                return res.status(403).json({ success: false, message: access.reason || 'Bạn không có quyền sử dụng POS tại cơ sở này.' });
+            }
+        }
         const trang_thai_chuan = (trang_thai === 'DA_THANH_TOAN' || trang_thai === 'Da Thanh Toan')
             ? 'DA_THANH_TOAN'
             : (trang_thai === 'DA_COC' ? 'DA_COC' : (trang_thai === 'CHO_THANH_TOAN' ? 'CHO_THANH_TOAN' : (trang_thai || 'DA_COC')));
@@ -1681,6 +1791,8 @@ const themDonDatVaThanhToan = async (req, res) => {
             .input('trang_thai_gd', db_1.sql.VarChar(20), (trang_thai_chuan === 'DA_THANH_TOAN' || trang_thai_chuan === 'DA_COC') ? 'THANH_CONG' : (trang_thai_gd === 'CHO_XU_LY' ? 'DANG_CHO' : (trang_thai_gd || 'DANG_CHO')))
             .input('ten_khach_hang', db_1.sql.NVarChar(100), tenKhach || null)
             .input('so_dien_thoai', db_1.sql.VarChar(20), sdtKhach || null)
+            .input('ma_voucher', db_1.sql.VarChar(30), ma_voucher || null)
+            .input('tien_giam_gia', db_1.sql.Decimal(10, 2), tien_giam_gia ? parseFloat(tien_giam_gia) : 0)
             .execute('sp_ThemDonDatVaThanhToan');
         const orderData = result.recordset[0];
         const orderId = orderData?.id;
@@ -1735,8 +1847,27 @@ const suaDonDatVaThanhToan = async (req, res) => {
                 message: 'ID đơn đặt không hợp lệ'
             });
         }
-        const { ma_san, ma_nguoi_dung, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai } = req.body;
+        const { ma_san, ma_nguoi_dung, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia } = req.body;
         const pool = await db_1.poolPromise;
+        const isPosUpdate = String(req.originalUrl || req.path).includes('/pos/');
+        if (isPosUpdate) {
+            if (!req.user?.id) {
+                return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để ghi nhận thanh toán tại quầy.' });
+            }
+            const requestedCoSoId = parseInt(String(req.body.ma_co_so || ''), 10);
+            const pitchId = parseInt(String(ma_san || ''), 10);
+            const pitchRes = await pool.request()
+                .input('ma_san', db_1.sql.Int, pitchId)
+                .query('SELECT ma_co_so FROM San WHERE id = @ma_san');
+            if (!Number.isInteger(requestedCoSoId) || requestedCoSoId <= 0 ||
+                Number(pitchRes.recordset?.[0]?.ma_co_so) !== requestedCoSoId) {
+                return res.status(403).json({ success: false, message: 'Sân không thuộc cơ sở đang được chọn.' });
+            }
+            const access = await checkPosFacilityAccess(pool, Number(req.user.id), requestedCoSoId);
+            if (!access.allowed) {
+                return res.status(403).json({ success: false, message: access.reason || 'Bạn không có quyền sử dụng POS tại cơ sở này.' });
+            }
+        }
         const phuong_thuc_chuan = phuong_thuc ? ((phuong_thuc === 'CHUYEN_KHOAN') ? 'CHUYEN_KHOAN' : 'TIEN_MAT') : 'TIEN_MAT';
         const trang_thai_chuan = (trang_thai === 'DA_THANH_TOAN' || trang_thai === 'Da Thanh Toan')
             ? 'DA_THANH_TOAN'
@@ -1781,6 +1912,9 @@ const suaDonDatVaThanhToan = async (req, res) => {
             .input('trang_thai_gd', db_1.sql.VarChar(20), (trang_thai_chuan === 'DA_THANH_TOAN' || trang_thai_chuan === 'DA_COC') ? 'THANH_CONG' : (trang_thai_gd === 'CHO_XU_LY' ? 'DANG_CHO' : (trang_thai_gd || 'DANG_CHO')))
             .input('ten_khach_hang', db_1.sql.NVarChar(100), tenKhach || null)
             .input('so_dien_thoai', db_1.sql.VarChar(20), sdtKhach || null)
+            .input('ma_voucher', db_1.sql.VarChar(30), ma_voucher || null)
+            .input('tien_giam_gia', db_1.sql.Decimal(10, 2), tien_giam_gia ? parseFloat(tien_giam_gia) : 0)
+            .input('kenh_thu', db_1.sql.VarChar(20), isPosUpdate ? 'TAI_SAN' : null)
             .execute('sp_SuaDonDatVaThanhToan');
         if (Array.isArray(req.body.dich_vu_list)) {
             // Lấy danh sách dịch vụ hiện có của đơn
@@ -2018,11 +2152,27 @@ exports.kiemTraGiaHan = kiemTraGiaHan;
  */
 const xacNhanGiaHan = async (req, res) => {
     try {
-        const { ma_don_dat, so_phut_them, gio_ket_thuc_moi, da_thanh_toan_luon, phuong_thuc } = req.body;
-        if (!ma_don_dat) {
-            return res.status(400).json({ success: false, message: 'Vui lòng cung cấp ma_don_dat!' });
+        const { ma_don_dat, ma_co_so, so_phut_them, gio_ket_thuc_moi, da_thanh_toan_luon, phuong_thuc } = req.body;
+        if (!ma_don_dat || !req.user?.id) {
+            return res.status(400).json({ success: false, message: 'Vui lòng đăng nhập và cung cấp ma_don_dat!' });
         }
         const pool = await db_1.poolPromise;
+        const coSoId = parseInt(String(ma_co_so || ''), 10);
+        const bookingRes = await pool.request()
+            .input('ma_don_dat', db_1.sql.Int, parseInt(ma_don_dat, 10))
+            .query(`
+                SELECT s.ma_co_so
+                FROM Don_Dat_San d
+                LEFT JOIN San s ON s.id = d.ma_san
+                WHERE d.id = @ma_don_dat
+            `);
+        if (!Number.isInteger(coSoId) || Number(bookingRes.recordset?.[0]?.ma_co_so) !== coSoId) {
+            return res.status(403).json({ success: false, message: 'Đơn đặt sân không thuộc cơ sở đang được chọn.' });
+        }
+        const access = await checkPosFacilityAccess(pool, Number(req.user.id), coSoId);
+        if (!access.allowed) {
+            return res.status(403).json({ success: false, message: access.reason || 'Bạn không có quyền sử dụng POS tại cơ sở này.' });
+        }
         const request = pool.request()
             .input('ma_don_dat', db_1.sql.Int, parseInt(ma_don_dat, 10))
             .input('so_phut_them', db_1.sql.Int, so_phut_them ? parseInt(so_phut_them, 10) : 30)
@@ -2045,24 +2195,16 @@ const xacNhanGiaHan = async (req, res) => {
                 }
             });
         }
-        // Nếu khách thanh toán số tiền phát sinh thêm luôn
+        // Ghi nhận khoản gia hạn vào doanh thu trực tiếp của cơ sở.
         if (da_thanh_toan_luon && updateInfo.tien_san_them > 0) {
-            try {
-                await pool.request()
-                    .input('ma_don_dat', db_1.sql.Int, parseInt(ma_don_dat, 10))
-                    .input('phuong_thuc', db_1.sql.VarChar(20), phuong_thuc || 'TIEN_MAT')
-                    .input('loai_thanh_toan', db_1.sql.VarChar(20), 'TRA_HET')
-                    .input('so_tien', db_1.sql.Decimal(10, 2), updateInfo.tien_san_them)
-                    .input('ma_giao_dich', db_1.sql.VarChar(100), `GD_GIAHAN_${ma_don_dat}_${Date.now()}`)
-                    .input('trang_thai_gd', db_1.sql.VarChar(20), 'THANH_CONG')
-                    .query(`
-                        INSERT INTO Thanh_Toan (ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien, ma_giao_dich, trang_thai_gd, ngay_thanh_toan)
-                        VALUES (@ma_don_dat, @phuong_thuc, @loai_thanh_toan, @so_tien, @ma_giao_dich, @trang_thai_gd, GETDATE())
-                    `);
-            }
-            catch (payErr) {
-                console.warn('Lỗi ghi nhận thanh toán gia hạn:', payErr.message);
-            }
+            await pool.request()
+                .input('ma_don_dat', db_1.sql.Int, parseInt(ma_don_dat, 10))
+                .input('ma_co_so', db_1.sql.Int, coSoId)
+                .input('phuong_thuc', db_1.sql.VarChar(20), phuong_thuc === 'CHUYEN_KHOAN' ? 'CHUYEN_KHOAN' : 'TIEN_MAT')
+                .input('so_tien', db_1.sql.Decimal(10, 2), Number(updateInfo.tien_san_them))
+                .input('ma_giao_dich', db_1.sql.VarChar(100), `GD_GIAHAN_${ma_don_dat}_${Date.now()}`)
+                .input('cap_nhat_trang_thai_don', db_1.sql.Bit, 0)
+                .execute('dbo.sp_GhiNhanThanhToanPOS');
         }
         const io = req.app.get('io');
         if (io) {
@@ -2092,13 +2234,24 @@ exports.xacNhanGiaHan = xacNhanGiaHan;
 const chuyenSanDaTiep = async (req, res) => {
     try {
         const { ma_don_cu, ma_san_moi, gio_bat_dau, gio_ket_thuc, phuong_thuc, so_tien } = req.body;
-        if (!ma_don_cu || !ma_san_moi || !gio_bat_dau || !gio_ket_thuc) {
+        if (!req.user?.id || !ma_don_cu || !ma_san_moi || !gio_bat_dau || !gio_ket_thuc) {
             return res.status(400).json({
                 success: false,
-                message: 'Vui lòng cung cấp đầy đủ: ma_don_cu, ma_san_moi, gio_bat_dau, gio_ket_thuc!'
+                message: 'Vui lòng đăng nhập và cung cấp đầy đủ thông tin sân cần chuyển!'
             });
         }
         const pool = await db_1.poolPromise;
+        const coSoRes = await pool.request()
+            .input('ma_san', db_1.sql.Int, parseInt(ma_san_moi, 10))
+            .query('SELECT ma_co_so FROM San WHERE id = @ma_san');
+        const coSoId = Number(coSoRes.recordset?.[0]?.ma_co_so);
+        if (!coSoId) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở của sân mới.' });
+        }
+        const access = await checkPosFacilityAccess(pool, Number(req.user.id), coSoId);
+        if (!access.allowed) {
+            return res.status(403).json({ success: false, message: access.reason || 'Bạn không có quyền sử dụng POS tại cơ sở này.' });
+        }
         const gio_bd_clean = gio_bat_dau.length === 5 ? `${gio_bat_dau}:00` : gio_bat_dau;
         const gio_kt_clean = gio_ket_thuc.length === 5 ? `${gio_ket_thuc}:00` : gio_ket_thuc;
         const phuong_thuc_chuan = phuong_thuc === 'CHUYEN_KHOAN' ? 'CHUYEN_KHOAN' : 'TIEN_MAT';
@@ -2140,14 +2293,22 @@ exports.chuyenSanDaTiep = chuyenSanDaTiep;
  */
 const banLeDichVu = async (req, res) => {
     try {
-        const { ten_khach_hang, so_dien_thoai, phuong_thuc, ghi_chu, dich_vu_list, da_thanh_toan } = req.body;
-        if (!Array.isArray(dich_vu_list) || dich_vu_list.length === 0) {
+        const { ma_co_so, ten_khach_hang, so_dien_thoai, phuong_thuc, ghi_chu, dich_vu_list, da_thanh_toan } = req.body;
+        if (!req.user?.id || !Array.isArray(dich_vu_list) || dich_vu_list.length === 0) {
             return res.status(400).json({
                 success: false,
-                message: 'Vui lòng chọn ít nhất 1 dịch vụ / món nước để bán lẻ!'
+                message: 'Vui lòng đăng nhập và chọn ít nhất 1 dịch vụ / món nước để bán lẻ!'
             });
         }
         const pool = await db_1.poolPromise;
+        const coSoId = parseInt(String(ma_co_so || ''), 10);
+        if (!Number.isInteger(coSoId) || coSoId <= 0) {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn cơ sở bán hàng.' });
+        }
+        const access = await checkPosFacilityAccess(pool, Number(req.user.id), coSoId);
+        if (!access.allowed) {
+            return res.status(403).json({ success: false, message: access.reason || 'Bạn không có quyền sử dụng POS tại cơ sở này.' });
+        }
         const phuong_thuc_chuan = phuong_thuc === 'CHUYEN_KHOAN' ? 'CHUYEN_KHOAN' : 'TIEN_MAT';
         const trang_thai_chuan = (da_thanh_toan === false || da_thanh_toan === 0) ? 'CHO_THANH_TOAN' : 'DA_THANH_TOAN';
         // 1. Tạo đơn bán lẻ (ma_san NULL)
@@ -2184,22 +2345,14 @@ const banLeDichVu = async (req, res) => {
         }
         // 3. Nếu thanh toán ngay -> Lưu vào Thanh_Toan
         if (trang_thai_chuan === 'DA_THANH_TOAN' && tongTienDv > 0) {
-            try {
-                await pool.request()
-                    .input('ma_don_dat', db_1.sql.Int, ma_don_dat)
-                    .input('phuong_thuc', db_1.sql.VarChar(20), phuong_thuc_chuan)
-                    .input('loai_thanh_toan', db_1.sql.VarChar(20), 'TRA_HET')
-                    .input('so_tien', db_1.sql.Decimal(10, 2), tongTienDv)
-                    .input('ma_giao_dich', db_1.sql.VarChar(100), `GD_BANLE_${ma_don_dat}_${Date.now()}`)
-                    .input('trang_thai_gd', db_1.sql.VarChar(20), 'THANH_CONG')
-                    .query(`
-                        INSERT INTO Thanh_Toan (ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien, ma_giao_dich, trang_thai_gd, ngay_thanh_toan)
-                        VALUES (@ma_don_dat, @phuong_thuc, @loai_thanh_toan, @so_tien, @ma_giao_dich, @trang_thai_gd, GETDATE())
-                    `);
-            }
-            catch (payErr) {
-                console.warn('Lỗi ghi nhận thanh toán bán lẻ:', payErr.message);
-            }
+            await pool.request()
+                .input('ma_don_dat', db_1.sql.Int, ma_don_dat)
+                .input('ma_co_so', db_1.sql.Int, coSoId)
+                .input('phuong_thuc', db_1.sql.VarChar(20), phuong_thuc_chuan)
+                .input('so_tien', db_1.sql.Decimal(10, 2), tongTienDv)
+                .input('ma_giao_dich', db_1.sql.VarChar(100), `GD_BANLE_${ma_don_dat}_${Date.now()}`)
+                .input('cap_nhat_trang_thai_don', db_1.sql.Bit, 0)
+                .execute('dbo.sp_GhiNhanThanhToanPOS');
         }
         const io = req.app.get('io');
         if (io) {
@@ -2239,11 +2392,13 @@ exports.banLeDichVu = banLeDichVu;
  */
 const layDanhSachLichCoDinh = async (req, res) => {
     try {
-        const { trang_thai, ma_san, tu_khoa } = req.query;
+        const { trang_thai, ma_san, tu_khoa, ma_chu_san, ma_co_so } = req.query;
         const list = await datSanService.layDanhSachLichCoDinh({
             trang_thai: trang_thai ? String(trang_thai) : undefined,
             ma_san: ma_san ? Number(ma_san) : undefined,
-            tu_khoa: tu_khoa ? String(tu_khoa) : undefined
+            tu_khoa: tu_khoa ? String(tu_khoa) : undefined,
+            ma_chu_san: ma_chu_san ? Number(ma_chu_san) : undefined,
+            ma_co_so: ma_co_so ? Number(ma_co_so) : undefined
         });
         return res.status(200).json({
             success: true,
@@ -2498,8 +2653,16 @@ exports.timKiemCaTrong = timKiemCaTrong;
  */
 const layDanhSachDoiSan = async (req, res) => {
     try {
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await db_1.poolPromise;
-        const result = await pool.request().execute('sp_LayDanhSachDoiSan');
+        const request = pool.request();
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await request.execute('sp_LayDanhSachDoiSan');
         return res.status(200).json({
             success: true,
             total: result.recordset.length,

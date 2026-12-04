@@ -133,11 +133,17 @@ exports.huyDonVaHoanCoc = huyDonVaHoanCoc;
 const layDanhSachLichCoDinh = async (params) => {
     const pool = await db_1.poolPromise;
     try {
-        const result = await pool.request()
+        const request = pool.request()
             .input('trang_thai', db_1.sql.VarChar(30), params.trang_thai || null)
             .input('ma_san', db_1.sql.Int, params.ma_san || null)
-            .input('tu_khoa', db_1.sql.NVarChar(100), params.tu_khoa || null)
-            .execute('sp_LayDanhSachLichCoDinh');
+            .input('tu_khoa', db_1.sql.NVarChar(100), params.tu_khoa || null);
+        if (params.ma_chu_san && params.ma_chu_san > 0) {
+            request.input('ma_chu_san', db_1.sql.Int, params.ma_chu_san);
+        }
+        if (params.ma_co_so && params.ma_co_so > 0) {
+            request.input('ma_co_so', db_1.sql.Int, params.ma_co_so);
+        }
+        const result = await request.execute('sp_LayDanhSachLichCoDinh');
         return result.recordset || [];
     }
     catch (e) {

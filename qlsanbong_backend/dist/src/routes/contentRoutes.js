@@ -73,4 +73,7 @@ router.get('/banner/admin', contentController.layDanhSachBannerAdmin);
 router.post('/banner', contentController.themBanner);
 router.put('/banner/:id', contentController.suaBanner);
 router.delete('/banner/:id', contentController.xoaBanner);
+// --- GÓI DỊCH VỤ PHẦN MỀM CHỦ SÂN ---
+router.get('/goi-dich-vu', contentController.layDanhSachGoiDichVu);
+router.put('/goi-dich-vu/:id', contentController.capNhatGoiDichVu);
 exports.default = router;

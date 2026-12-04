@@ -43,16 +43,25 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const thanhToanController = __importStar(require("../controllers/thanhToanController"));
+const authMiddleware_1 = require("../middlewares/authMiddleware");
 const router = express_1.default.Router();
 // =====================================================================
-// PAYOS VIETQR MB BANK ENDPOINTS
+// PAYOS VIETQR MB BANK & SPORT247 COLLECTION
 // =====================================================================
-// 1. Tạo liên kết và mã VietQR thanh toán PayOS (MB Bank)
-router.post('/payos/tao-link', thanhToanController.taoThanhToanPayOS);
+// 1. Tạo liên kết và mã VietQR thanh toán PayOS thu hộ qua Sport247
+router.post('/payos/tao-link', authMiddleware_1.verifyToken, thanhToanController.taoThanhToanPayOS);
 // 2. Kiểm tra trạng thái thanh toán từ PayOS (Polling / Xác nhận kết quả)
 router.get('/payos/trang-thai/:orderCode', thanhToanController.kiemTraTrangThaiPayOS);
-// 3. Webhook nhận thông báo tự động từ PayOS khi MB Bank nhận tiền
+// 3. Webhook nhận thông báo tự động từ PayOS (giữ route riêng để xử lý giao dịch cũ)
 router.post('/payos/webhook', thanhToanController.xuLyWebhookPayOS);
+router.post('/payos/webhook/:coSoId', thanhToanController.xuLyWebhookPayOS);
+// 4. Cấu hình tài khoản ngân hàng cho từng cơ sở + Đối soát / Rút tiền Chủ sân
+router.get('/cau-hinh-co-so', authMiddleware_1.verifyToken, thanhToanController.layDanhSachCauHinhThanhToanAdmin);
+router.get('/cau-hinh-co-so/:coSoId', authMiddleware_1.verifyToken, thanhToanController.layCauHinhThanhToanCoSo);
+router.put('/cau-hinh-co-so/:coSoId', authMiddleware_1.verifyToken, thanhToanController.capNhatCauHinhThanhToanCoSo);
+router.get('/doi-soat', authMiddleware_1.verifyToken, thanhToanController.layTongQuanDoiSoat);
+router.post('/rut-tien', authMiddleware_1.verifyToken, thanhToanController.taoYeuCauRutTien);
+router.put('/rut-tien/:id', authMiddleware_1.verifyToken, thanhToanController.xuLyYeuCauRutTien);
 // 4. Xác nhận Webhook URL với hệ thống PayOS
 router.post('/payos/confirm-webhook', thanhToanController.xacNhanWebhookUrl);
 // 5. Hủy đơn đặt sân tạm thời khi đóng modal
@@ -75,4 +84,5 @@ router.put('/hoan-tien/:id', thanhToanController.suaHoanTien);
 router.delete('/hoan-tien/:id', thanhToanController.xoaHoanTien);
 // Thanh toán đơn đặt sân truyền thống
 router.post('/', thanhToanController.thanhToanDon);
+router.post('/pos', authMiddleware_1.verifyToken, thanhToanController.thanhToanPOS);
 exports.default = router;

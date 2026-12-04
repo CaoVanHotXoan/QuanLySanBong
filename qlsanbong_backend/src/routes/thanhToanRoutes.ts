@@ -11,24 +11,22 @@ import { verifyToken } from '../middlewares/authMiddleware';
 const router: Router = express.Router();
 
 // =====================================================================
-// PAYOS VIETQR MB BANK & MULTI-TENANT OWNER ENDPOINTS (CÁCH 1 + CÁCH 2)
+// PAYOS VIETQR MB BANK & SPORT247 COLLECTION
 // =====================================================================
-// 1. Tạo liên kết và mã VietQR thanh toán PayOS (Bắt buộc đăng nhập - Hỗ trợ PayOS riêng từng cơ sở hoặc thu hộ Sàn)
+// 1. Tạo liên kết và mã VietQR thanh toán PayOS thu hộ qua Sport247
 router.post('/payos/tao-link', verifyToken, thanhToanController.taoThanhToanPayOS);
 
 // 2. Kiểm tra trạng thái thanh toán từ PayOS (Polling / Xác nhận kết quả)
 router.get('/payos/trang-thai/:orderCode', thanhToanController.kiemTraTrangThaiPayOS);
 
-// 3. Webhook nhận thông báo tự động từ PayOS (hỗ trợ cả webhook chung Sàn và webhook riêng theo coSoId)
+// 3. Webhook nhận thông báo tự động từ PayOS (giữ route riêng để xử lý giao dịch cũ)
 router.post('/payos/webhook', thanhToanController.xuLyWebhookPayOS);
 router.post('/payos/webhook/:coSoId', thanhToanController.xuLyWebhookPayOS);
 
-// 4. Cấu hình tài khoản ngân hàng & PayOS riêng cho từng cơ sở + Đối soát / Rút tiền Chủ sân
+// 4. Cấu hình tài khoản ngân hàng cho từng cơ sở + Đối soát / Rút tiền Chủ sân
 router.get('/cau-hinh-co-so', verifyToken, thanhToanController.layDanhSachCauHinhThanhToanAdmin);
 router.get('/cau-hinh-co-so/:coSoId', verifyToken, thanhToanController.layCauHinhThanhToanCoSo);
 router.put('/cau-hinh-co-so/:coSoId', verifyToken, thanhToanController.capNhatCauHinhThanhToanCoSo);
-router.post('/cau-hinh-co-so/:coSoId/kiem-tra-payos', verifyToken, thanhToanController.kiemTraKetNoiPayOSCoSo);
-
 router.get('/doi-soat', verifyToken, thanhToanController.layTongQuanDoiSoat);
 router.post('/rut-tien', verifyToken, thanhToanController.taoYeuCauRutTien);
 router.put('/rut-tien/:id', verifyToken, thanhToanController.xuLyYeuCauRutTien);
@@ -61,5 +59,6 @@ router.delete('/hoan-tien/:id', thanhToanController.xoaHoanTien);
 
 // Thanh toán đơn đặt sân truyền thống
 router.post('/', thanhToanController.thanhToanDon);
+router.post('/pos', verifyToken, thanhToanController.thanhToanPOS);
 
 export default router;

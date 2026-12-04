@@ -748,6 +748,9 @@ export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
         onLoginSuccess={(user) => {
           setCurrentUser(user);
           setIsLoginModalOpen(false);
+          if ((user.vai_tro || '').trim().toUpperCase() === 'CHU_SAN') {
+            router.push('/chusan-dashboard');
+          }
         }}
       />
     </>

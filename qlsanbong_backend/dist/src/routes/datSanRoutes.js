@@ -43,26 +43,27 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const datSanController = __importStar(require("../controllers/datSanController"));
+const authMiddleware_1 = require("../middlewares/authMiddleware");
 const router = express_1.default.Router();
 // Lấy danh sách sân bóng (sp_LayDanhSachSan)
 router.get('/danh-sach-san', datSanController.layDanhSachSan);
 router.get('/san-bong', datSanController.layDanhSachSan);
-// Lấy, thêm, sửa, xóa loại sân (Loai_San)
+// Lấy, thêm, sửa, xóa loại sân (Loai_San - Chỉ Admin Sàn được thêm/sửa/xóa)
 router.get('/loai-san', datSanController.layDanhSachLoaiSan);
-router.post('/loai-san', datSanController.themLoaiSan);
-router.put('/loai-san/:id', datSanController.suaLoaiSan);
-router.delete('/loai-san/:id', datSanController.xoaLoaiSan);
+router.post('/loai-san', authMiddleware_1.verifyToken, datSanController.themLoaiSan);
+router.put('/loai-san/:id', authMiddleware_1.verifyToken, datSanController.suaLoaiSan);
+router.delete('/loai-san/:id', authMiddleware_1.verifyToken, datSanController.xoaLoaiSan);
 // Thêm, sửa, xóa sân bóng (San_Bong)
 router.post('/san-bong', datSanController.themSanBong);
 router.put('/san-bong/:id', datSanController.suaSanBong);
 router.delete('/san-bong/:id', datSanController.xoaSanBong);
-// Lấy danh sách khung giờ từ CSDL
+// Lấy danh sách khung giờ từ CSDL (Chỉnh sửa khung giờ hệ thống chỉ dành cho Admin)
 router.get('/khung-gio', datSanController.layDanhSachKhungGio);
 router.get('/khung-gio/all', datSanController.layTatCaKhungGioAdmin);
-router.post('/khung-gio', datSanController.themKhungGio);
-router.put('/khung-gio/:id', datSanController.suaKhungGio);
-router.delete('/khung-gio/:id', datSanController.xoaKhungGio);
-router.post('/khung-gio/reset', datSanController.resetKhungGio);
+router.post('/khung-gio', authMiddleware_1.verifyToken, datSanController.themKhungGio);
+router.put('/khung-gio/:id', authMiddleware_1.verifyToken, datSanController.suaKhungGio);
+router.delete('/khung-gio/:id', authMiddleware_1.verifyToken, datSanController.xoaKhungGio);
+router.post('/khung-gio/reset', authMiddleware_1.verifyToken, datSanController.resetKhungGio);
 // Lấy danh sách khung giờ giá
 router.get('/khung-gio-gia', datSanController.layKhungGioGia);
 router.post('/khung-gio-gia', datSanController.themKhungGioGia);
@@ -73,6 +74,8 @@ router.get('/tat-ca-don', datSanController.layTatCaDonDat);
 router.post('/don-dat-thanh-toan', datSanController.themDonDatVaThanhToan);
 router.put('/don-dat-thanh-toan/:id', datSanController.suaDonDatVaThanhToan);
 router.delete('/don-dat-thanh-toan/:id', datSanController.xoaDonDatVaThanhToan);
+router.post('/pos/don-dat-thanh-toan', authMiddleware_1.verifyToken, datSanController.themDonDatVaThanhToan);
+router.put('/pos/don-dat-thanh-toan/:id', authMiddleware_1.verifyToken, datSanController.suaDonDatVaThanhToan);
 router.post('/vao-san/:id', datSanController.vaoSan);
 // Lấy lịch đặt sân theo ngày
 router.get('/lich-san', datSanController.layLichSan);
@@ -101,9 +104,10 @@ router.put('/doi-san/admin/:id', datSanController.suaDoiSanAdmin);
 router.delete('/doi-san/admin/:id', datSanController.xoaDoiSanAdmin);
 // Gia hạn thời gian sân đang đá & Chuyển sân đá tiếp & Bán lẻ dịch vụ
 router.post('/kiem-tra-gia-han', datSanController.kiemTraGiaHan);
-router.post('/xac-nhan-gia-han', datSanController.xacNhanGiaHan);
-router.post('/chuyen-san-da-tiep', datSanController.chuyenSanDaTiep);
-router.post('/ban-le-dich-vu', datSanController.banLeDichVu);
+router.post('/xac-nhan-gia-han', authMiddleware_1.verifyToken, datSanController.xacNhanGiaHan);
+router.post('/chuyen-san-da-tiep', authMiddleware_1.verifyToken, datSanController.chuyenSanDaTiep);
+router.post('/ban-le-dich-vu', authMiddleware_1.verifyToken, datSanController.banLeDichVu);
+router.post('/pos/ban-le-dich-vu', authMiddleware_1.verifyToken, datSanController.banLeDichVu);
 router.post('/ket-thuc-tran-dau', datSanController.ketThucTranDau);
 // Quản lý hợp đồng Lịch Cố Định (Fixed / Recurring Bookings)
 router.get('/lich-co-dinh', datSanController.layDanhSachLichCoDinh);

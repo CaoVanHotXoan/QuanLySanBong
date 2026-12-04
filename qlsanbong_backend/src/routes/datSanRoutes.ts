@@ -44,6 +44,8 @@ router.get('/tat-ca-don', datSanController.layTatCaDonDat);
 router.post('/don-dat-thanh-toan', datSanController.themDonDatVaThanhToan);
 router.put('/don-dat-thanh-toan/:id', datSanController.suaDonDatVaThanhToan);
 router.delete('/don-dat-thanh-toan/:id', datSanController.xoaDonDatVaThanhToan);
+router.post('/pos/don-dat-thanh-toan', verifyToken, datSanController.themDonDatVaThanhToan);
+router.put('/pos/don-dat-thanh-toan/:id', verifyToken, datSanController.suaDonDatVaThanhToan);
 router.post('/vao-san/:id', datSanController.vaoSan);
 
 // Lấy lịch đặt sân theo ngày
@@ -82,9 +84,10 @@ router.delete('/doi-san/admin/:id', datSanController.xoaDoiSanAdmin);
 
 // Gia hạn thời gian sân đang đá & Chuyển sân đá tiếp & Bán lẻ dịch vụ
 router.post('/kiem-tra-gia-han', datSanController.kiemTraGiaHan);
-router.post('/xac-nhan-gia-han', datSanController.xacNhanGiaHan);
-router.post('/chuyen-san-da-tiep', datSanController.chuyenSanDaTiep);
-router.post('/ban-le-dich-vu', datSanController.banLeDichVu);
+router.post('/xac-nhan-gia-han', verifyToken, datSanController.xacNhanGiaHan);
+router.post('/chuyen-san-da-tiep', verifyToken, datSanController.chuyenSanDaTiep);
+router.post('/ban-le-dich-vu', verifyToken, datSanController.banLeDichVu);
+router.post('/pos/ban-le-dich-vu', verifyToken, datSanController.banLeDichVu);
 router.post('/ket-thuc-tran-dau', datSanController.ketThucTranDau);
 
 // Quản lý hợp đồng Lịch Cố Định (Fixed / Recurring Bookings)

@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendBookingReminderEmail = exports.sendRefundSuccessEmail = exports.sendCancelBookingEmail = exports.sendOtpEmail = exports.sendContactReplyEmail = exports.sendContactEmailToAdmin = exports.isMailServiceEnabled = void 0;
+exports.sendBookingReminderEmail = exports.sendRefundSuccessEmail = exports.sendCancelBookingEmail = exports.sendOwnerAccountCredentialsEmail = exports.sendOtpEmail = exports.sendContactReplyEmail = exports.sendContactEmailToAdmin = exports.isMailServiceEnabled = void 0;
 const nodemailer_1 = __importDefault(require("nodemailer"));
 const cacheService_1 = __importDefault(require("./cacheService"));
 const db_1 = require("../config/db");
@@ -496,6 +496,67 @@ const sendOtpEmail = async (payload) => {
     }
 };
 exports.sendOtpEmail = sendOtpEmail;
+const escapeEmailHtml = (value) => value.replace(/[&<>"']/g, (character) => {
+    const entities = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    };
+    return entities[character];
+});
+const sendOwnerAccountCredentialsEmail = async (payload) => {
+    try {
+        if (!(await (0, exports.isMailServiceEnabled)())) {
+            console.error('Không gửi được thông tin tài khoản chủ sân vì dịch vụ email đang tắt.');
+            return false;
+        }
+        const transporter = createTransporter();
+        const mailFrom = process.env.MAIL_FROM || process.env.MAIL_USER || 'Sport247 <no-reply@sport247.vn>';
+        const ownerName = escapeEmailHtml(payload.ownerName);
+        const username = escapeEmailHtml(payload.username);
+        const temporaryPassword = escapeEmailHtml(payload.temporaryPassword);
+        const packageDescription = payload.trialDays
+            ? `${payload.packageName} dùng thử miễn phí ${payload.trialDays} ngày`
+            : `${payload.packageName} đã được kích hoạt`;
+        const safePackageDescription = escapeEmailHtml(packageDescription);
+        await transporter.sendMail({
+            from: mailFrom,
+            to: payload.toEmail,
+            subject: '[Sport247] Tài khoản quản lý sân của bạn đã sẵn sàng',
+            text: [
+                `Xin chào ${payload.ownerName},`,
+                'Yêu cầu nhận quản lý sân của bạn đã được duyệt.',
+                `${packageDescription}.`,
+                `Tên đăng nhập: ${payload.username}`,
+                `Mật khẩu tạm thời: ${payload.temporaryPassword}`,
+                'Hãy đăng nhập vào Sport247 và đổi mật khẩu ngay sau lần đăng nhập đầu tiên.'
+            ].join('\n'),
+            html: `
+        <!DOCTYPE html>
+        <html lang="vi">
+        <head><meta charset="utf-8"></head>
+        <body style="font-family:Arial,sans-serif;color:#1e293b;line-height:1.6">
+          <h2>Sport247 - Tài khoản chủ sân</h2>
+          <p>Xin chào <strong>${ownerName}</strong>,</p>
+          <p>Yêu cầu nhận quản lý sân của bạn đã được duyệt. <strong>${safePackageDescription}</strong>.</p>
+          <p><strong>Tên đăng nhập:</strong> ${username}<br>
+          <strong>Mật khẩu tạm thời:</strong> ${temporaryPassword}</p>
+          <p>Hãy đăng nhập vào Sport247 và đổi mật khẩu ngay sau lần đăng nhập đầu tiên.</p>
+        </body>
+        </html>
+      `
+        });
+        console.log(`Đã gửi thông tin tài khoản chủ sân tới ${payload.toEmail}.`);
+        return true;
+    }
+    catch (error) {
+        console.error(`Lỗi gửi thông tin tài khoản chủ sân tới ${payload.toEmail}:`, error.message);
+        return false;
+    }
+};
+exports.sendOwnerAccountCredentialsEmail = sendOwnerAccountCredentialsEmail;
 /**
  * Gửi email xác nhận hủy đơn đặt sân tới khách hàng
  */

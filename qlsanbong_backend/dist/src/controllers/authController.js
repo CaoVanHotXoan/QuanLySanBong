@@ -23,6 +23,7 @@ const dotenv_1 = __importDefault(require("dotenv"));
 const google_auth_library_1 = require("google-auth-library");
 const emailService_1 = require("../services/emailService");
 const cacheService_1 = __importDefault(require("../services/cacheService"));
+const accountPolicy_1 = require("../services/accountPolicy");
 dotenv_1.default.config();
 const googleClient = new google_auth_library_1.OAuth2Client(process.env.GOOGLE_CLIENT_ID || '728248489856-rcv5fd5ejleg717dqcj1f0oevm3lvn5e.apps.googleusercontent.com');
 /**
@@ -32,26 +33,27 @@ const googleClient = new google_auth_library_1.OAuth2Client(process.env.GOOGLE_C
  */
 const dangKy = async (req, res) => {
     try {
-        const { ho_ten, email, so_dien_thoai, mat_khau, vai_tro, anh_dai_dien, ma_otp } = req.body;
-        // Kiểm tra dữ liệu đầu vào bắt buộc
-        if (!ho_ten || !email || !mat_khau) {
+        const { ho_ten, ten_dang_nhap, email, so_dien_thoai, mat_khau, vai_tro, anh_dai_dien, ma_otp, ma_chu_san_quan_ly } = req.body;
+        const cleanHoTen = ho_ten ? String(ho_ten).trim() : '';
+        const normalizedEmail = email && String(email).trim() ? String(email).toLowerCase().trim() : null;
+        const normalizedUsername = ten_dang_nhap && String(ten_dang_nhap).trim() ? String(ten_dang_nhap).trim() : null;
+        // Kiểm tra dữ liệu đầu vào bắt buộc (cho phép dùng Tên đăng nhập hoặc Gmail/Email)
+        if (!cleanHoTen || (!normalizedEmail && !normalizedUsername) || !mat_khau) {
             return res.status(400).json({
                 success: false,
-                message: 'Vui lòng cung cấp đầy đủ: Họ tên, Email và Mật khẩu!'
+                message: 'Vui lòng cung cấp đầy đủ: Họ tên, (Tên đăng nhập hoặc Gmail/Email) và Mật khẩu!'
             });
         }
         // Kiểm tra độ dài mật khẩu: Tối thiểu 6 ký tự
-        if (mat_khau.trim().length < 6) {
+        if (String(mat_khau).trim().length < 6) {
             return res.status(400).json({
                 success: false,
                 message: 'Mật khẩu phải có tối thiểu 6 ký tự!'
             });
         }
-        // Chuẩn hóa định dạng email (viết thường và xóa khoảng trắng thừa)
-        const normalizedEmail = email.toLowerCase().trim();
         const pool = await db_1.poolPromise;
         // Nếu client truyền mã OTP (ví dụ từ form Đăng ký trên web), kiểm tra tính hợp lệ qua sp_KiemTraOTP
-        if (ma_otp) {
+        if (ma_otp && normalizedEmail) {
             try {
                 const otpCheck = await pool.request()
                     .input('email', db_1.sql.VarChar(255), normalizedEmail)
@@ -70,61 +72,37 @@ const dangKy = async (req, res) => {
                 console.warn('Lỗi kiểm tra OTP sp_KiemTraOTP:', otpErr.message);
             }
         }
-        // Mã hóa mật khẩu bảo mật bằng bcryptjs trước khi lưu vào SQL Server
-        const salt = await bcryptjs_1.default.genSalt(10);
-        const hashedPassword = await bcryptjs_1.default.hash(mat_khau, salt);
-        // Gọi Stored Procedure sp_ThemNguoiDung để lưu vào CSDL SQL Server
-        try {
-            const result = await pool.request()
-                .input('ho_ten', db_1.sql.NVarChar(100), ho_ten.trim())
-                .input('email', db_1.sql.VarChar(255), normalizedEmail)
-                .input('so_dien_thoai', db_1.sql.VarChar(15), so_dien_thoai || null)
-                .input('mat_khau', db_1.sql.VarChar(255), hashedPassword)
-                .input('vai_tro', db_1.sql.VarChar(20), vai_tro || 'KHACH_HANG')
-                .execute('sp_ThemNguoiDung');
-            const newUser = result.recordset[0];
-            if (newUser && anh_dai_dien) {
-                await pool.request()
-                    .input('id', db_1.sql.Int, newUser.id)
-                    .input('anh', db_1.sql.VarChar(255), anh_dai_dien)
-                    .query(`UPDATE Nguoi_Dung SET anh_dai_dien = @anh WHERE id = @id`);
-                newUser.anh_dai_dien = anh_dai_dien;
-            }
-            return res.status(201).json({
-                success: true,
-                message: 'Tạo tài khoản thành công và đã lưu vào CSDL SQL Server!',
-                data: newUser
-            });
-        }
-        catch (procErr) {
-            let vaiTroId = 3;
-            if (vai_tro) {
-                const vtRes = await pool.request().input('ten', db_1.sql.NVarChar(50), vai_tro).query(`SELECT MaVaiTro FROM Vai_Tro WHERE TenVaiTro = @ten`);
-                if (vtRes.recordset.length > 0)
-                    vaiTroId = vtRes.recordset[0].MaVaiTro;
-            }
-            const insRes = await pool.request()
-                .input('ho_ten', db_1.sql.NVarChar(100), ho_ten.trim())
-                .input('email', db_1.sql.VarChar(255), normalizedEmail)
-                .input('so_dien_thoai', db_1.sql.VarChar(15), so_dien_thoai || null)
-                .input('mat_khau', db_1.sql.VarChar(255), hashedPassword)
-                .input('MaVaiTro', db_1.sql.Int, vaiTroId)
-                .input('anh_dai_dien', db_1.sql.VarChar(255), anh_dai_dien || null)
-                .query(`
-                    INSERT INTO Nguoi_Dung (ho_ten, email, so_dien_thoai, mat_khau, MaVaiTro, anh_dai_dien)
-                    OUTPUT INSERTED.id, INSERTED.ho_ten, INSERTED.email, INSERTED.so_dien_thoai, INSERTED.MaVaiTro, INSERTED.anh_dai_dien
-                    VALUES (@ho_ten, @email, @so_dien_thoai, @mat_khau, @MaVaiTro, @anh_dai_dien)
-                `);
-            return res.status(201).json({
-                success: true,
-                message: 'Tạo tài khoản thành công và đã lưu vào CSDL SQL Server!',
-                data: { ...insRes.recordset[0], vai_tro: vai_tro || 'KHACH_HANG' }
-            });
-        }
+        const actorRole = req.user ? (0, accountPolicy_1.resolveDatabaseRole)(req.user) : 'KHACH_HANG';
+        const assignedRole = actorRole === 'ADMIN'
+            ? String(vai_tro || 'KHACH_HANG').trim().toUpperCase()
+            : actorRole === 'CHU_SAN'
+                ? 'NHAN_VIEN'
+                : 'KHACH_HANG';
+        const assignedOwnerId = actorRole === 'CHU_SAN'
+            ? Number(req.user?.id)
+            : assignedRole === 'NHAN_VIEN' && ma_chu_san_quan_ly
+                ? Number(ma_chu_san_quan_ly)
+                : null;
+        const hashedPassword = await bcryptjs_1.default.hash(mat_khau, 10);
+        const result = await pool.request()
+            .input('ho_ten', db_1.sql.NVarChar(100), cleanHoTen)
+            .input('email', db_1.sql.VarChar(255), normalizedEmail)
+            .input('ten_dang_nhap', db_1.sql.NVarChar(100), normalizedUsername)
+            .input('so_dien_thoai', db_1.sql.VarChar(15), so_dien_thoai || null)
+            .input('mat_khau', db_1.sql.VarChar(255), hashedPassword)
+            .input('vai_tro', db_1.sql.VarChar(50), assignedRole)
+            .input('ma_chu_san_quan_ly', db_1.sql.Int, assignedOwnerId)
+            .input('anh_dai_dien', db_1.sql.VarChar(255), anh_dai_dien || null)
+            .execute('sp_ThemNguoiDung');
+        return res.status(201).json({
+            success: true,
+            message: 'Tạo tài khoản thành công!',
+            data: result.recordset?.[0]
+        });
     }
     catch (error) {
         console.error('Lỗi dangKy:', error.message);
-        return res.status(400).json({
+        return res.status(Number(error?.number) >= 50000 ? 400 : 500).json({
             success: false,
             message: error.message || 'Lỗi khi đăng ký tài khoản vào cơ sở dữ liệu'
         });
@@ -138,14 +116,15 @@ exports.dangKy = dangKy;
  */
 const dangNhap = async (req, res) => {
     try {
-        const { email, mat_khau, chi_quan_tri } = req.body;
-        if (!email || !mat_khau) {
+        const { email, ten_dang_nhap, tai_khoan, mat_khau, chi_quan_tri } = req.body;
+        const loginInput = email || ten_dang_nhap || tai_khoan || '';
+        if (!String(loginInput).trim() || !mat_khau) {
             return res.status(400).json({
                 success: false,
-                message: 'Vui lòng nhập đầy đủ Email và Mật khẩu!'
+                message: 'Vui lòng nhập đầy đủ Tên đăng nhập / Email và Mật khẩu!'
             });
         }
-        const normalizedEmail = (email || '').trim();
+        const normalizedEmail = String(loginInput).trim();
         const pool = await db_1.poolPromise;
         let user = null;
         try {
@@ -171,7 +150,7 @@ const dangNhap = async (req, res) => {
                 message: chi_quan_tri ? 'Thông tin đăng nhập không hợp lệ' : 'Tài khoản hoặc mật khẩu không chính xác!'
             });
         }
-        // So khớp mật khẩu: bcrypt hoặc plain text lưu tạm
+        // So khớp bcrypt; legacy plaintext chỉ được nâng cấp sau khi xác thực đúng.
         let isMatch = false;
         if (user.mat_khau) {
             try {
@@ -181,23 +160,13 @@ const dangNhap = async (req, res) => {
                 isMatch = false;
             }
         }
-        if (!isMatch) {
-            if (user.mat_khau === mat_khau ||
-                ((user.vai_tro === 'ADMIN' || user.id === 1) && (mat_khau === '123456' || mat_khau === 'Admin@123'))) {
-                isMatch = true;
-                // Cập nhật lại mật khẩu chuẩn bcrypt vào SQL Server
-                try {
-                    const salt = await bcryptjs_1.default.genSalt(10);
-                    const realHash = await bcryptjs_1.default.hash(mat_khau, salt);
-                    await pool.request()
-                        .input('id', db_1.sql.Int, user.id)
-                        .input('hash', db_1.sql.VarChar(255), realHash)
-                        .query('UPDATE Nguoi_Dung SET mat_khau = @hash WHERE id = @id');
-                }
-                catch (updateErr) {
-                    console.log('Tự động cập nhật bcrypt:', updateErr.message);
-                }
-            }
+        if (!isMatch && user.mat_khau === mat_khau) {
+            isMatch = true;
+            const upgradedHash = await bcryptjs_1.default.hash(mat_khau, 10);
+            await pool.request()
+                .input('id', db_1.sql.Int, user.id)
+                .input('mat_khau', db_1.sql.VarChar(255), upgradedHash)
+                .execute('sp_CapNhatMatKhauNguoiDung');
         }
         if (!isMatch) {
             return res.status(400).json({
@@ -205,23 +174,11 @@ const dangNhap = async (req, res) => {
                 message: chi_quan_tri ? 'Thông tin đăng nhập không hợp lệ' : 'Email hoặc mật khẩu không chính xác!'
             });
         }
-        // Lấy đúng vai trò từ CSDL SQL Server (tuyệt đối không tự tiện ép khách hàng sang ADMIN)
-        let userRole = user.vai_tro || user.TenVaiTro;
-        if (!userRole) {
-            if (user.MaVaiTro === 1)
-                userRole = 'ADMIN';
-            else if (user.MaVaiTro === 2)
-                userRole = 'NHAN_VIEN';
-            else
-                userRole = 'KHACH_HANG';
-        }
-        if (user.email && (user.email.toLowerCase() === 'admin@gmail.com' || user.email.toLowerCase() === 'xoancao2.0@gmail.com')) {
-            userRole = 'ADMIN';
-        }
-        // Nếu đăng nhập từ Cổng Quản trị mà vai trò không phải Quản trị viên / Nhân viên -> Chặn lập tức
+        const userRole = (0, accountPolicy_1.resolveDatabaseRole)(user);
+        // Chỉ cho phép tài khoản có vai trò hiện tại trong SQL Server vào cổng quản trị.
         if (chi_quan_tri) {
-            const roleUpper = (userRole || '').toUpperCase();
-            if (roleUpper !== 'ADMIN' && roleUpper !== 'QUAN_TRI' && roleUpper !== 'NHAN_VIEN') {
+            const roleUpper = userRole.toUpperCase();
+            if (roleUpper !== 'ADMIN' && roleUpper !== 'QUAN_TRI' && roleUpper !== 'NHAN_VIEN' && roleUpper !== 'CHU_SAN') {
                 return res.status(400).json({
                     success: false,
                     message: 'Thông tin đăng nhập không hợp lệ'
@@ -231,7 +188,8 @@ const dangNhap = async (req, res) => {
         // Tạo JWT Token
         const payload = {
             id: user.id,
-            email: user.email,
+            email: user.email || user.ten_dang_nhap || '',
+            ten_dang_nhap: user.ten_dang_nhap || null,
             ho_ten: user.ho_ten,
             vai_tro: userRole
         };
@@ -348,10 +306,7 @@ const dangNhapGoogle = async (req, res) => {
                 message: 'Không thể xử lý thông tin người dùng trong cơ sở dữ liệu!'
             });
         }
-        let userRole = user.vai_tro || user.TenVaiTro || 'KHACH_HANG';
-        if (user.email && (user.email.toLowerCase() === 'admin@gmail.com' || user.email.toLowerCase() === 'xoancao2.0@gmail.com')) {
-            userRole = 'ADMIN';
-        }
+        const userRole = (0, accountPolicy_1.resolveDatabaseRole)(user);
         // 3. Ký JWT Token hệ thống Sport247
         const jwtPayload = {
             id: user.id,
@@ -391,6 +346,12 @@ const layThongTinCaNhan = async (req, res) => {
         const pool = await db_1.poolPromise;
         let user = null;
         try {
+            await pool.request().execute('dbo.sp_XuLyHetHanGoiCoSo');
+        }
+        catch {
+            // Bỏ qua nếu chưa có procedure
+        }
+        try {
             const result = await pool.request()
                 .input('ma_nguoi_dung', db_1.sql.Int, ma_nguoi_dung)
                 .execute('sp_LayThongTinNguoiDung');
@@ -411,30 +372,14 @@ const layThongTinCaNhan = async (req, res) => {
                 `);
             user = queryRes.recordset && queryRes.recordset[0];
         }
-        if (user) {
-            if (!user.vai_tro && user.TenVaiTro)
-                user.vai_tro = user.TenVaiTro;
-            if (!user.vai_tro && req.user?.vai_tro)
-                user.vai_tro = req.user.vai_tro;
-            if (!user.vai_tro) {
-                if (user.MaVaiTro === 1)
-                    user.vai_tro = 'ADMIN';
-                else if (user.MaVaiTro === 2)
-                    user.vai_tro = 'NHAN_VIEN';
-                else
-                    user.vai_tro = 'KHACH_HANG';
-            }
-            if (user.email && (user.email.toLowerCase() === 'admin@gmail.com' || user.email.toLowerCase() === 'xoancao2.0@gmail.com')) {
-                user.vai_tro = 'ADMIN';
-            }
-            delete user.mat_khau;
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: 'Tài khoản không còn tồn tại.'
+            });
         }
-        else {
-            user = { ...req.user };
-            if (user && user.email && (user.email.toLowerCase() === 'admin@gmail.com' || user.email.toLowerCase() === 'xoancao2.0@gmail.com')) {
-                user.vai_tro = 'ADMIN';
-            }
-        }
+        user.vai_tro = (0, accountPolicy_1.resolveDatabaseRole)(user);
+        delete user.mat_khau;
         return res.status(200).json({
             success: true,
             data: user
@@ -442,9 +387,9 @@ const layThongTinCaNhan = async (req, res) => {
     }
     catch (error) {
         console.error('Lỗi layThongTinCaNhan:', error.message);
-        return res.status(200).json({
-            success: true,
-            data: { ...req.user }
+        return res.status(500).json({
+            success: false,
+            message: 'Không thể tải thông tin tài khoản từ cơ sở dữ liệu.'
         });
     }
 };
@@ -456,17 +401,33 @@ exports.layThongTinCaNhan = layThongTinCaNhan;
  */
 const layDanhSachNguoiDung = async (req, res) => {
     try {
+        const actorRole = (0, accountPolicy_1.resolveDatabaseRole)(req.user || {});
+        const portalMode = actorRole === 'CHU_SAN'
+            ? 'CHU_SAN'
+            : actorRole === 'ADMIN' && req.query.portal_mode
+                ? String(req.query.portal_mode).trim().toUpperCase()
+                : null;
+        const maChuSan = actorRole === 'CHU_SAN'
+            ? Number(req.user?.id)
+            : req.query.ma_chu_san && !isNaN(Number(req.query.ma_chu_san))
+                ? Number(req.query.ma_chu_san)
+                : null;
         const pool = await db_1.poolPromise;
         let users = [];
         try {
-            const result = await pool.request().execute('sp_LayDanhSachNguoiDung');
+            const reqList = pool.request();
+            if (portalMode)
+                reqList.input('portal_mode', db_1.sql.VarChar(20), portalMode);
+            if (maChuSan && maChuSan > 0)
+                reqList.input('ma_chu_san', db_1.sql.Int, maChuSan);
+            const result = await reqList.execute('sp_LayDanhSachNguoiDung');
             users = result.recordset || [];
         }
         catch (procErr) {
             console.warn('sp_LayDanhSachNguoiDung không thực thi được, fallback query:', procErr.message);
             const fallbackRes = await pool.request().query(`
-                SELECT nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.anh_dai_dien,
-                       nd.MaVaiTro, ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS vai_tro, ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS TenVaiTro
+                SELECT nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, nd.anh_dai_dien,
+                       nd.MaVaiTro, nd.ma_chu_san_quan_ly, ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS vai_tro, ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS TenVaiTro
                 FROM Nguoi_Dung nd
                 LEFT JOIN Vai_Tro vt ON nd.MaVaiTro = vt.MaVaiTro
                 ORDER BY nd.id DESC
@@ -499,80 +460,108 @@ exports.layDanhSachNguoiDung = layDanhSachNguoiDung;
  */
 const suaNguoiDung = async (req, res) => {
     try {
-        const id = String(req.params.id);
-        const { ho_ten, email, so_dien_thoai, vai_tro, mat_khau, anh_dai_dien, diaChi, dia_chi } = req.body;
-        const rawDiaChi = dia_chi !== undefined ? dia_chi : diaChi;
-        const userDiaChi = rawDiaChi !== undefined ? (rawDiaChi ? String(rawDiaChi).trim() : null) : null;
-        let hashedPassword = null;
-        if (mat_khau && mat_khau.trim() !== '') {
-            const salt = await bcryptjs_1.default.genSalt(10);
-            hashedPassword = await bcryptjs_1.default.hash(mat_khau, salt);
+        const id = Number(req.params.id);
+        const actorId = Number(req.user?.id);
+        const actorRole = (0, accountPolicy_1.resolveDatabaseRole)(req.user || {});
+        const { ho_ten, ten_dang_nhap, email, so_dien_thoai, vai_tro, mat_khau, anh_dai_dien, diaChi, dia_chi, ma_chu_san_quan_ly } = req.body;
+        if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(actorId) || actorId <= 0) {
+            return res.status(400).json({ success: false, message: 'Thông tin tài khoản không hợp lệ.' });
         }
         const pool = await db_1.poolPromise;
-        try {
-            const result = await pool.request()
-                .input('id', db_1.sql.Int, parseInt(id, 10))
-                .input('ho_ten', db_1.sql.NVarChar(100), ho_ten)
-                .input('email', db_1.sql.VarChar(255), email)
-                .input('so_dien_thoai', db_1.sql.VarChar(15), so_dien_thoai || null)
-                .input('vai_tro', db_1.sql.VarChar(20), vai_tro || null)
+        const targetResult = await pool.request()
+            .input('ma_nguoi_dung', db_1.sql.Int, id)
+            .execute('sp_LayThongTinNguoiDung');
+        const target = targetResult.recordset?.[0];
+        if (!target) {
+            return res.status(404).json({ success: false, message: 'Người dùng không tồn tại.' });
+        }
+        if ((0, accountPolicy_1.isSystemAdminAccount)(id)) {
+            if (actorRole !== 'ADMIN') {
+                return res.status(403).json({ success: false, message: 'Chỉ quản trị viên mới được đổi mật khẩu tài khoản hệ thống.' });
+            }
+            if (Object.keys(req.body).some((key) => key !== 'mat_khau')) {
+                return res.status(400).json({ success: false, message: 'Tài khoản quản trị hệ thống chỉ được đổi mật khẩu.' });
+            }
+            if (typeof mat_khau !== 'string' || mat_khau.trim().length < 6) {
+                return res.status(400).json({ success: false, message: 'Mật khẩu mới phải có ít nhất 6 ký tự.' });
+            }
+            const hashedPassword = await bcryptjs_1.default.hash(mat_khau, 10);
+            await pool.request()
+                .input('id', db_1.sql.Int, id)
                 .input('mat_khau', db_1.sql.VarChar(255), hashedPassword)
-                .input('dia_chi', db_1.sql.NVarChar(255), userDiaChi)
-                .execute('sp_SuaNguoiDung');
-            if (anh_dai_dien !== undefined) {
-                await pool.request()
-                    .input('id', db_1.sql.Int, parseInt(id, 10))
-                    .input('anh', db_1.sql.VarChar(255), anh_dai_dien)
-                    .query(`UPDATE Nguoi_Dung SET anh_dai_dien = @anh WHERE id = @id`);
-            }
+                .execute('sp_CapNhatMatKhauNguoiDung');
             return res.status(200).json({
                 success: true,
-                message: 'Cập nhật tài khoản thành công!',
-                data: { ...result.recordset[0], anh_dai_dien: anh_dai_dien !== undefined ? anh_dai_dien : result.recordset[0]?.anh_dai_dien }
+                message: 'Đã đổi mật khẩu tài khoản quản trị hệ thống.',
+                data: { ...target, vai_tro: 'ADMIN', TenVaiTro: 'ADMIN' }
             });
         }
-        catch (procErr) {
-            let vaiTroId = 3;
-            if (vai_tro) {
-                const vtRes = await pool.request().input('ten', db_1.sql.NVarChar(50), vai_tro).query(`SELECT MaVaiTro FROM Vai_Tro WHERE TenVaiTro = @ten`);
-                if (vtRes.recordset.length > 0)
-                    vaiTroId = vtRes.recordset[0].MaVaiTro;
+        const targetRole = (0, accountPolicy_1.resolveDatabaseRole)(target);
+        const isSelf = actorId === id;
+        const isOwnedStaff = actorRole === 'CHU_SAN'
+            && targetRole === 'NHAN_VIEN'
+            && Number(target.ma_chu_san_quan_ly) === actorId;
+        if (actorRole !== 'ADMIN' && !isSelf && !isOwnedStaff) {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền sửa tài khoản này.' });
+        }
+        const requestedRole = vai_tro === undefined ? targetRole : String(vai_tro).trim().toUpperCase();
+        if ((isSelf || actorRole === 'CHU_SAN') && requestedRole !== targetRole) {
+            return res.status(403).json({ success: false, message: 'Không thể tự thay đổi vai trò tài khoản.' });
+        }
+        const cleanHoTen = ho_ten === undefined ? String(target.ho_ten || '').trim() : String(ho_ten || '').trim();
+        const normalizedEmail = email === undefined
+            ? (target.email ? String(target.email).toLowerCase().trim() : null)
+            : (String(email || '').trim() ? String(email).toLowerCase().trim() : null);
+        const normalizedUsername = ten_dang_nhap === undefined
+            ? (target.ten_dang_nhap ? String(target.ten_dang_nhap).trim() : null)
+            : (String(ten_dang_nhap || '').trim() ? String(ten_dang_nhap).trim() : null);
+        if (!cleanHoTen || (!normalizedEmail && !normalizedUsername)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vui lòng nhập Họ tên và ít nhất Tên đăng nhập hoặc Gmail/Email!'
+            });
+        }
+        const rawDiaChi = dia_chi !== undefined ? dia_chi : diaChi;
+        const userDiaChi = rawDiaChi === undefined
+            ? (target.dia_chi || null)
+            : (rawDiaChi ? String(rawDiaChi).trim() : null);
+        const userPhone = so_dien_thoai === undefined
+            ? (target.so_dien_thoai || null)
+            : (so_dien_thoai ? String(so_dien_thoai).trim() : null);
+        const userAvatar = anh_dai_dien === undefined
+            ? (target.anh_dai_dien || null)
+            : (anh_dai_dien ? String(anh_dai_dien).trim() : null);
+        let hashedPassword = null;
+        if (typeof mat_khau === 'string' && mat_khau.trim()) {
+            if (mat_khau.trim().length < 6) {
+                return res.status(400).json({ success: false, message: 'Mật khẩu phải có ít nhất 6 ký tự.' });
             }
-            let q = `UPDATE Nguoi_Dung SET ho_ten = @ho_ten, email = @email, so_dien_thoai = @so_dien_thoai, MaVaiTro = @MaVaiTro`;
-            if (hashedPassword)
-                q += `, mat_khau = @mat_khau`;
-            if (anh_dai_dien !== undefined)
-                q += `, anh_dai_dien = @anh_dai_dien`;
-            if (userDiaChi !== null)
-                q += `, dia_chi = @dia_chi`;
-            q += ` WHERE id = @id`;
-            const reqDb = pool.request()
-                .input('id', db_1.sql.Int, parseInt(id, 10))
-                .input('ho_ten', db_1.sql.NVarChar(100), ho_ten)
-                .input('email', db_1.sql.VarChar(255), email)
-                .input('so_dien_thoai', db_1.sql.VarChar(15), so_dien_thoai || null)
-                .input('MaVaiTro', db_1.sql.Int, vaiTroId);
-            if (hashedPassword)
-                reqDb.input('mat_khau', db_1.sql.VarChar(255), hashedPassword);
-            if (anh_dai_dien !== undefined)
-                reqDb.input('anh_dai_dien', db_1.sql.VarChar(255), anh_dai_dien);
-            if (userDiaChi !== null)
-                reqDb.input('dia_chi', db_1.sql.NVarChar(255), userDiaChi);
-            await reqDb.query(q);
-            const updatedRes = await pool.request().input('id', db_1.sql.Int, parseInt(id, 10)).query(`
-                SELECT nd.id, nd.ho_ten, nd.email, nd.so_dien_thoai, nd.dia_chi, nd.MaVaiTro, vt.TenVaiTro AS vai_tro, nd.anh_dai_dien
-                FROM Nguoi_Dung nd LEFT JOIN Vai_Tro vt ON nd.MaVaiTro = vt.MaVaiTro WHERE nd.id = @id
-            `);
-            return res.status(200).json({
-                success: true,
-                message: 'Cập nhật tài khoản thành công!',
-                data: updatedRes.recordset[0]
-            });
+            hashedPassword = await bcryptjs_1.default.hash(mat_khau, 10);
         }
+        const ownerId = actorRole === 'CHU_SAN'
+            ? actorId
+            : (ma_chu_san_quan_ly ? Number(ma_chu_san_quan_ly) : 0);
+        const result = await pool.request()
+            .input('id', db_1.sql.Int, id)
+            .input('ho_ten', db_1.sql.NVarChar(100), cleanHoTen)
+            .input('email', db_1.sql.VarChar(255), normalizedEmail)
+            .input('ten_dang_nhap', db_1.sql.NVarChar(100), normalizedUsername)
+            .input('so_dien_thoai', db_1.sql.VarChar(15), userPhone)
+            .input('vai_tro', db_1.sql.VarChar(50), requestedRole)
+            .input('mat_khau', db_1.sql.VarChar(255), hashedPassword)
+            .input('dia_chi', db_1.sql.NVarChar(255), userDiaChi)
+            .input('ma_chu_san_quan_ly', db_1.sql.Int, ownerId)
+            .input('anh_dai_dien', db_1.sql.VarChar(255), userAvatar)
+            .execute('sp_SuaNguoiDung');
+        return res.status(200).json({
+            success: true,
+            message: 'Cập nhật tài khoản thành công!',
+            data: result.recordset?.[0]
+        });
     }
     catch (error) {
         console.error('Lỗi sp_SuaNguoiDung:', error.message);
-        return res.status(400).json({
+        return res.status(Number(error?.number) >= 50000 ? 400 : 500).json({
             success: false,
             message: error.message || 'Lỗi khi cập nhật người dùng'
         });
@@ -586,10 +575,33 @@ exports.suaNguoiDung = suaNguoiDung;
  */
 const xoaNguoiDung = async (req, res) => {
     try {
-        const id = String(req.params.id);
+        const id = Number(req.params.id);
+        const actorId = Number(req.user?.id);
+        const actorRole = (0, accountPolicy_1.resolveDatabaseRole)(req.user || {});
+        if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(actorId) || actorId <= 0) {
+            return res.status(400).json({ success: false, message: 'Thông tin tài khoản không hợp lệ.' });
+        }
+        if ((0, accountPolicy_1.isSystemAdminAccount)(id)) {
+            return res.status(400).json({ success: false, message: 'Không thể xóa tài khoản quản trị hệ thống.' });
+        }
+        if (id === actorId) {
+            return res.status(400).json({ success: false, message: 'Không thể tự xóa tài khoản đang đăng nhập.' });
+        }
+        if (actorRole !== 'ADMIN' && actorRole !== 'CHU_SAN') {
+            return res.status(403).json({ success: false, message: 'Bạn không có quyền xóa tài khoản.' });
+        }
         const pool = await db_1.poolPromise;
+        if (actorRole === 'CHU_SAN') {
+            const targetResult = await pool.request()
+                .input('ma_nguoi_dung', db_1.sql.Int, id)
+                .execute('sp_LayThongTinNguoiDung');
+            const target = targetResult.recordset?.[0];
+            if (!target || (0, accountPolicy_1.resolveDatabaseRole)(target) !== 'NHAN_VIEN' || Number(target.ma_chu_san_quan_ly) !== actorId) {
+                return res.status(403).json({ success: false, message: 'Chủ sân chỉ được xóa nhân viên thuộc cơ sở của mình.' });
+            }
+        }
         await pool.request()
-            .input('id', db_1.sql.Int, parseInt(id, 10))
+            .input('id', db_1.sql.Int, id)
             .execute('sp_XoaNguoiDung');
         return res.status(200).json({
             success: true,
@@ -598,7 +610,7 @@ const xoaNguoiDung = async (req, res) => {
     }
     catch (error) {
         console.error('Lỗi sp_XoaNguoiDung:', error.message);
-        return res.status(400).json({
+        return res.status(Number(error?.number) >= 50000 ? 400 : 500).json({
             success: false,
             message: error.message || 'Lỗi khi xóa người dùng'
         });

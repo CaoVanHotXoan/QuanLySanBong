@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { io, Socket } from 'socket.io-client';
+import { VietQR } from 'vietqr';
 import {
   List,
   LayoutGrid,
@@ -168,6 +169,7 @@ export interface DonDatSanPOS {
   so_dien_thoai: string;
   ten_san: string;
   ma_san?: number;
+  ma_co_so?: number;
   gio_bat_dau: string;
   gio_ket_thuc: string;
   ngay_da: string;
@@ -730,11 +732,21 @@ export default function ManagementSystem() {
   const [cashReceivedInput, setCashReceivedInput] = useState<string>('');
   const [pendingCashPaymentInvoice, setPendingCashPaymentInvoice] = useState<DonDatSanPOS | undefined>(undefined);
 
-  // State Modal Mã QR Chuyển Khoản VietQR (MB Bank)
+  // State Modal Mã QR chuyển khoản theo tài khoản của cơ sở
   const [isQRPaymentModalOpen, setIsQRPaymentModalOpen] = useState<boolean>(false);
   const [qrAmountDue, setQrAmountDue] = useState<number>(0);
   const [qrTransferContent, setQrTransferContent] = useState<string>('');
+  const [qrImageData, setQrImageData] = useState<string>('');
+  const [qrBankInfo, setQrBankInfo] = useState<{
+    ma_co_so: number;
+    ten_co_so: string;
+    ten_ngan_hang: string;
+    ma_bin_ngan_hang: string;
+    so_tai_khoan: string;
+    ten_chu_tai_khoan: string;
+  } | null>(null);
   const [pendingQRPaymentInvoice, setPendingQRPaymentInvoice] = useState<DonDatSanPOS | undefined>(undefined);
+  const [pendingQRPaymentAction, setPendingQRPaymentAction] = useState<(() => Promise<boolean>) | null>(null);
   const [qrOrderDetails, setQrOrderDetails] = useState<{
     customerName: string;
     customerPhone: string;
@@ -3533,7 +3545,8 @@ export default function ManagementSystem() {
     const change = received - cashAmountDue;
     setIsCashCalculatorModalOpen(false);
 
-    await handlePayOrder(pendingCashPaymentInvoice, true, true);
+    const paymentResult = await handlePayOrder(pendingCashPaymentInvoice, true, true);
+    if (paymentResult === false) return;
 
     if (change > 0) {
       showToast(`💵 Tiền khách đưa: ${received.toLocaleString('vi-VN')}đ • Thối lại khách: ${change.toLocaleString('vi-VN')}đ`, 'info', 'Tiền Thừa Trả Khách');
@@ -3547,6 +3560,78 @@ export default function ManagementSystem() {
       showToast(`Đã sao chép ${label} vào clipboard!`, 'info', 'Đã Sao Chép');
       setTimeout(() => setCopiedField(null), 2500);
     }
+  };
+
+  const getPOSAuthHeaders = () => {
+    const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
+
+  const getPOSRequestErrorMessage = (error: unknown, fallback: string): string =>
+    error instanceof Error ? error.message : fallback;
+
+  const resolvePOSFacilityId = (invoice?: Partial<DonDatSanPOS>): number | null => {
+    const invoiceFacilityId = Number(invoice?.ma_co_so);
+    if (Number.isInteger(invoiceFacilityId) && invoiceFacilityId > 0) return invoiceFacilityId;
+    const pitchId = Number(invoice?.ma_san || selectedPitches[0]?.pitch?.id);
+    const pitch = Number.isFinite(pitchId) && pitchId > 0
+      ? sanBongList.find((item) => Number(item.id) === pitchId)
+      : null;
+    const pitchFacilityId = Number(pitch?.ma_co_so);
+    if (Number.isInteger(pitchFacilityId) && pitchFacilityId > 0) return pitchFacilityId;
+
+    if (selectedCoSoId !== 'ALL') {
+      const selected = coSoList.find((item) => Number(item.id) === Number(selectedCoSoId));
+      const selectedId = Number(selected?.id);
+      if (Number.isInteger(selectedId) && selectedId > 0) return selectedId;
+    }
+    return null;
+  };
+
+  const loadPOSBankInfo = async (coSoId: number) => {
+    const response = await fetch(`${API_BASE_URL}/thanh-toan/cau-hinh-co-so/${coSoId}`, {
+      headers: getPOSAuthHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success || !result.data) {
+      throw new Error(result.message || 'Không thể tải thông tin nhận tiền của cơ sở.');
+    }
+
+    const bank = result.data;
+    if (!bank.ma_bin_ngan_hang || !bank.so_tai_khoan || !bank.ten_chu_tai_khoan) {
+      throw new Error('Cơ sở chưa cập nhật đủ ngân hàng, số tài khoản và tên chủ tài khoản trong Dashboard Chủ sân.');
+    }
+    return {
+      ma_co_so: coSoId,
+      ten_co_so: String(bank.ten_co_so || ''),
+      ten_ngan_hang: String(bank.ten_ngan_hang || bank.ma_bin_ngan_hang),
+      ma_bin_ngan_hang: String(bank.ma_bin_ngan_hang),
+      so_tai_khoan: String(bank.so_tai_khoan),
+      ten_chu_tai_khoan: String(bank.ten_chu_tai_khoan),
+    };
+  };
+
+  const generatePOSQRCode = async (
+    bankInfo: Awaited<ReturnType<typeof loadPOSBankInfo>>,
+    amount: number,
+    memo: string
+  ): Promise<string> => {
+    const result = await new VietQR().genQRCodeBase64({
+      bank: bankInfo.ma_bin_ngan_hang,
+      accountNumber: bankInfo.so_tai_khoan,
+      accountName: bankInfo.ten_chu_tai_khoan,
+      amount: String(Math.round(amount)),
+      memo,
+      media: 'png',
+    });
+    const imageData = result.data.data?.qrDataURL;
+    if (result.data.code !== '00' || !imageData) {
+      throw new Error(result.data.desc || 'Không thể tạo mã QR chuyển khoản.');
+    }
+    return imageData;
   };
 
   const handleDownloadQRCode = async (qrUrl: string, fileName: string = 'Sport247_VietQR_POS.png') => {
@@ -3570,21 +3655,33 @@ export default function ManagementSystem() {
   };
 
   const handleConfirmQRPayment = async () => {
-    setIsQRPaymentModalOpen(false);
-    await handlePayOrder(pendingQRPaymentInvoice, true, true);
+    if (pendingQRPaymentAction) {
+      const completed = await pendingQRPaymentAction();
+      if (completed) {
+        setPendingQRPaymentAction(null);
+        setIsQRPaymentModalOpen(false);
+      }
+      return;
+    }
+    const paymentResult = await handlePayOrder(pendingQRPaymentInvoice, true, true);
+    if (paymentResult !== false) setIsQRPaymentModalOpen(false);
   };
 
   const handlePayOrder = async (invoiceToPay?: DonDatSanPOS, skipQRCheck: boolean = false, skipCashCheck: boolean = false) => {
     if (!invoiceToPay && selectedPitches.length === 0 && selectedServices.length === 0) {
       showToast('Giỏ hàng đang trống! Vui lòng chọn sân hoặc dịch vụ trước khi thanh toán.', 'warning', 'Giỏ Hàng Trống');
-      return;
+      return false;
     }
 
     if (paymentMethod === 'TIEN_MAT' && !skipCashCheck) {
       const orderTotal = invoiceToPay
-        ? Number(invoiceToPay.tong_tien || invoiceToPay.tien_san || 0)
+        ? Math.max(0, Number(invoiceToPay.tong_tien || invoiceToPay.tien_san || 0) - Number(invoiceToPay.so_tien_da_tra || 0))
         : (amountDueToPay > 0 ? amountDueToPay : grandTotal);
 
+      if (orderTotal <= 0) {
+        showToast('Đơn đặt sân này đã thanh toán đủ 100%!', 'info', 'Đã Thanh Toán Đủ');
+        return false;
+      }
       setPendingCashPaymentInvoice(invoiceToPay);
       setCashAmountDue(orderTotal);
       setCashReceivedInput(String(orderTotal));
@@ -3594,14 +3691,12 @@ export default function ManagementSystem() {
 
     if (paymentMethod === 'CHUYEN_KHOAN' && !skipQRCheck) {
       const orderTotal = invoiceToPay
-        ? (Number(invoiceToPay.tong_tien || invoiceToPay.tien_san || 0) - Number(invoiceToPay.so_tien_da_tra || 0) > 0
-          ? Number(invoiceToPay.tong_tien || invoiceToPay.tien_san || 0) - Number(invoiceToPay.so_tien_da_tra || 0)
-          : Number(invoiceToPay.tong_tien || invoiceToPay.tien_san || 0))
+        ? Math.max(0, Number(invoiceToPay.tong_tien || invoiceToPay.tien_san || 0) - Number(invoiceToPay.so_tien_da_tra || 0))
         : (amountDueToPay > 0 ? amountDueToPay : grandTotal);
 
       if (orderTotal <= 0) {
         showToast('Đơn đặt sân này đã thanh toán đủ 100%!', 'info', 'Đã Thanh Toán Đủ');
-        return;
+        return false;
       }
 
       const rawMaDon = invoiceToPay
@@ -3610,6 +3705,11 @@ export default function ManagementSystem() {
       
       const cleanMaDon = String(rawMaDon).replace(/[^a-zA-Z0-9]/g, '');
       const transferContent = `TT POS ${cleanMaDon}`;
+      const coSoId = resolvePOSFacilityId(invoiceToPay);
+      if (!coSoId) {
+        showToast('Hãy chọn một cơ sở hoặc sân thuộc cơ sở cụ thể trước khi tạo mã chuyển khoản.', 'warning', 'Chưa Chọn Cơ Sở');
+        return false;
+      }
 
       const khach = customerName.trim() || invoiceToPay?.ten_khach_hang || 'Khách vãng lai';
       const sdt = customerPhone.trim() || invoiceToPay?.so_dien_thoai || '';
@@ -3620,18 +3720,28 @@ export default function ManagementSystem() {
         ? selectedPitches.map((s) => `${s.startTime}-${s.endTime}`).join(', ')
         : (invoiceToPay ? `${invoiceToPay.gio_bat_dau || ''} - ${invoiceToPay.gio_ket_thuc || ''}` : '');
 
-      setPendingQRPaymentInvoice(invoiceToPay);
-      setQrAmountDue(orderTotal);
-      setQrTransferContent(transferContent);
-      setQrOrderDetails({
-        customerName: khach,
-        customerPhone: sdt,
-        pitchName: san,
-        timeSlot: timeStr,
-        date: formattedDateISO,
-      });
-      setIsQRPaymentModalOpen(true);
-      return;
+      try {
+        const bankInfo = await loadPOSBankInfo(coSoId);
+        const qrImage = await generatePOSQRCode(bankInfo, orderTotal, transferContent);
+        setQrBankInfo(bankInfo);
+        setQrImageData(qrImage);
+        setPendingQRPaymentAction(null);
+        setPendingQRPaymentInvoice(invoiceToPay);
+        setQrAmountDue(orderTotal);
+        setQrTransferContent(transferContent);
+        setQrOrderDetails({
+          customerName: khach,
+          customerPhone: sdt,
+          pitchName: san,
+          timeSlot: timeStr,
+          date: formattedDateISO,
+        });
+        setIsQRPaymentModalOpen(true);
+        return true;
+      } catch (error: unknown) {
+        showToast(getPOSRequestErrorMessage(error, 'Không thể tạo mã chuyển khoản cho cơ sở này.'), 'error', 'Thiếu Thông Tin Ngân Hàng');
+        return false;
+      }
     }
 
     const getPaymentSuccessMsg = (extraText = '') => {
@@ -3646,6 +3756,35 @@ export default function ManagementSystem() {
       const targetNumId = String(invoiceToPay.id || '');
       const targetMaDon = String(invoiceToPay.ma_don_dat || invoiceToPay.id || '');
       const orderTotal = Number(invoiceToPay.tong_tien || invoiceToPay.tien_san || 0);
+
+      if (invoiceToPay.id && !String(invoiceToPay.id).startsWith('temp_')) {
+        const coSoId = resolvePOSFacilityId(invoiceToPay);
+        const amountDue = Math.max(0, orderTotal - Number(invoiceToPay.so_tien_da_tra || 0));
+        if (!coSoId || amountDue <= 0) {
+          showToast(!coSoId ? 'Không xác định được cơ sở nhận khoản thu.' : 'Đơn đặt sân này đã thanh toán đủ 100%.', 'error');
+          return false;
+        }
+        try {
+          const response = await fetch(`${API_BASE_URL}/thanh-toan/pos`, {
+            method: 'POST',
+            headers: getPOSAuthHeaders(),
+            body: JSON.stringify({
+              ma_don_dat: Number(invoiceToPay.id),
+              ma_co_so: coSoId,
+              phuong_thuc: paymentMethod,
+              so_tien: amountDue,
+            }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.success) {
+            showToast(result.message || 'Không thể ghi nhận khoản thu POS.', 'error', 'Thanh Toán Thất Bại');
+            return false;
+          }
+        } catch (error: unknown) {
+          showToast(getPOSRequestErrorMessage(error, 'Không thể kết nối để ghi nhận khoản thu POS.'), 'error', 'Thanh Toán Thất Bại');
+          return false;
+        }
+      }
 
       // Hàm kiểm tra ID khớp theo cả 2 dạng (số nguyên DB và mã đơn hiển thị)
       const isMatchingId = (order: any): boolean => {
@@ -3697,27 +3836,6 @@ export default function ManagementSystem() {
 
       setSelectedInvoiceDetail(null);
 
-      if (invoiceToPay.id && !String(invoiceToPay.id).startsWith('temp_')) {
-        try {
-          const totalOrder = Number(invoiceToPay.tong_tien || invoiceToPay.tien_san || 0);
-          const alreadyPaid = Number(invoiceToPay.so_tien_da_tra || 0);
-          const amountDue = totalOrder > alreadyPaid ? (totalOrder - alreadyPaid) : totalOrder;
-
-          await fetch(`${API_BASE_URL}/thanh-toan`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              ma_don_dat: Number(invoiceToPay.id),
-              phuong_thuc: paymentMethod,
-              loai_thanh_toan: 'TRA_HET',
-              so_tien: amountDue > 0 ? amountDue : totalOrder,
-            }),
-          });
-        } catch (err) {
-          console.warn('Lỗi thanh toán đơn qua API:', err);
-        }
-      }
-
       playNotificationChime();
       showToast(getPaymentSuccessMsg(`Đơn #${invoiceToPay.id}`), 'success', paymentMethod === 'CHUYEN_KHOAN' ? 'Chuyển Khoản Thành Công' : 'Thanh Toán Thành Công');
 
@@ -3737,12 +3855,12 @@ export default function ManagementSystem() {
       // Refresh bảng sân đang đá (ẩn nút Thanh Toán) & đưa hóa đơn vào Lịch Sử
       fetchLichSan(formattedDateISO, sanBongList);
       fetchHistory();
-      return;
+      return true;
     }
 
     if (selectedPitches.length === 0 && selectedServices.length === 0) {
       showToast('Giỏ hàng đang trống! Vui lòng chọn sân hoặc dịch vụ trước khi thanh toán.', 'warning', 'Giỏ Hàng Trống');
-      return;
+      return false;
     }
 
     const serviceItems: ServiceItemOrder[] = selectedServices.map((item, idx) => ({
@@ -3761,10 +3879,16 @@ export default function ManagementSystem() {
     // TRƯỜNG HỢP 1: BÁN LẺ DỊCH VỤ / NƯỚC UỐNG TẠI QUẦY (KHÔNG ĐẶT SÂN) - THANH TOÁN NGAY
     if (selectedPitches.length === 0 && selectedServices.length > 0 && !editingInvoiceId) {
       try {
-        const res = await fetch(`${API_BASE_URL}/dat-san/ban-le-dich-vu`, {
+        const coSoId = resolvePOSFacilityId();
+        if (!coSoId) {
+          showToast('Hãy chọn cơ sở bán hàng trước khi thanh toán dịch vụ.', 'warning');
+          return false;
+        }
+        const res = await fetch(`${API_BASE_URL}/dat-san/pos/ban-le-dich-vu`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getPOSAuthHeaders(),
           body: JSON.stringify({
+            ma_co_so: coSoId,
             ten_khach_hang: customerName.trim() || 'Khách lẻ quầy',
             so_dien_thoai: customerPhone.trim() || null,
             phuong_thuc: paymentMethod,
@@ -3774,29 +3898,41 @@ export default function ManagementSystem() {
           }),
         });
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           playNotificationChime();
           showToast(getPaymentSuccessMsg(`Đơn bán lẻ #${data.data?.id || ''}`), 'success', paymentMethod === 'CHUYEN_KHOAN' ? 'Chuyển Khoản Thành Công' : 'Thanh Toán Bán Lẻ');
         } else {
           showToast(data.message || 'Lỗi thanh toán bán lẻ', 'error');
+          return false;
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Lỗi thanh toán bán lẻ:', err);
+        showToast(getPOSRequestErrorMessage(err, 'Không thể ghi nhận thanh toán bán lẻ.'), 'error');
+        return false;
       }
       fetchLichSan(formattedDateISO, sanBongList);
       fetchHistory();
       handleClearOrder();
-      return;
+      return true;
     }
 
     // TRƯỜNG HỢP 2: CẬP NHẬT & THANH TOÁN CHO ĐƠN HIỆN CÓ / SÂN ĐANG ĐÁ (editingInvoiceId)
     if (editingInvoiceId && !String(editingInvoiceId).startsWith('temp_')) {
       try {
         const firstP = selectedPitches[0];
-        const res = await fetch(`${API_BASE_URL}/dat-san/don-dat-thanh-toan/${editingInvoiceId}`, {
+        const coSoId = resolvePOSFacilityId(invoiceToPay);
+        const alreadyPaid = Number(loadedBookingState?.so_tien_da_tra || 0);
+        if (!coSoId || !firstP?.pitch?.id) {
+          showToast('Không xác định được sân và cơ sở để ghi nhận khoản thu.', 'error');
+          return false;
+        }
+        const amountDue = Math.max(0, grandTotal - alreadyPaid);
+        const res = await fetch(`${API_BASE_URL}/dat-san/pos/don-dat-thanh-toan/${editingInvoiceId}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getPOSAuthHeaders(),
           body: JSON.stringify({
+            ma_co_so: coSoId,
+            kenh_thu: 'TAI_SAN',
             ma_nguoi_dung: currentUser?.id || 1,
             ten_khach_hang: customerName.trim(),
             so_dien_thoai: customerPhone.trim(),
@@ -3812,20 +3948,23 @@ export default function ManagementSystem() {
             trang_thai: 'DA_THANH_TOAN',
             phuong_thuc: paymentMethod,
             loai_thanh_toan: 'TRA_HET',
-            so_tien: grandTotal,
+            so_tien: amountDue,
             trang_thai_gd: 'THANH_CONG',
             dich_vu_list: dichVuListPayload,
           }),
         });
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           playNotificationChime();
           showToast(getPaymentSuccessMsg(`Đơn #${editingInvoiceId}`), 'success', paymentMethod === 'CHUYEN_KHOAN' ? 'Chuyển Khoản Thành Công' : 'Thanh Toán Thành Công');
         } else {
           showToast(data.message || 'Lỗi thanh toán đơn', 'error');
+          return false;
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Lỗi khi thanh toán đơn đang sửa:', err);
+        showToast(getPOSRequestErrorMessage(err, 'Không thể ghi nhận thanh toán đơn.'), 'error');
+        return false;
       }
 
       updateSyncOrderStatus(editingInvoiceId, 'Đã thanh toán', {
@@ -3840,7 +3979,7 @@ export default function ManagementSystem() {
       fetchHistory();
       handleClearOrder();
       setActiveTab('pitch');
-      return;
+      return true;
     }
 
     // TRƯỜNG HỢP 3: TẠO ĐƠN ĐẶT SÂN MỚI VÀ THANH TOÁN (Từ Tab Home)
@@ -3863,10 +4002,15 @@ export default function ManagementSystem() {
         const pitchGrandTotal = Math.max(0, p.price + (isFirst ? totalServicePrice : 0) - pitchDiscount);
         const pitchAmountToCharge = (isOrderFullyPaid && isFirst) ? totalServicePrice : pitchGrandTotal;
 
-        await fetch(`${API_BASE_URL}/dat-san/don-dat-thanh-toan`, {
+        const coSoId = resolvePOSFacilityId({ ma_san: p.pitch.id });
+        if (!coSoId) {
+          throw new Error('Không xác định được cơ sở của sân đang thanh toán.');
+        }
+        const response = await fetch(`${API_BASE_URL}/dat-san/pos/don-dat-thanh-toan`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getPOSAuthHeaders(),
           body: JSON.stringify({
+            ma_co_so: coSoId,
             ma_nguoi_dung: currentUser?.id || 1,
             ten_khach_hang: customerName.trim(),
             so_dien_thoai: customerPhone.trim(),
@@ -3887,9 +4031,15 @@ export default function ManagementSystem() {
             tien_giam_gia: pitchDiscount,
           }),
         });
+        const responseData = await response.json();
+        if (!response.ok || !responseData.success) {
+          throw new Error(responseData.message || 'Không thể ghi nhận đơn POS.');
+        }
       }
     } catch (apiErr) {
       console.error('Lỗi khi thanh toán đơn qua API:', apiErr);
+      showToast((apiErr as Error).message || 'Không thể ghi nhận thanh toán POS.', 'error');
+      return false;
     }
 
     const firstPayPitch = selectedPitches[0];
@@ -3929,6 +4079,7 @@ export default function ManagementSystem() {
       });
     }
     handleClearOrder();
+    return true;
   };
 
   const handleAddMoreService = (invoice: any) => {
@@ -4203,60 +4354,137 @@ export default function ManagementSystem() {
 
   const handleConfirmExtendSamePitch = async () => {
     if (!extendingBooking || !extendCheckResult) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/dat-san/xac-nhan-gia-han`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ma_don_dat: Number(extendingBooking.ma_don_dat || extendingBooking.id),
-          so_phut_them: extendMinutes,
-          da_thanh_toan_luon: extendPayNow,
-          phuong_thuc: extendPaymentMethod,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
+    const maDonDat = Number(extendingBooking.ma_don_dat || extendingBooking.id);
+    const coSoId = resolvePOSFacilityId({ ma_san: Number(extendingBooking.ma_san) });
+    if (!coSoId) {
+      showToast('Không xác định được cơ sở của đơn gia hạn.', 'error');
+      return;
+    }
+
+    const submitExtension = async (): Promise<boolean> => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/dat-san/xac-nhan-gia-han`, {
+          method: 'POST',
+          headers: getPOSAuthHeaders(),
+          body: JSON.stringify({
+            ma_don_dat: maDonDat,
+            ma_co_so: coSoId,
+            so_phut_them: extendMinutes,
+            da_thanh_toan_luon: extendPayNow,
+            phuong_thuc: extendPaymentMethod,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.message || 'Không thể gia hạn sân này!', 'error');
+          return false;
+        }
         showToast(data.message || `⚽ Đã gia hạn thêm ${extendMinutes} phút cho sân thành công!`, 'success', 'Gia Hạn Thành Công');
         setIsExtendingModalOpen(false);
         fetchLichSan(formattedDateISO, sanBongList);
         fetchHistory();
-      } else {
-        showToast(data.message || 'Không thể gia hạn sân này!', 'error');
+        return true;
+      } catch (err: unknown) {
+        console.error('Lỗi handleConfirmExtendSamePitch:', err);
+        showToast(getPOSRequestErrorMessage(err, 'Lỗi khi xác nhận gia hạn!'), 'error');
+        return false;
       }
-    } catch (err: any) {
-      console.error('Lỗi handleConfirmExtendSamePitch:', err);
-      showToast('Lỗi khi xác nhận gia hạn!', 'error');
+    };
+
+    if (extendPayNow && extendPaymentMethod === 'CHUYEN_KHOAN' && Number(extendCheckResult.tien_san_them) > 0) {
+      try {
+        const bankInfo = await loadPOSBankInfo(coSoId);
+        const qrImage = await generatePOSQRCode(bankInfo, Number(extendCheckResult.tien_san_them), `TT GH${maDonDat}`);
+        setQrBankInfo(bankInfo);
+        setQrImageData(qrImage);
+        setPendingQRPaymentInvoice(undefined);
+        setPendingQRPaymentAction(() => submitExtension);
+        setQrAmountDue(Number(extendCheckResult.tien_san_them));
+        setQrTransferContent(`TT GH${maDonDat}`);
+        setQrOrderDetails({
+          customerName: extendingBooking.ten_khach_hang || 'Khách tại sân',
+          customerPhone: extendingBooking.so_dien_thoai || '',
+          pitchName: extendingBooking.ten_san || '',
+          timeSlot: `${extendingBooking.gio_bat_dau || ''} - ${extendCheckResult.gio_ket_thuc_moi || ''}`,
+          date: formattedDateISO,
+        });
+        setIsQRPaymentModalOpen(true);
+      } catch (error: unknown) {
+        showToast(getPOSRequestErrorMessage(error, 'Không thể tạo mã chuyển khoản cho cơ sở này.'), 'error', 'Thiếu Thông Tin Ngân Hàng');
+      }
+      return;
     }
+
+    await submitExtension();
   };
 
   const handleConfirmSwitchPitch = async () => {
     if (!extendingBooking || !selectedAlternativePitch || !extendCheckResult) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/dat-san/chuyen-san-da-tiep`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ma_don_cu: Number(extendingBooking.ma_don_dat || extendingBooking.id),
-          ma_san_moi: Number(selectedAlternativePitch.id || selectedAlternativePitch.ma_san),
-          gio_bat_dau: extendCheckResult.gio_ket_thuc_cu,
-          gio_ket_thuc: extendCheckResult.gio_ket_thuc_moi,
-          phuong_thuc: extendPaymentMethod,
-          so_tien: extendPayNow ? selectedAlternativePitch.tien_san_du_kien : 0,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
+    const maSanMoi = Number(selectedAlternativePitch.id || selectedAlternativePitch.ma_san);
+    const coSoId = resolvePOSFacilityId({ ma_san: maSanMoi });
+    const soTien = extendPayNow ? Number(selectedAlternativePitch.tien_san_du_kien || 0) : 0;
+    if (!coSoId) {
+      showToast('Không xác định được cơ sở của sân thay thế.', 'error');
+      return;
+    }
+
+    const submitSwitch = async (): Promise<boolean> => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/dat-san/chuyen-san-da-tiep`, {
+          method: 'POST',
+          headers: getPOSAuthHeaders(),
+          body: JSON.stringify({
+            ma_don_cu: Number(extendingBooking.ma_don_dat || extendingBooking.id),
+            ma_san_moi: maSanMoi,
+            gio_bat_dau: extendCheckResult.gio_ket_thuc_cu,
+            gio_ket_thuc: extendCheckResult.gio_ket_thuc_moi,
+            phuong_thuc: extendPaymentMethod,
+            so_tien: soTien,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.message || 'Không thể chuyển sân!', 'error');
+          return false;
+        }
         showToast(data.message || '⚽ Đã chuyển khách sang sân khác đá tiếp thành công!', 'success', 'Chuyển Sân Mới');
         setIsExtendingModalOpen(false);
         fetchLichSan(formattedDateISO, sanBongList);
         fetchHistory();
-      } else {
-        showToast(data.message || 'Không thể chuyển sân!', 'error');
+        return true;
+      } catch (err: unknown) {
+        console.error('Lỗi handleConfirmSwitchPitch:', err);
+        showToast(getPOSRequestErrorMessage(err, 'Lỗi khi chuyển sân đá tiếp!'), 'error');
+        return false;
       }
-    } catch (err: any) {
-      console.error('Lỗi handleConfirmSwitchPitch:', err);
-      showToast('Lỗi khi chuyển sân đá tiếp!', 'error');
+    };
+
+    if (extendPayNow && extendPaymentMethod === 'CHUYEN_KHOAN' && soTien > 0) {
+      try {
+        const bankInfo = await loadPOSBankInfo(coSoId);
+        const transferContent = `TT DS${maSanMoi}`;
+        const qrImage = await generatePOSQRCode(bankInfo, soTien, transferContent);
+        setQrBankInfo(bankInfo);
+        setQrImageData(qrImage);
+        setPendingQRPaymentInvoice(undefined);
+        setPendingQRPaymentAction(() => submitSwitch);
+        setQrAmountDue(soTien);
+        setQrTransferContent(transferContent);
+        setQrOrderDetails({
+          customerName: extendingBooking.ten_khach_hang || 'Khách tại sân',
+          customerPhone: extendingBooking.so_dien_thoai || '',
+          pitchName: selectedAlternativePitch.ten_san || '',
+          timeSlot: `${extendCheckResult.gio_ket_thuc_cu || ''} - ${extendCheckResult.gio_ket_thuc_moi || ''}`,
+          date: formattedDateISO,
+        });
+        setIsQRPaymentModalOpen(true);
+      } catch (error: unknown) {
+        showToast(getPOSRequestErrorMessage(error, 'Không thể tạo mã chuyển khoản cho cơ sở này.'), 'error', 'Thiếu Thông Tin Ngân Hàng');
+      }
+      return;
     }
+
+    await submitSwitch();
   };
 
   // Mở Modal Xác Nhận Kết Thúc Trận Đấu
@@ -9453,13 +9681,16 @@ export default function ManagementSystem() {
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-blue-500/20 text-blue-400 border border-blue-500/30">VietQR</span>
                   </h3>
                   <p className={`text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
-                    MB Bank • Quét nhanh bằng mọi ứng dụng ngân hàng & ví điện tử
+                    {qrBankInfo?.ten_co_so || 'Cơ sở'} • Tiền chuyển vào tài khoản Chủ sân
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setIsQRPaymentModalOpen(false)}
+                onClick={() => {
+                  setPendingQRPaymentAction(null);
+                  setIsQRPaymentModalOpen(false);
+                }}
                 className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                   isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-600 hover:text-slate-900'
                 }`}
@@ -9475,12 +9706,12 @@ export default function ManagementSystem() {
               <div className="text-center">
                 <div className="p-3 bg-white rounded-2xl border-2 border-blue-500/40 shadow-xl inline-block relative">
                   <img
-                    src={`https://img.vietqr.io/image/970422-VQRQAMKSW8778-compact2.png?amount=${qrAmountDue}&addInfo=${encodeURIComponent(qrTransferContent)}&accountName=${encodeURIComponent('CAO VAN HOT XOAN')}`}
-                    alt="Mã QR VietQR MB Bank"
+                    src={qrImageData}
+                    alt={`Mã QR VietQR ${qrBankInfo?.ten_ngan_hang || ''}`}
                     className="w-44 h-44 sm:w-52 sm:h-52 object-contain rounded-xl mx-auto"
                   />
                   <div className="mt-1 flex items-center justify-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-600">MB Bank • CAO VAN HOT XOAN</span>
+                    <span className="text-[10px] font-bold text-slate-600">{qrBankInfo?.ten_ngan_hang} • {qrBankInfo?.ten_chu_tai_khoan}</span>
                   </div>
                 </div>
 
@@ -9488,8 +9719,8 @@ export default function ManagementSystem() {
                   <button
                     type="button"
                     onClick={() => handleDownloadQRCode(
-                      `https://img.vietqr.io/image/970422-VQRQAMKSW8778-compact2.png?amount=${qrAmountDue}&addInfo=${encodeURIComponent(qrTransferContent)}&accountName=${encodeURIComponent('CAO VAN HOT XOAN')}`,
-                      `Sport247_VietQR_${qrTransferContent}.png`
+                      qrImageData,
+                      `VietQR_CoSo_${qrBankInfo?.ma_co_so}_${qrTransferContent}.png`
                     )}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border shadow-sm ${
                       isDarkMode
@@ -9529,8 +9760,8 @@ export default function ManagementSystem() {
                 <div className="flex items-center justify-between">
                   <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>Ngân hàng thụ hưởng:</span>
                   <span className="font-bold flex items-center gap-1">
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-blue-600 text-white">MB</span>
-                    <span>MB Bank (Quân Đội)</span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-blue-600 text-white">BANK</span>
+                    <span>{qrBankInfo?.ten_ngan_hang}</span>
                   </span>
                 </div>
 
@@ -9539,11 +9770,11 @@ export default function ManagementSystem() {
                   <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>Số tài khoản:</span>
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono font-black tracking-wider text-cyan-400 text-sm">
-                      VQRQAMKSW8778
+                      {qrBankInfo?.so_tai_khoan}
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyText('VQRQAMKSW8778', 'Số tài khoản')}
+                      onClick={() => handleCopyText(qrBankInfo?.so_tai_khoan || '', 'Số tài khoản')}
                       className="p-1 rounded hover:bg-cyan-500/20 text-cyan-400 transition-colors cursor-pointer"
                       title="Sao chép số tài khoản"
                     >
@@ -9555,7 +9786,7 @@ export default function ManagementSystem() {
                 {/* Chủ tài khoản */}
                 <div className="flex items-center justify-between">
                   <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>Chủ tài khoản:</span>
-                  <span className="font-bold tracking-wide">CAO VAN HOT XOAN</span>
+                  <span className="font-bold tracking-wide">{qrBankInfo?.ten_chu_tai_khoan}</span>
                 </div>
 
                 {/* Nội dung chuyển khoản */}
@@ -9620,7 +9851,10 @@ export default function ManagementSystem() {
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => setIsQRPaymentModalOpen(false)}
+                  onClick={() => {
+                    setPendingQRPaymentAction(null);
+                    setIsQRPaymentModalOpen(false);
+                  }}
                   className={`py-3 px-4 rounded-2xl font-bold text-sm border transition-all cursor-pointer ${
                     isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
                   }`}
@@ -9638,7 +9872,7 @@ export default function ManagementSystem() {
                 </button>
               </div>
 
-              <button
+              {!pendingQRPaymentAction && <button
                 type="button"
                 onClick={() => {
                   setIsQRPaymentModalOpen(false);
@@ -9654,7 +9888,7 @@ export default function ManagementSystem() {
               >
                 <Banknote className="w-3.5 h-3.5 text-amber-500" />
                 <span>Khách đổi ý trả Tiền Mặt? Bấm để chuyển sang tính tiền mặt</span>
-              </button>
+              </button>}
             </div>
 
           </div>

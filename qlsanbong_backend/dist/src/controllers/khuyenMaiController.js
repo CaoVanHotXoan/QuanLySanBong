@@ -17,10 +17,17 @@ const db_1 = require("../config/db");
 const layDanhSachVoucher = async (req, res) => {
     try {
         const ma_nguoi_dung = req.user?.id || (req.query.ma_nguoi_dung ? parseInt(String(req.query.ma_nguoi_dung), 10) : null);
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await db_1.poolPromise;
-        const result = await pool.request()
-            .input('ma_nguoi_dung', db_1.sql.Int, ma_nguoi_dung)
-            .execute('sp_LayDanhSachVoucherKhaDung');
+        const request = pool.request()
+            .input('ma_nguoi_dung', db_1.sql.Int, ma_nguoi_dung);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await request.execute('sp_LayDanhSachVoucherKhaDung');
         return res.status(200).json({
             success: true,
             message: 'Lấy danh sách mã ưu đãi thành công!',
@@ -44,7 +51,7 @@ exports.layDanhSachVoucher = layDanhSachVoucher;
  */
 const kiemTraVoucher = async (req, res) => {
     try {
-        const { ma_code, tong_tien, ngay_da, gio_bat_dau } = req.body;
+        const { ma_code, tong_tien, ngay_da, gio_bat_dau, ma_co_so } = req.body;
         const ma_nguoi_dung = req.user?.id || req.body.ma_nguoi_dung || null;
         if (!ma_code || String(ma_code).trim() === '') {
             return res.status(400).json({
@@ -59,13 +66,16 @@ const kiemTraVoucher = async (req, res) => {
             });
         }
         const pool = await db_1.poolPromise;
-        const result = await pool.request()
+        const checkReq = pool.request()
             .input('ma_code', db_1.sql.VarChar(30), String(ma_code).trim())
             .input('ma_nguoi_dung', db_1.sql.Int, ma_nguoi_dung ? parseInt(String(ma_nguoi_dung), 10) : null)
             .input('tong_tien', db_1.sql.Decimal(10, 2), parseFloat(String(tong_tien)))
             .input('ngay_da', db_1.sql.Date, ngay_da || null)
-            .input('gio_bat_dau', db_1.sql.VarChar(8), gio_bat_dau ? String(gio_bat_dau).trim() : null)
-            .execute('sp_KiemTraVaApDungVoucher');
+            .input('gio_bat_dau', db_1.sql.VarChar(8), gio_bat_dau ? String(gio_bat_dau).trim() : null);
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            checkReq.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await checkReq.execute('sp_KiemTraVaApDungVoucher');
         const voucherResult = result.recordset && result.recordset[0] ? result.recordset[0] : null;
         if (!voucherResult) {
             return res.status(404).json({
@@ -94,12 +104,18 @@ exports.kiemTraVoucher = kiemTraVoucher;
  */
 const layDanhSachVoucherAdmin = async (req, res) => {
     try {
-        const { tu_khoa, trang_thai } = req.query;
+        const { tu_khoa, trang_thai, ma_chu_san, ma_co_so } = req.query;
         const pool = await db_1.poolPromise;
-        const result = await pool.request()
+        const request = pool.request()
             .input('tu_khoa', db_1.sql.NVarChar(100), tu_khoa ? String(tu_khoa).trim() : null)
-            .input('trang_thai', db_1.sql.Int, trang_thai !== undefined && trang_thai !== null && trang_thai !== '' ? parseInt(String(trang_thai), 10) : -1)
-            .execute('sp_LayDanhSachVoucherAdmin');
+            .input('trang_thai', db_1.sql.Int, trang_thai !== undefined && trang_thai !== null && trang_thai !== '' ? parseInt(String(trang_thai), 10) : -1);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            request.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await request.execute('sp_LayDanhSachVoucherAdmin');
         return res.status(200).json({
             success: true,
             message: 'Lấy danh sách voucher quản trị thành công!',
@@ -122,7 +138,7 @@ exports.layDanhSachVoucherAdmin = layDanhSachVoucherAdmin;
  */
 const themVoucher = async (req, res) => {
     try {
-        const { ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam, giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, gio_bat_dau, gio_ket_thuc, thu_trong_tuan, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai } = req.body;
+        const { ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam, giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, gio_bat_dau, gio_ket_thuc, thu_trong_tuan, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so } = req.body;
         if (!ma_code || !tieu_de || gia_tri_giam === undefined || gia_tri_giam === null) {
             return res.status(400).json({
                 success: false,
@@ -130,7 +146,7 @@ const themVoucher = async (req, res) => {
             });
         }
         const pool = await db_1.poolPromise;
-        const result = await pool.request()
+        const reqAdd = pool.request()
             .input('ma_code', db_1.sql.VarChar(30), String(ma_code).trim().toUpperCase())
             .input('tieu_de', db_1.sql.NVarChar(100), String(tieu_de).trim())
             .input('mo_ta', db_1.sql.NVarChar(255), mo_ta ? String(mo_ta).trim() : null)
@@ -145,8 +161,14 @@ const themVoucher = async (req, res) => {
             .input('so_luong', db_1.sql.Int, (so_luong !== undefined && so_luong !== null && so_luong !== '' && Number(so_luong) > 0) ? parseInt(String(so_luong), 10) : null)
             .input('ngay_bat_dau', db_1.sql.DateTime, ngay_bat_dau || null)
             .input('ngay_ket_thuc', db_1.sql.DateTime, ngay_ket_thuc || null)
-            .input('trang_thai', db_1.sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1)
-            .execute('sp_ThemVoucher');
+            .input('trang_thai', db_1.sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            reqAdd.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqAdd.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await reqAdd.execute('sp_ThemVoucher');
         return res.status(201).json({
             success: true,
             message: '🎉 Thêm voucher mới thành công!',
@@ -173,9 +195,9 @@ const suaVoucher = async (req, res) => {
         if (!id) {
             return res.status(400).json({ success: false, message: 'ID voucher không hợp lệ!' });
         }
-        const { ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam, giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, gio_bat_dau, gio_ket_thuc, thu_trong_tuan, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai } = req.body;
+        const { ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam, giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, gio_bat_dau, gio_ket_thuc, thu_trong_tuan, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so } = req.body;
         const pool = await db_1.poolPromise;
-        const result = await pool.request()
+        const reqUpd = pool.request()
             .input('id', db_1.sql.Int, id)
             .input('ma_code', db_1.sql.VarChar(30), String(ma_code).trim().toUpperCase())
             .input('tieu_de', db_1.sql.NVarChar(100), String(tieu_de).trim())
@@ -191,8 +213,14 @@ const suaVoucher = async (req, res) => {
             .input('so_luong', db_1.sql.Int, (so_luong !== undefined && so_luong !== null && so_luong !== '' && Number(so_luong) > 0) ? parseInt(String(so_luong), 10) : null)
             .input('ngay_bat_dau', db_1.sql.DateTime, ngay_bat_dau || null)
             .input('ngay_ket_thuc', db_1.sql.DateTime, ngay_ket_thuc || null)
-            .input('trang_thai', db_1.sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1)
-            .execute('sp_SuaVoucher');
+            .input('trang_thai', db_1.sql.Bit, trang_thai !== undefined ? (trang_thai ? 1 : 0) : 1);
+        if (ma_chu_san && Number(ma_chu_san) > 0) {
+            reqUpd.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqUpd.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await reqUpd.execute('sp_SuaVoucher');
         return res.status(200).json({
             success: true,
             message: '🎉 Cập nhật thông tin voucher thành công!',

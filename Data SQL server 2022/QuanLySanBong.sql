@@ -89,9 +89,19 @@ CREATE TABLE Nguoi_Dung (
     anh_dai_dien VARCHAR(255) NULL,
     MaVaiTro INT NOT NULL DEFAULT 3,
     ma_chu_san_quan_ly INT NULL, -- Chủ sân quản lý (dành cho nhân viên thuộc chủ sân)
+    tai_khoan_bi_vo_hieu_hoa BIT NOT NULL DEFAULT 0,
     FOREIGN KEY (MaVaiTro) REFERENCES Vai_Tro(MaVaiTro) ON DELETE NO ACTION
 );
 GO
+
+IF COL_LENGTH('dbo.Nguoi_Dung', 'tai_khoan_bi_vo_hieu_hoa') IS NULL
+BEGIN
+    ALTER TABLE dbo.Nguoi_Dung
+    ADD tai_khoan_bi_vo_hieu_hoa BIT NOT NULL
+        CONSTRAINT DF_Nguoi_Dung_TaiKhoanVoHieuHoa DEFAULT 0;
+END;
+GO
+
 CREATE UNIQUE INDEX UX_Nguoi_Dung_Email ON Nguoi_Dung(email) WHERE email IS NOT NULL;
 GO
 CREATE UNIQUE INDEX UX_Nguoi_Dung_TenDangNhap ON Nguoi_Dung(ten_dang_nhap) WHERE ten_dang_nhap IS NOT NULL;
@@ -237,6 +247,7 @@ CREATE TABLE Yeu_Cau_Chu_San (
     id INT IDENTITY(1,1) PRIMARY KEY,
     ma_co_so INT NOT NULL,
     ma_nguoi_dung INT NULL,
+    ma_tai_khoan_chu_san INT NULL,
     ma_goi_dich_vu INT NULL,
     ho_ten NVARCHAR(100) NOT NULL,
     so_dien_thoai VARCHAR(20) NOT NULL,
@@ -249,6 +260,24 @@ CREATE TABLE Yeu_Cau_Chu_San (
     FOREIGN KEY (ma_nguoi_dung) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL,
     FOREIGN KEY (ma_goi_dich_vu) REFERENCES Goi_Dich_Vu(id) ON DELETE SET NULL
 );
+GO
+
+-- Bổ sung liên kết tài khoản chủ sân riêng cho các yêu cầu được duyệt trên database đã tồn tại.
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'ma_tai_khoan_chu_san') IS NULL
+BEGIN
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD ma_tai_khoan_chu_san INT NULL;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.foreign_keys
+    WHERE name = 'FK_Yeu_Cau_Chu_San_TaiKhoanChuSan'
+)
+BEGIN
+    ALTER TABLE dbo.Yeu_Cau_Chu_San
+    ADD CONSTRAINT FK_Yeu_Cau_Chu_San_TaiKhoanChuSan
+        FOREIGN KEY (ma_tai_khoan_chu_san) REFERENCES dbo.Nguoi_Dung(id);
+END;
 GO
 
 -- 3.5. Bảng San (Chi tiết từng sân bóng, sân thi đấu con thuộc cơ sở)

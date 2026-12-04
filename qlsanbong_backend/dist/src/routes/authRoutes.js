@@ -63,14 +63,14 @@ router.post('/update-email', authMiddleware_1.verifyToken, authController.capNha
 // Lấy thông tin tài khoản hiện tại (Profile / Me)
 router.get('/profile', authMiddleware_1.verifyToken, authController.layThongTinCaNhan);
 router.get('/me', authMiddleware_1.verifyToken, authController.layThongTinCaNhan);
-// Lấy danh sách người dùng
-router.get('/users', authController.layDanhSachNguoiDung);
-// Tạo người dùng mới
-router.post('/users', authController.dangKy);
-// Cập nhật người dùng
-router.put('/users/:id', authController.suaNguoiDung);
-// Xóa người dùng
-router.delete('/users/:id', authController.xoaNguoiDung);
+// Lấy danh sách người dùng cho các portal đã đăng nhập
+router.get('/users', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'CHU_SAN', 'NHAN_VIEN'), authController.layDanhSachNguoiDung);
+// Tạo người dùng quản trị / nhân viên
+router.post('/users', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'CHU_SAN'), authController.dangKy);
+// Cập nhật hồ sơ của chính mình hoặc tài khoản được quản lý
+router.put('/users/:id', authMiddleware_1.verifyToken, authController.suaNguoiDung);
+// Xóa tài khoản được quản lý
+router.delete('/users/:id', authMiddleware_1.verifyToken, authController.xoaNguoiDung);
 // Lấy danh sách vai trò (Vai_Tro)
 router.get('/vai-tro', authController.layDanhSachVaiTro);
 // Thêm vai trò mới

@@ -653,6 +653,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const [adminChuSanList, setAdminChuSanList] = useState<any[]>([]);
   const [adminYeuCauChuSan, setAdminYeuCauChuSan] = useState<any[]>([]);
   const [adminYeuCauDatHo, setAdminYeuCauDatHo] = useState<any[]>([]);
+  const [ownerApprovalModal, setOwnerApprovalModal] = useState<any>(null);
+  const [ownerEditModal, setOwnerEditModal] = useState<any>(null);
+  const [claimEditModal, setClaimEditModal] = useState<any>(null);
   const [chuSanCustomers, setChuSanCustomers] = useState<any[]>([]);
   const [customerSearchKeyword, setCustomerSearchKeyword] = useState<string>('');
   const [coSoEditForm, setCoSoEditForm] = useState<any>(null);
@@ -702,25 +705,16 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     qrData: null
   });
 
-  // Cấu hình Ngân Hàng + PayOS riêng từng cơ sở & Ví Đối Soát / Rút Tiền (Cách 1 + Cách 2)
+  // Cấu hình tài khoản ngân hàng và Ví Đối Soát / Rút Tiền
   const [bankList, setBankList] = useState<any[]>([]);
   const [paymentConfigForm, setPaymentConfigForm] = useState<any>({
-    che_do_thanh_toan: 'SAN_THU_HO',
     ty_le_phi_san: 0,
     ten_ngan_hang: '',
     ma_bin_ngan_hang: '',
     so_tai_khoan: '',
-    ten_chu_tai_khoan: '',
-    payos_client_id: '',
-    payos_api_key: '',
-    payos_checksum_key: '',
-    payos_client_id_masked: '',
-    payos_api_key_masked: '',
-    payos_checksum_key_masked: '',
-    da_cau_hinh_payos_rieng: false
+    ten_chu_tai_khoan: ''
   });
   const [isSavingPaymentCfg, setIsSavingPaymentCfg] = useState<boolean>(false);
-  const [isTestingPayOS, setIsTestingPayOS] = useState<boolean>(false);
   const [payoutOverview, setPayoutOverview] = useState<{
     summary: {
       doanh_thu_truc_tiep: number;
@@ -1359,6 +1353,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       loadPaymentAndPayoutData();
     });
 
+    socket.on('owner_claim_updated', () => {
+      if (portalMode === 'ADMIN') loadAllDataFromBackend(false);
+    });
+
     return () => {
       socket.disconnect();
     };
@@ -1525,11 +1523,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             : fetch(`${API_BASE}/co-so/chu-san/khach-hang${ownerQuerySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
         // 21: Danh sách Chủ Sân (Admin)
         portalMode === 'ADMIN'
-          ? fetch(`${API_BASE}/co-so/admin/chu-san`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          ? fetch(`${API_BASE}/co-so/admin/chu-san`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
           : Promise.resolve(null),
         // 22: Yêu cầu xác nhận Chủ Sân (Admin)
         portalMode === 'ADMIN'
-          ? fetch(`${API_BASE}/co-so/yeu-cau-chu-san`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          ? fetch(`${API_BASE}/co-so/yeu-cau-chu-san`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
           : Promise.resolve(null),
         // 23: Yêu cầu đặt hộ từ Bản Đồ (Admin)
         portalMode === 'ADMIN'
@@ -1678,7 +1676,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         setAdminYeuCauDatHo(res23.value.data);
       }
 
-      // Đồng bộ Ngân Hàng + PayOS riêng + Đối soát Chủ Sân (Cách 1 + Cách 2)
+      // Đồng bộ tài khoản ngân hàng và đối soát Chủ Sân
       await loadPaymentAndPayoutData(activeCoSoId, activeChuSanId);
       if (portalMode === 'ADMIN') {
         await loadPackageAdminData();
@@ -1744,9 +1742,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         setPaymentConfigForm((prev: any) => ({
           ...prev,
           ...cfgRes.data,
-          payos_client_id: '',
-          payos_api_key: '',
-          payos_checksum_key: ''
+          che_do_thanh_toan: 'SAN_THU_HO'
         }));
       } else if (portalMode === 'ADMIN' && cfgRes?.success && Array.isArray(cfgRes.data)) {
         setAdminCoSoPayConfigs(cfgRes.data);
@@ -5581,8 +5577,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     id: number,
     trang_thai: 'DA_DUYET' | 'TU_CHOI',
     ma_goi_dich_vu?: number,
-    so_thang: number = 1
-  ) => {
+    so_thang: number = 1,
+    credentials?: { ten_dang_nhap: string; mat_khau: string }
+  ): Promise<boolean> => {
     try {
       const isTrial30 = so_thang === -30;
       const res = await fetch(`${API_BASE}/co-so/yeu-cau-chu-san/${id}`, {
@@ -5594,25 +5591,159 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             ? isTrial30
               ? { ma_goi_dich_vu, so_thang: 0, so_ngay_dung_thu: 30 }
               : { ma_goi_dich_vu, so_thang }
-            : {})
+            : {}),
+          ...(trang_thai === 'DA_DUYET' && credentials ? credentials : {})
         })
       });
       const data = await res.json();
       if (data.success) {
         setToastMessage({
           type: 'success',
-          message: trang_thai === 'DA_DUYET'
-            ? (isTrial30
-                ? '✅ Đã duyệt yêu cầu Chủ sân & cấp dùng thử 30 ngày Gói 2 miễn phí!'
-                : '✅ Đã duyệt yêu cầu Chủ sân, gán gói phần mềm cho cơ sở & kích hoạt tài khoản!')
-            : 'Đã từ chối yêu cầu nhận quyền chủ sân.'
+          message: data.message || (trang_thai === 'DA_DUYET'
+            ? '✅ Đã tạo tài khoản chủ sân và kích hoạt gói dịch vụ!'
+            : 'Đã từ chối yêu cầu nhận quyền chủ sân.')
         });
         loadAllDataFromBackend(false);
+        return true;
       } else {
         setToastMessage({ type: 'error', message: data.message || 'Lỗi xử lý yêu cầu' });
+        if (data.accountCreated) {
+          loadAllDataFromBackend(false);
+        }
+        return false;
       }
     } catch (e: any) {
       setToastMessage({ type: 'error', message: e.message });
+      return false;
+    }
+  };
+
+  const submitOwnerApproval = async () => {
+    if (!ownerApprovalModal) return;
+    setOwnerApprovalModal((current: any) => ({ ...current, isSaving: true }));
+    const success = await handleApproveClaimOwner(
+      ownerApprovalModal.claim.id,
+      'DA_DUYET',
+      ownerApprovalModal.ma_goi_dich_vu,
+      ownerApprovalModal.so_thang,
+      {
+        ten_dang_nhap: ownerApprovalModal.ten_dang_nhap,
+        mat_khau: ownerApprovalModal.mat_khau
+      }
+    );
+    if (success) {
+      setOwnerApprovalModal(null);
+    } else {
+      setOwnerApprovalModal((current: any) => current ? { ...current, isSaving: false } : null);
+    }
+  };
+
+  const saveOwnerClaim = async () => {
+    if (!claimEditModal) return;
+    setClaimEditModal((current: any) => ({ ...current, isSaving: true }));
+    try {
+      const res = await fetch(`${API_BASE}/co-so/yeu-cau-chu-san/${claimEditModal.id}`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ten_co_so: claimEditModal.ten_co_so,
+          dia_chi: claimEditModal.dia_chi,
+          ho_ten: claimEditModal.ho_ten,
+          so_dien_thoai: claimEditModal.so_dien_thoai,
+          email: claimEditModal.email,
+          ghi_chu_xac_minh: claimEditModal.ghi_chu_xac_minh,
+          ma_goi_dich_vu: Number(claimEditModal.ma_goi_dich_vu),
+          la_dung_thu: claimEditModal.la_dung_thu ? 1 : 0
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Không thể cập nhật yêu cầu.');
+      }
+      setClaimEditModal(null);
+      setToastMessage({ type: 'success', message: data.data?.message || 'Đã cập nhật yêu cầu và đưa về trạng thái chờ duyệt.' });
+      loadAllDataFromBackend(false);
+    } catch (error: any) {
+      setClaimEditModal((current: any) => current ? { ...current, isSaving: false } : null);
+      setToastMessage({ type: 'error', message: error.message || 'Không thể cập nhật yêu cầu.' });
+    }
+  };
+
+  const deleteOwnerClaim = (claim: any) => {
+    openDeleteConfirm(
+      'Xóa yêu cầu Chủ sân?',
+      `Yêu cầu của cơ sở "${claim.ten_co_so}" sẽ bị xóa. Thông tin cơ sở và dữ liệu liên quan không bị xóa.`,
+      `Yêu cầu nhận sân: ${claim.ten_co_so}`,
+      async () => {
+        try {
+          const res = await fetch(`${API_BASE}/co-so/yeu-cau-chu-san/${claim.id}`, {
+          method: 'DELETE',
+          headers: getAuthHeaders()
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Không thể xóa yêu cầu.');
+          }
+          setAdminYeuCauChuSan((current) => current.filter((item) => Number(item.id) !== Number(claim.id)));
+          setToastMessage({ type: 'success', message: data.message || data.data?.message || 'Đã xóa yêu cầu Chủ sân.' });
+          loadAllDataFromBackend(false);
+        } catch (error: any) {
+          setToastMessage({ type: 'error', message: error.message || 'Không thể xóa yêu cầu.' });
+        }
+      }
+    );
+  };
+
+  const deleteOwnerAccount = (owner: any) => {
+    openDeleteConfirm(
+      'Xóa tài khoản Chủ sân?',
+      `Tài khoản "${owner.ten_chu_san}" sẽ bị vô hiệu hóa và biến mất khỏi danh sách. Lịch sử giao dịch và tài khoản khách hàng vẫn được giữ.`,
+      `Tài khoản Chủ sân: ${owner.ten_chu_san}`,
+      async () => {
+        try {
+          const res = await fetch(`${API_BASE}/co-so/admin/chu-san/${owner.ma_chu_san}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Không thể vô hiệu hóa tài khoản Chủ sân.');
+          }
+          setAdminChuSanList((current) => current.filter((item) => Number(item.ma_chu_san) !== Number(owner.ma_chu_san)));
+          setToastMessage({ type: 'success', message: data.message || data.data?.message || 'Đã xóa tài khoản Chủ sân.' });
+          loadAllDataFromBackend(false);
+        } catch (error: any) {
+          setToastMessage({ type: 'error', message: error.message || 'Không thể vô hiệu hóa tài khoản Chủ sân.' });
+        }
+      }
+    );
+  };
+
+  const saveOwnerAccount = async () => {
+    if (!ownerEditModal) return;
+    setOwnerEditModal((current: any) => ({ ...current, isSaving: true }));
+    try {
+      const res = await fetch(`${API_BASE}/co-so/admin/chu-san/${ownerEditModal.ma_chu_san}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ho_ten: ownerEditModal.ten_chu_san,
+          ten_dang_nhap: ownerEditModal.ten_dang_nhap,
+          so_dien_thoai: ownerEditModal.so_dien_thoai,
+          dia_chi: ownerEditModal.dia_chi,
+          mat_khau: ownerEditModal.mat_khau
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Không thể cập nhật tài khoản chủ sân.');
+      }
+      setOwnerEditModal(null);
+      setToastMessage({ type: 'success', message: data.message || 'Đã cập nhật thông tin tài khoản chủ sân.' });
+      loadAllDataFromBackend(false);
+    } catch (error: any) {
+      setOwnerEditModal((current: any) => current ? { ...current, isSaving: false } : null);
+      setToastMessage({ type: 'error', message: error.message || 'Không thể cập nhật tài khoản chủ sân.' });
     }
   };
 
@@ -5710,7 +5841,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     }
   };
 
-  // Lưu cấu hình Ngân hàng & PayOS riêng của Cơ sở (Chủ sân)
+  // Lưu tài khoản ngân hàng nhận tiền của cơ sở
   const handleSavePaymentConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetCoSoId = paymentConfigForm?.ma_co_so || selectedOwnerCoSoId || coSoEditForm?.id;
@@ -5724,14 +5855,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         method: 'PUT',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-          che_do_thanh_toan: paymentConfigForm.che_do_thanh_toan,
+          che_do_thanh_toan: 'SAN_THU_HO',
           ten_ngan_hang: paymentConfigForm.ten_ngan_hang,
           ma_bin_ngan_hang: paymentConfigForm.ma_bin_ngan_hang,
           so_tai_khoan: paymentConfigForm.so_tai_khoan,
-          ten_chu_tai_khoan: paymentConfigForm.ten_chu_tai_khoan,
-          payos_client_id: paymentConfigForm.payos_client_id || undefined,
-          payos_api_key: paymentConfigForm.payos_api_key || undefined,
-          payos_checksum_key: paymentConfigForm.payos_checksum_key || undefined
+          ten_chu_tai_khoan: paymentConfigForm.ten_chu_tai_khoan
         })
       });
       const data = await res.json();
@@ -5745,34 +5873,6 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       setToastMessage({ type: 'error', message: err.message });
     } finally {
       setIsSavingPaymentCfg(false);
-    }
-  };
-
-  // Kiểm tra kết nối PayOS riêng (Chủ sân)
-  const handleTestPayOSConnection = async () => {
-    const targetCoSoId = paymentConfigForm?.ma_co_so || selectedOwnerCoSoId || coSoEditForm?.id;
-    if (!targetCoSoId) return;
-    setIsTestingPayOS(true);
-    try {
-      const res = await fetch(`${API_BASE}/thanh-toan/cau-hinh-co-so/${targetCoSoId}/kiem-tra-payos`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          payos_client_id: paymentConfigForm.payos_client_id || undefined,
-          payos_api_key: paymentConfigForm.payos_api_key || undefined,
-          payos_checksum_key: paymentConfigForm.payos_checksum_key || undefined
-        })
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setToastMessage({ type: 'success', message: `✅ ${data.message} (${data.data?.accountName || ''})` });
-      } else {
-        setToastMessage({ type: 'error', message: data.message || 'Kiểm tra kết nối PayOS thất bại.' });
-      }
-    } catch (err: any) {
-      setToastMessage({ type: 'error', message: err.message });
-    } finally {
-      setIsTestingPayOS(false);
     }
   };
 
@@ -6170,32 +6270,6 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 <img src="/logo-bird-transparent.png" alt="Logo" className="w-4 h-4 object-contain inline-block" />
                 <span className="hidden sm:inline">SPORT 247</span>
               </div>
-              <ChevronRight className={`w-4 h-4 hidden md:block shrink-0 ${isDarkMode ? 'text-slate-500' : 'text-slate-600'}`} />
-              <h2 className={`text-xs sm:text-sm md:text-base font-black tracking-tight truncate min-w-0 ${isDarkMode ? 'text-white' : 'text-[#0f172a]'}`}>
-                {activeTab === 'OVERVIEW' && (portalMode === 'CHU_SAN' ? 'Tổng Quan Kinh Doanh Sân' : 'Dashboard Tổng Quan Sàn')}
-                {activeTab === 'CHU_SAN_CO_SO' && 'Quản Lý Chủ Sân & Duyệt Yêu Cầu'}
-                {activeTab === 'GOI_DICH_VU' && 'Quản Lý Gói Phần Mềm Chủ Sân'}
-                {activeTab === 'CO_SO_CUA_TOI' && 'Thông Tin Cơ Sở Thể Thao Của Tôi'}
-                {activeTab === 'KHACH_HANG_SAN' && 'Danh Sách Khách Hàng Đặt Sân'}
-                {activeTab === 'BANNER' && 'Quản Lý Banner Quảng Cáo'}
-                {activeTab === 'LIEN_HE' && 'Quản Lý Phản Hồi & Liên Hệ'}
-                {activeTab === 'VOUCHER' && 'Quản Lý Mã Giảm Giá & Voucher'}
-                {activeTab === 'LOAI_TIN_TUC' && 'Quản Lý Loại Tin Tức'}
-                {activeTab === 'TIN_TUC' && 'Quản Lý Tin Tức & Bài Viết'}
-                {activeTab === 'SAN_BONG' && 'Danh Sách Sân'}
-                {activeTab === 'LOAI_SAN_GIA' && 'Danh Sách Loại Sân'}
-                {activeTab === 'DICH_VU' && 'Danh Mục Dịch Vụ'}
-                {activeTab === 'PHIEU_NHAP_KHO' && 'Quản Lý Nhập Kho'}
-                {activeTab === 'DON_DAT_THANH_TOAN' && 'Đơn Đặt Sân & Chi Tiết Thanh Toán'}
-                {activeTab === 'DOI_SOAT_RUT_TIEN' && (portalMode === 'ADMIN' ? 'Chi Trả & Đối Soát Chủ Sân' : 'Ngân Hàng & Ví Rút Tiền')}
-                {activeTab === 'LICH_CO_DINH' && 'Quản Lý Hợp Đồng Lịch Cố Định'}
-                {activeTab === 'HOAN_TIEN' && 'Hủy Sân và Đổi Sân'}
-                {activeTab === 'KHUNG_GIO' && 'Bảng Khung Giờ Hoạt Động'}
-                {activeTab === 'NGUOI_DUNG' && 'Danh Sách Người Dùng'}
-                {activeTab === 'VAI_TRO' && 'Phân Quyền & Vai Trò'}
-                {activeTab === 'CHUC_NANG' && 'Quản Lý Bật / Tắt Chức Năng Hệ Thống'}
-                {activeTab === 'OPENAPI' && 'Tài Liệu API Toàn Bộ Dự Án'}
-              </h2>
             </div>
 
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
@@ -6406,16 +6480,23 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           <tr><td colSpan={7} className="p-6 text-center text-slate-400">Chưa có yêu cầu nhận quyền chủ sân nào.</td></tr>
                         ) : adminYeuCauChuSan.map((yc) => {
                           const pkg2 = goiDichVuList.find((g: any) => g.ma_goi === 'GOI_2_TIEU_CHUAN') || goiDichVuList[1] || goiDichVuList[0];
-                          const defaultPkgId = Number(yc.ma_goi_dich_vu || pkg2?.id || 2);
-                          const defaultDuration = yc.la_dung_thu === false ? 1 : -30;
-                          const selPkg = claimSelectedPackages[yc.id] || { ma_goi_dich_vu: defaultPkgId, so_thang: defaultDuration };
+                          const isTrialRequest = Number(yc.la_dung_thu) === 1;
+                          const defaultPkgId = Number((isTrialRequest ? pkg2?.id : yc.ma_goi_dich_vu) || pkg2?.id || 2);
+                          const selectedPkg = claimSelectedPackages[yc.id] || { ma_goi_dich_vu: defaultPkgId, so_thang: isTrialRequest ? -30 : 1 };
+                          const selPkg = isTrialRequest
+                            ? { ma_goi_dich_vu: defaultPkgId, so_thang: -30 }
+                            : selectedPkg;
                           return (
                           <tr key={yc.id} className="hover:bg-emerald-500/5">
                             <td className="p-3 font-bold">{yc.ten_co_so}<div className="text-[11px] text-slate-400 font-normal">{yc.tinh_thanh}</div></td>
                             <td className="p-3 font-bold">{yc.ho_ten}</td>
                             <td className="p-3">{yc.so_dien_thoai}<div className="text-[11px] text-slate-400">{yc.email}</div></td>
                             <td className="p-3">
-                              {yc.ten_goi ? (
+                              {isTrialRequest ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-500 font-black text-[11px]">
+                                  <Crown className="w-3 h-3" /> Gói 2 - Dùng thử 30 ngày
+                                </span>
+                              ) : yc.ten_goi ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-500 font-black text-[11px]">
                                   <Crown className="w-3 h-3" /> {yc.ten_goi}
                                 </span>
@@ -6429,11 +6510,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                 yc.trang_thai === 'DA_DUYET' ? 'bg-emerald-500/20 text-emerald-400' :
                                 yc.trang_thai === 'TU_CHOI' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/20 text-amber-400'
                               }`}>{yc.trang_thai}</span>
+                              {yc.ten_dang_nhap_chu_san && <div className="mt-1 text-[10px] text-slate-400">Tài khoản: {yc.ten_dang_nhap_chu_san}</div>}
                             </td>
                             <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
                               {yc.trang_thai === 'CHO_DUYET' && (
                                 <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                                  {goiDichVuList.length > 0 && (
+                                  {!isTrialRequest && goiDichVuList.length > 0 && (
                                     <select
                                       value={selPkg.ma_goi_dich_vu}
                                       onChange={(e) => setClaimSelectedPackages((p) => ({
@@ -6447,27 +6530,63 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                       ))}
                                     </select>
                                   )}
-                                  <select
-                                    value={selPkg.so_thang}
-                                    onChange={(e) => setClaimSelectedPackages((p) => ({
-                                      ...p,
-                                      [yc.id]: { ...selPkg, so_thang: Number(e.target.value) }
-                                    }))}
-                                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
+                                  {!isTrialRequest && (
+                                    <select
+                                      value={selPkg.so_thang}
+                                      onChange={(e) => setClaimSelectedPackages((p) => ({
+                                        ...p,
+                                        [yc.id]: { ...selPkg, so_thang: Number(e.target.value) }
+                                      }))}
+                                      className={`px-2 py-1 rounded-lg border text-[11px] font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
+                                    >
+                                      <option value={1}>1 tháng</option>
+                                      <option value={3}>3 tháng</option>
+                                      <option value={6}>6 tháng</option>
+                                      <option value={12}>12 tháng</option>
+                                      <option value={0}>Vĩnh viễn</option>
+                                    </select>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setOwnerApprovalModal({
+                                      claim: yc,
+                                      ma_goi_dich_vu: selPkg.ma_goi_dich_vu,
+                                      so_thang: selPkg.so_thang,
+                                      ten_dang_nhap: '',
+                                      mat_khau: '',
+                                      isSaving: false
+                                    })}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
                                   >
-                                    <option value={-30}>Dùng thử 30 ngày (0đ)</option>
-                                    <option value={1}>1 tháng</option>
-                                    <option value={3}>3 tháng</option>
-                                    <option value={6}>6 tháng</option>
-                                    <option value={12}>12 tháng</option>
-                                    <option value={0}>Vĩnh viễn</option>
-                                  </select>
-                                  <button onClick={() => handleApproveClaimOwner(yc.id, 'DA_DUYET', selPkg.ma_goi_dich_vu, selPkg.so_thang)} className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">
-                                    {selPkg.so_thang === -30 ? 'Duyệt & Cấp Dùng Thử' : 'Duyệt & Gán Gói'}
+                                    {isTrialRequest ? 'Duyệt & Cấp Gói 2 (30 ngày)' : 'Duyệt & Gán Gói'}
                                   </button>
                                   <button onClick={() => handleApproveClaimOwner(yc.id, 'TU_CHOI')} className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer">Từ chối</button>
                                 </div>
                               )}
+                              {yc.trang_thai !== 'DA_DUYET' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setClaimEditModal({
+                                      ...yc,
+                                      la_dung_thu: Number(yc.la_dung_thu) === 1,
+                                      ma_goi_dich_vu: Number(yc.ma_goi_dich_vu || pkg2?.id || 0),
+                                      isSaving: false
+                                    })}
+                                    className={`px-2 py-1 rounded-lg font-bold inline-flex items-center gap-1 ${isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-blue-300' : 'bg-slate-100 hover:bg-slate-200 text-blue-700'}`}
+                                  >
+                                    <Edit2 className="w-3 h-3" /> Xem / sửa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteOwnerClaim(yc)}
+                                    className="px-2 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white font-bold inline-flex items-center gap-1"
+                                  >
+                                    <Trash2 className="w-3 h-3" /> Xóa
+                                  </button>
+                                </>
+                              )}
+                              </div>
                             </td>
                           </tr>
                           );
@@ -6525,8 +6644,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   <div className="p-4 border-b border-slate-800/40 flex items-center justify-between">
                     <h3 className="text-sm font-black flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                      Danh Sách Đối Tác Chủ Sân Thuê Dịch Vụ
+                      Danh Sách Tài Khoản Chủ Sân
                     </h3>
+                    <span className="text-[11px] text-slate-400">Xóa sẽ vô hiệu hóa cơ sở; lịch sử giao dịch và tài khoản khách vẫn được giữ.</span>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
@@ -6537,22 +6657,245 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           <th className="p-3 font-black">Vai trò</th>
                           <th className="p-3 font-black">Số cơ sở / sân</th>
                           <th className="p-3 font-black text-right">Tổng doanh thu</th>
+                          <th className="p-3 font-black text-right">Thao tác</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/40">
                         {adminChuSanList.map((cs) => (
                           <tr key={cs.ma_chu_san} className="hover:bg-emerald-500/5">
                             <td className="p-3 font-black">{cs.ten_chu_san}</td>
-                            <td className="p-3">{cs.email}<div className="text-[11px] text-slate-400">{cs.so_dien_thoai}</div></td>
-                            <td className="p-3"><span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-black">{cs.TenVaiTro}</span></td>
+                            <td className="p-3">
+                              {cs.email || '—'}
+                              <div className="text-[11px] text-slate-400">{cs.so_dien_thoai}</div>
+                              <div className="text-[11px] text-slate-400">Đăng nhập: {cs.ten_dang_nhap || '—'}</div>
+                            </td>
+                            <td className="p-3">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${cs.tai_khoan_bi_vo_hieu_hoa ? 'bg-slate-500/15 text-slate-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                                {cs.tai_khoan_bi_vo_hieu_hoa ? 'ĐÃ VÔ HIỆU HÓA' : cs.TenVaiTro}
+                              </span>
+                            </td>
                             <td className="p-3 font-bold">{cs.so_luong_co_so} cơ sở • {cs.so_luong_san} sân</td>
                             <td className="p-3 text-right font-black text-emerald-400">{Number(cs.tong_doanh_thu || 0).toLocaleString('vi-VN')} đ</td>
+                            <td className="p-3 text-right whitespace-nowrap">
+                              {!cs.tai_khoan_bi_vo_hieu_hoa && String(cs.TenVaiTro || '').toUpperCase() === 'CHU_SAN' && (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setOwnerEditModal({
+                                      ...cs,
+                                      mat_khau: '',
+                                      isSaving: false
+                                    })}
+                                    className={`px-2 py-1 rounded-lg font-bold inline-flex items-center gap-1 ${isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-blue-300' : 'bg-slate-100 hover:bg-slate-200 text-blue-700'}`}
+                                  >
+                                    <Edit2 className="w-3 h-3" /> Sửa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteOwnerAccount(cs)}
+                                    className="px-2 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white font-bold inline-flex items-center gap-1"
+                                  >
+                                    <Trash2 className="w-3 h-3" /> Xóa
+                                  </button>
+                                </div>
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                 </div>
+
+                {ownerApprovalModal && (
+                  <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        submitOwnerApproval();
+                      }}
+                      className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <h3 className="text-lg font-black">Duyệt và tạo tài khoản Chủ sân</h3>
+                          <p className="text-xs text-slate-400 mt-1">{ownerApprovalModal.claim.ten_co_so}</p>
+                        </div>
+                        <button type="button" disabled={ownerApprovalModal.isSaving} onClick={() => setOwnerApprovalModal(null)} className="p-2 rounded-lg hover:bg-slate-700/50">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className={`rounded-xl border p-3 text-xs ${isDarkMode ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-200' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
+                        Tài khoản mới độc lập với tài khoản khách. Thông tin đăng nhập sẽ được gửi đến {ownerApprovalModal.claim.email}.
+                        {Number(ownerApprovalModal.claim.la_dung_thu) === 1 && <div className="mt-1 font-bold">Gói 2 dùng thử 30 ngày.</div>}
+                      </div>
+                      <label className="block text-xs font-bold space-y-1.5">
+                        <span>Tên đăng nhập *</span>
+                        <input
+                          required
+                          minLength={4}
+                          maxLength={100}
+                          pattern="[A-Za-z0-9._-]{4,100}"
+                          autoComplete="off"
+                          value={ownerApprovalModal.ten_dang_nhap}
+                          onChange={(event) => setOwnerApprovalModal((current: any) => ({ ...current, ten_dang_nhap: event.target.value }))}
+                          className={`w-full px-3 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                          placeholder="Chỉ dùng chữ, số, dấu chấm, gạch dưới hoặc gạch ngang"
+                        />
+                      </label>
+                      <label className="block text-xs font-bold space-y-1.5">
+                        <span>Mật khẩu ban đầu *</span>
+                        <input
+                          required
+                          minLength={8}
+                          maxLength={72}
+                          autoComplete="new-password"
+                          type="password"
+                          value={ownerApprovalModal.mat_khau}
+                          onChange={(event) => setOwnerApprovalModal((current: any) => ({ ...current, mat_khau: event.target.value }))}
+                          className={`w-full px-3 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                          placeholder="Tối thiểu 8 ký tự"
+                        />
+                      </label>
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button type="button" disabled={ownerApprovalModal.isSaving} onClick={() => setOwnerApprovalModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-600/20 hover:bg-slate-600/30">
+                          Hủy
+                        </button>
+                        <button type="submit" disabled={ownerApprovalModal.isSaving} className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50">
+                          {ownerApprovalModal.isSaving ? 'Đang tạo tài khoản...' : 'Duyệt và gửi Gmail'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {claimEditModal && (
+                  <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        saveOwnerClaim();
+                      }}
+                      className={`w-full max-w-2xl my-auto rounded-2xl border p-5 shadow-2xl space-y-3 ${isDarkMode ? 'bg-[#0b132b] border-blue-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <h3 className="text-lg font-black">Chi tiết / sửa yêu cầu Chủ sân</h3>
+                          <p className="text-xs text-slate-400 mt-1">Sau khi lưu, yêu cầu sẽ trở lại trạng thái chờ duyệt.</p>
+                        </div>
+                        <button type="button" disabled={claimEditModal.isSaving} onClick={() => setClaimEditModal(null)} className="p-2 rounded-lg hover:bg-slate-700/50">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        {[
+                          ['ten_co_so', 'Tên cơ sở'],
+                          ['dia_chi', 'Địa chỉ cơ sở'],
+                          ['ho_ten', 'Họ tên người đăng ký'],
+                          ['so_dien_thoai', 'Số điện thoại'],
+                          ['email', 'Email nhận tài khoản']
+                        ].map(([field, label]) => (
+                          <label key={field} className="font-bold space-y-1.5">
+                            <span>{label} *</span>
+                            <input
+                              required
+                              type={field === 'email' ? 'email' : 'text'}
+                              value={claimEditModal[field] || ''}
+                              onChange={(event) => setClaimEditModal((current: any) => ({ ...current, [field]: event.target.value }))}
+                              className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                            />
+                          </label>
+                        ))}
+                        <label className="font-bold space-y-1.5">
+                          <span>Gói dịch vụ</span>
+                          <select
+                            disabled={claimEditModal.la_dung_thu}
+                            value={claimEditModal.ma_goi_dich_vu}
+                            onChange={(event) => setClaimEditModal((current: any) => ({ ...current, ma_goi_dich_vu: Number(event.target.value) }))}
+                            className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                          >
+                            {goiDichVuList.map((item) => <option key={item.id} value={item.id}>{item.ten_goi}</option>)}
+                          </select>
+                        </label>
+                        <label className="sm:col-span-2 flex items-center gap-2 font-bold">
+                          <input
+                            type="checkbox"
+                            checked={claimEditModal.la_dung_thu}
+                            onChange={(event) => setClaimEditModal((current: any) => ({ ...current, la_dung_thu: event.target.checked }))}
+                          />
+                          Dùng thử Gói 2 trong 30 ngày
+                        </label>
+                        <label className="sm:col-span-2 font-bold space-y-1.5">
+                          <span>Thông tin xác minh</span>
+                          <textarea
+                            rows={3}
+                            maxLength={500}
+                            value={claimEditModal.ghi_chu_xac_minh || ''}
+                            onChange={(event) => setClaimEditModal((current: any) => ({ ...current, ghi_chu_xac_minh: event.target.value }))}
+                            className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                          />
+                        </label>
+                      </div>
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button type="button" disabled={claimEditModal.isSaving} onClick={() => setClaimEditModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-600/20 hover:bg-slate-600/30">
+                          Đóng
+                        </button>
+                        <button type="submit" disabled={claimEditModal.isSaving} className="px-4 py-2 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50">
+                          {claimEditModal.isSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {ownerEditModal && (
+                  <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        saveOwnerAccount();
+                      }}
+                      className={`w-full max-w-lg my-auto rounded-2xl border p-5 shadow-2xl space-y-3 ${isDarkMode ? 'bg-[#0b132b] border-blue-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <h3 className="text-lg font-black">Sửa tài khoản Chủ sân</h3>
+                          <p className="text-xs text-slate-400 mt-1">Để trống mật khẩu mới nếu không muốn đổi.</p>
+                        </div>
+                        <button type="button" disabled={ownerEditModal.isSaving} onClick={() => setOwnerEditModal(null)} className="p-2 rounded-lg hover:bg-slate-700/50">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <label className="block text-xs font-bold space-y-1.5">
+                        <span>Họ tên *</span>
+                        <input required value={ownerEditModal.ten_chu_san || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, ten_chu_san: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                      </label>
+                      <label className="block text-xs font-bold space-y-1.5">
+                        <span>Tên đăng nhập *</span>
+                        <input required minLength={4} maxLength={100} pattern="[A-Za-z0-9._-]{4,100}" value={ownerEditModal.ten_dang_nhap || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, ten_dang_nhap: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label className="block text-xs font-bold space-y-1.5">
+                          <span>Số điện thoại</span>
+                          <input value={ownerEditModal.so_dien_thoai || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, so_dien_thoai: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                        </label>
+                        <label className="block text-xs font-bold space-y-1.5">
+                          <span>Địa chỉ</span>
+                          <input value={ownerEditModal.dia_chi || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, dia_chi: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                        </label>
+                      </div>
+                      <label className="block text-xs font-bold space-y-1.5">
+                        <span>Mật khẩu mới</span>
+                        <input type="password" minLength={8} maxLength={72} autoComplete="new-password" value={ownerEditModal.mat_khau || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, mat_khau: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                      </label>
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button type="button" disabled={ownerEditModal.isSaving} onClick={() => setOwnerEditModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-600/20 hover:bg-slate-600/30">Hủy</button>
+                        <button type="submit" disabled={ownerEditModal.isSaving} className="px-4 py-2 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50">{ownerEditModal.isSaving ? 'Đang lưu...' : 'Lưu tài khoản'}</button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
               </div>
             )}
 
@@ -7240,7 +7583,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             )}
 
             {/* =================================================================
-                TAB TÀI CHÍNH ĐA CHỦ SÂN: NGÂN HÀNG & PAYOS RIÊNG + ĐỐI SOÁT RÚT TIỀN
+                TAB TÀI CHÍNH CHỦ SÂN: TÀI KHOẢN NGÂN HÀNG & ĐỐI SOÁT RÚT TIỀN
                 ================================================================= */}
             {activeTab === 'DOI_SOAT_RUT_TIEN' && (
               <div className="space-y-6 animate-fade-in">
@@ -7249,7 +7592,6 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   <div className={`p-4 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-[#0b132b] border-blue-900/40' : 'bg-white border-slate-200'}`}>
                     <div className="text-[11px] font-black uppercase text-blue-400">Tiền Về Trực Tiếp Chủ Sân</div>
                     <div className="text-xl font-black mt-1">{Number(payoutOverview.summary.doanh_thu_truc_tiep || 0).toLocaleString('vi-VN')} đ</div>
-                    <div className="text-[11px] text-slate-400 mt-1">PayOS riêng & thu tiền mặt tại sân</div>
                   </div>
                   <div className={`p-4 rounded-2xl border shadow-lg ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
                     <div className="text-[11px] font-black uppercase text-emerald-400">Số Dư Thu Hộ Khả Dụng</div>
@@ -7284,52 +7626,20 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <form onSubmit={handleSavePaymentConfig} className={`lg:col-span-7 rounded-2xl border p-6 shadow-xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
                       <div className="border-b border-slate-800/40 pb-3">
                         <h3 className="text-base font-black flex items-center gap-2">
-                          <CreditCard className="w-5 h-5 text-emerald-500" /> Tài Khoản Ngân Hàng & Chế Độ Nhận Tiền Online
+                          <CreditCard className="w-5 h-5 text-emerald-500" /> Tài Khoản Ngân Hàng Nhận Tiền
                         </h3>
                         <p className="text-xs text-slate-400 mt-0.5">
-                          Kết hợp Cách 1 (Sàn thu hộ & rút tiền về STK) và Cách 2 (PayOS riêng tiền về thẳng ngân hàng của bạn).
+                          Thanh toán online được thu hộ qua Sport247; số dư có thể rút về tài khoản ngân hàng bên dưới.
                         </p>
                       </div>
 
-                      {/* Chọn chế độ Cách 1 / Cách 2 */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setPaymentConfigForm((p: any) => ({ ...p, che_do_thanh_toan: 'SAN_THU_HO' }))}
-                          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                            paymentConfigForm.che_do_thanh_toan !== 'PAYOS_RIENG'
-                              ? 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40'
-                              : isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
-                          }`}
-                        >
-                          <div className="font-black text-emerald-400 flex items-center justify-between">
-                            <span>🛡️ Cách 1: Sàn Sport247 Thu Hộ</span>
-                            {paymentConfigForm.che_do_thanh_toan !== 'PAYOS_RIENG' && <CheckCircle2 className="w-4 h-4" />}
-                          </div>
-                          <p className="text-[11px] text-slate-400 mt-1">
-                            Dùng bất kỳ ngân hàng VN nào. Khách quét QR của Sàn, tiền cộng vào ví để bạn rút về STK bên dưới.
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPaymentConfigForm((p: any) => ({ ...p, che_do_thanh_toan: 'PAYOS_RIENG' }))}
-                          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                            paymentConfigForm.che_do_thanh_toan === 'PAYOS_RIENG'
-                              ? 'border-blue-500 bg-blue-500/15 ring-1 ring-blue-500/40'
-                              : isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-slate-50'
-                          }`}
-                        >
-                          <div className="font-black text-blue-400 flex items-center justify-between">
-                            <span>⚡ Cách 2: PayOS Riêng (Về Thẳng TK)</span>
-                            {paymentConfigForm.che_do_thanh_toan === 'PAYOS_RIENG' && <CheckCircle2 className="w-4 h-4" />}
-                          </div>
-                          <p className="text-[11px] text-slate-400 mt-1">
-                            Khách quét QR chuyển thẳng vào tài khoản ngân hàng liên kết PayOS riêng của cơ sở, tự động duyệt 100%.
-                          </p>
-                        </button>
+                      <div className={`rounded-2xl border p-3.5 text-xs ${isDarkMode ? 'bg-emerald-950/20 border-emerald-800/40' : 'bg-emerald-50 border-emerald-200'}`}>
+                        <div className="font-black text-emerald-400">🛡️ Thanh toán trực tuyến qua Sport247</div>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Khách thanh toán qua cổng thu hộ của Sàn. Tiền được ghi nhận vào ví thu hộ để Chủ sân gửi yêu cầu rút.
+                        </p>
                       </div>
 
-                      {/* Thông tin ngân hàng nhận tiền (Dùng cho cả rút tiền Cách 1 & hiển thị tên ngân hàng Cách 2) */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                         <div className="sm:col-span-2">
                           <label className="block font-bold mb-1">Ngân hàng nhận tiền *</label>
@@ -7376,67 +7686,6 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         </div>
                       </div>
 
-                      {/* Cấu hình PayOS riêng khi chọn Cách 2 */}
-                      {paymentConfigForm.che_do_thanh_toan === 'PAYOS_RIENG' && (
-                        <div className={`p-4 rounded-2xl border space-y-3 text-xs ${isDarkMode ? 'bg-blue-950/20 border-blue-800/40' : 'bg-blue-50 border-blue-200'}`}>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-blue-400">🔑 Khóa API PayOS Riêng Của Cơ Sở</span>
-                            {paymentConfigForm.da_cau_hinh_payos_rieng && (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-black">
-                                ✅ Đã lưu khóa ({paymentConfigForm.payos_client_id_masked})
-                              </span>
-                            )}
-                          </div>
-                          <div>
-                            <label className="block font-bold mb-1">PayOS Client ID</label>
-                            <input
-                              type="text"
-                              value={paymentConfigForm.payos_client_id || ''}
-                              onChange={(e) => setPaymentConfigForm((p: any) => ({ ...p, payos_client_id: e.target.value }))}
-                              placeholder={paymentConfigForm.payos_client_id_masked || 'Nhập Client ID từ my.payos.vn'}
-                              className={`w-full px-3 py-2 rounded-xl border font-mono outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
-                            />
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block font-bold mb-1">PayOS API Key</label>
-                              <input
-                                type="password"
-                                value={paymentConfigForm.payos_api_key || ''}
-                                onChange={(e) => setPaymentConfigForm((p: any) => ({ ...p, payos_api_key: e.target.value }))}
-                                placeholder={paymentConfigForm.payos_api_key_masked || 'Nhập API Key'}
-                                className={`w-full px-3 py-2 rounded-xl border font-mono outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
-                              />
-                            </div>
-                            <div>
-                              <label className="block font-bold mb-1">PayOS Checksum Key</label>
-                              <input
-                                type="password"
-                                value={paymentConfigForm.payos_checksum_key || ''}
-                                onChange={(e) => setPaymentConfigForm((p: any) => ({ ...p, payos_checksum_key: e.target.value }))}
-                                placeholder={paymentConfigForm.payos_checksum_key_masked || 'Nhập Checksum Key'}
-                                className={`w-full px-3 py-2 rounded-xl border font-mono outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
-                              />
-                            </div>
-                          </div>
-                          <div className="text-[11px] text-slate-400">
-                            Webhook URL dán vào my.payos.vn:{' '}
-                            <code className="px-1.5 py-0.5 rounded bg-slate-900 text-emerald-400 select-all">
-                              {`${API_BASE}/thanh-toan/payos/webhook/${paymentConfigForm.ma_co_so || selectedOwnerCoSoId || ''}`}
-                            </code>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleTestPayOSConnection}
-                            disabled={isTestingPayOS}
-                            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Zap className="w-3.5 h-3.5" />
-                            <span>{isTestingPayOS ? 'Đang kiểm tra...' : 'Kiểm Tra Kết Nối PayOS'}</span>
-                          </button>
-                        </div>
-                      )}
-
                       <div className="flex justify-end pt-2">
                         <button
                           type="submit"
@@ -7444,7 +7693,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer"
                         >
                           <Save className="w-4 h-4" />
-                          <span>{isSavingPaymentCfg ? 'Đang lưu...' : 'Lưu Cấu Hình Ngân Hàng & Thanh Toán'}</span>
+                          <span>{isSavingPaymentCfg ? 'Đang lưu...' : 'Lưu Tài Khoản Ngân Hàng'}</span>
                         </button>
                       </div>
                     </form>
@@ -7526,7 +7775,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           <tr key={yc.id} className="hover:bg-emerald-500/5">
                             <td className="p-3">
                               <div className="font-black">#YCRT-{yc.id}</div>
-                              <div className="text-[11px] text-slate-400">{yc.ngay_tao ? new Date(yc.ngay_tao).toLocaleString('vi-VN') : ''}</div>
+                              <div className="text-[11px] text-slate-400">{yc.ngay_tao ? new Date(yc.ngay_tao).toLocaleDateString('vi-VN') : ''}</div>
                             </td>
                             <td className="p-3">
                               <div className="font-bold">{yc.ten_chu_san || `Chủ sân #${yc.ma_chu_san}`}</div>
@@ -7586,7 +7835,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
                     <div className="p-4 border-b border-slate-800/40">
                       <h3 className="text-sm font-black">Cấu Hình Kênh Nhận Tiền & Ngân Hàng Các Cơ Sở Đối Tác</h3>
-                      <p className="text-xs text-slate-400">Theo dõi cơ sở nào đang thu hộ qua Sàn hoặc dùng PayOS riêng và điều chỉnh % phí sàn</p>
+                      <p className="text-xs text-slate-400">Theo dõi tài khoản ngân hàng nhận tiền và điều chỉnh % phí sàn cho từng cơ sở</p>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
@@ -7609,13 +7858,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               <td className="p-3">{cfg.ten_chu_san || '—'}</td>
                               <td className="p-3">
                                 <span className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
-                                  cfg.che_do_thanh_toan === 'PAYOS_RIENG' && cfg.da_cau_hinh_payos_rieng
-                                    ? 'bg-blue-500/20 text-blue-400'
+                                  cfg.che_do_thanh_toan === 'PAYOS_RIENG'
+                                    ? 'bg-amber-500/20 text-amber-400'
                                     : 'bg-emerald-500/20 text-emerald-400'
                                 }`}>
-                                  {cfg.che_do_thanh_toan === 'PAYOS_RIENG' && cfg.da_cau_hinh_payos_rieng
-                                    ? '⚡ PayOS Riêng (Về thẳng TK)'
-                                    : '🛡️ Thu Hộ Sàn (Cách 1)'}
+                                  {cfg.che_do_thanh_toan === 'PAYOS_RIENG'
+                                    ? '⚠️ PayOS riêng cũ (đã ngừng)'
+                                    : '🛡️ Thu Hộ Sàn'}
                                 </span>
                               </td>
                               <td className="p-3">

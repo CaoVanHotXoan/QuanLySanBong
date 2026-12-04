@@ -49,7 +49,7 @@ export default function Login({
   const [internalIsOpen, setInternalIsOpen] = useState<boolean>(false);
   const isOpen = isControlled ? Boolean(isOpenProp ?? isOpenControlled) : internalIsOpen;
 
-  // Trạng thái hiển thị Modal riêng biệt dành cho Quản trị viên / Nhân viên
+  // Trạng thái hiển thị Modal dùng chung cho Quản trị viên, Nhân viên và Chủ sân.
   const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
 
   // Trạng thái đang gửi yêu cầu lên Backend (Loading spinner)
@@ -165,7 +165,8 @@ export default function Login({
         const userFromDb: AuthUser = {
           id: data.data.id,
           ho_ten: data.data.ho_ten,
-          email: data.data.email,
+          ten_dang_nhap: data.data.ten_dang_nhap || "",
+          email: data.data.email || "",
           so_dien_thoai: data.data.so_dien_thoai || "",
           dia_chi: data.data.dia_chi || "",
           diaChi: data.data.dia_chi || "",
@@ -253,9 +254,9 @@ export default function Login({
         return;
       }
 
-      // Kiểm tra chặn tài khoản Khách hàng ở Cổng Quản trị
+      // Cổng quản trị dùng chung cho Admin, nhân viên và chủ sân.
       const userRoleUpper = (data.data?.vai_tro || data.data?.TenVaiTro || "").toUpperCase();
-      if (userRoleUpper !== "ADMIN" && userRoleUpper !== "QUAN_TRI" && userRoleUpper !== "NHAN_VIEN") {
+      if (userRoleUpper !== "ADMIN" && userRoleUpper !== "QUAN_TRI" && userRoleUpper !== "NHAN_VIEN" && userRoleUpper !== "CHU_SAN") {
         setErrorMessage("Thông tin đăng nhập không hợp lệ");
         setIsLoading(false);
         return;
@@ -363,7 +364,7 @@ export default function Login({
                 <div>
                   <span className="admin-header-badge">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    CỔNG QUẢN TRỊ HỆ THỐNG
+                    CỔNG QUẢN TRỊ / CHỦ SÂN
                   </span>
                 </div>
                 <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#274F9D]/30 to-[#E0B341]/25 border border-[#E0B341]/40 text-[#E0B341] mb-2 shadow-lg shadow-[#E0B341]/20">
@@ -371,7 +372,7 @@ export default function Login({
                 </div>
                 <h2 className="login-title text-white">Đăng Nhập Quản Trị</h2>
                 <p className="login-subtitle">
-                  Dành riêng cho Ban Quản trị & Nhân viên vận hành Sport247
+                  Dành cho Ban Quản trị, Nhân viên và Chủ sân Sport247
                 </p>
               </div>
 
@@ -394,7 +395,7 @@ export default function Login({
                 <div className="login-input-group">
                   <label className="login-label" htmlFor="admin-email-input">
                     <Mail className="w-3.5 h-3.5 text-[#5B90DD]" />
-                    <span>Tài khoản / Email Quản trị <span className="text-rose-500">*</span></span>
+                    <span>Tên đăng nhập / Email <span className="text-rose-500">*</span></span>
                   </label>
                   <input
                     id="admin-email-input"
@@ -571,7 +572,7 @@ export default function Login({
                   className="text-[12px] text-slate-400 hover:text-[#5B90DD] flex items-center gap-1.5 transition-colors py-1 cursor-pointer font-medium group"
                 >
                   <Lock className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#5B90DD] transition-colors" />
-                  <span>Đăng nhập dành cho Quản trị viên / Nhân viên</span>
+                  <span>Đăng nhập dành cho Quản trị viên / Nhân viên / Chủ sân</span>
                 </button>
               </div>
             </div>

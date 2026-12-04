@@ -1754,45 +1754,43 @@ export default function DatSanPage() {
 
         return (
         <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-          <div className={`w-full ${checkoutStep === 'QR' ? 'max-w-4xl' : 'max-w-2xl'} max-h-[92dvh] overflow-y-auto rounded-2xl sm:rounded-3xl border p-4 sm:p-6 shadow-2xl transition-all ${
+          <div className={`w-full ${checkoutStep === 'SUCCESS' ? 'max-w-lg overflow-hidden p-0' : checkoutStep === 'QR' ? 'max-w-4xl overflow-y-auto p-4 sm:p-6' : 'max-w-2xl overflow-y-auto p-4 sm:p-6'} max-h-[92dvh] rounded-2xl sm:rounded-3xl border shadow-2xl transition-all ${
             isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
           }`}>
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800/40 mb-4">
-              <h3 className="text-base sm:text-lg font-black">
-                {checkoutStep === 'FORM'
-                  ? 'Xác Nhận Đặt Sân & Dịch Vụ'
-                  : checkoutStep === 'QR'
-                    ? 'Quét Mã VietQR Thanh Toán'
-                    : 'Đặt Sân Thành Công'}
-              </h3>
-              <div className="flex items-center gap-2 shrink-0">
-                {checkoutStep !== 'SUCCESS' && cart.length > 0 && (
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border ${
-                      holdSecondsLeft <= 120
-                        ? 'bg-rose-500/15 text-rose-400 border-rose-500/40 animate-pulse'
-                        : isDarkMode
-                          ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                          : 'bg-amber-50 text-amber-700 border-amber-300'
-                    }`}
-                    title="Thời gian giữ chỗ còn lại (tối đa 10 phút)"
+            {checkoutStep !== 'SUCCESS' && (
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800/40 mb-4">
+                <h3 className="text-base sm:text-lg font-black">
+                  {checkoutStep === 'FORM' ? 'Xác Nhận Đặt Sân & Dịch Vụ' : 'Quét Mã VietQR Thanh Toán'}
+                </h3>
+                <div className="flex items-center gap-2 shrink-0">
+                  {cart.length > 0 && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border ${
+                        holdSecondsLeft <= 120
+                          ? 'bg-rose-500/15 text-rose-400 border-rose-500/40 animate-pulse'
+                          : isDarkMode
+                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                            : 'bg-amber-50 text-amber-700 border-amber-300'
+                      }`}
+                      title="Thời gian giữ chỗ còn lại (tối đa 10 phút)"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      <span className="font-mono">{holdMins}:{holdSecs}</span>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCheckoutOpen(false);
+                      setPayOSData(null);
+                    }}
+                    className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-800/50 cursor-pointer"
                   >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span className="font-mono">{holdMins}:{holdSecs}</span>
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCheckoutOpen(false);
-                    setPayOSData(null);
-                  }}
-                  className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-800/50 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {checkoutStep === 'FORM' && (
               <div className="space-y-4 text-xs">
@@ -2184,19 +2182,62 @@ export default function DatSanPage() {
             })()}
 
             {checkoutStep === 'SUCCESS' && (
-              <div className="text-center py-6 space-y-3">
-                <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto" />
-                <h4 className="text-xl font-black text-emerald-400">Đặt Sân & Thanh Toán Thành Công!</h4>
-                <p className="text-xs text-slate-400">Lịch đặt của bạn đã được lưu vào hệ thống SQL Server.</p>
+              <div className="relative isolate overflow-hidden px-6 py-10 text-center sm:px-10 sm:py-12">
+                <div className="absolute inset-0 -z-10 bg-gradient-to-br from-emerald-500/10 via-transparent to-sky-500/10" />
+                <div className={`absolute -right-16 -top-20 -z-10 h-48 w-48 rounded-full blur-3xl ${isDarkMode ? 'bg-emerald-500/10' : 'bg-emerald-300/30'}`} />
+                <button
+                  type="button"
+                  aria-label="Đóng"
+                  onClick={() => {
+                    setIsCheckoutOpen(false);
+                    setPayOSData(null);
+                  }}
+                  className={`absolute right-4 top-4 rounded-xl p-2 transition-colors ${
+                    isDarkMode ? 'text-slate-400 hover:bg-white/10 hover:text-white' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                  }`}
+                >
+                  <X className="h-5 w-5" />
+                </button>
+                <div className={`mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full border ${
+                  isDarkMode ? 'border-emerald-400/30 bg-emerald-400/10' : 'border-emerald-200 bg-emerald-50'
+                }`}>
+                  <CheckCircle2 className="h-11 w-11 text-emerald-500" strokeWidth={2.2} />
+                </div>
+                <div className={`mx-auto mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-wider ${
+                  isDarkMode ? 'bg-emerald-400/10 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
+                }`}>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Thanh toán đã xác nhận
+                </div>
+                <h4 className={`text-2xl font-black tracking-tight sm:text-3xl ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                  Đặt sân thành công!
+                </h4>
+                <p className={`mx-auto mt-3 max-w-sm text-sm leading-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                  Lịch đặt của bạn đã được xác nhận. Chúc bạn có một trận đấu thật vui!
+                </p>
+                <div className={`mx-auto mt-6 flex max-w-sm items-center gap-3 rounded-2xl border p-4 text-left ${
+                  isDarkMode ? 'border-slate-700 bg-slate-950/50' : 'border-slate-200 bg-white/80'
+                }`}>
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                    isDarkMode ? 'bg-blue-500/15 text-blue-300' : 'bg-blue-50 text-blue-600'
+                  }`}>
+                    <Calendar className="h-5 w-5" />
+                  </span>
+                  <span>
+                    <span className={`block text-xs font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Trạng thái đặt sân</span>
+                    <span className={`mt-0.5 block text-sm font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Đã xác nhận</span>
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     setIsCheckoutOpen(false);
                     setPayOSData(null);
                   }}
-                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+                  className="mt-7 inline-flex min-w-40 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-black text-white shadow-lg shadow-emerald-900/20 transition-all hover:-translate-y-0.5 hover:bg-emerald-500"
                 >
-                  Đóng
+                  <CheckCircle2 className="h-4 w-4" />
+                  Hoàn tất
                 </button>
               </div>
             )}

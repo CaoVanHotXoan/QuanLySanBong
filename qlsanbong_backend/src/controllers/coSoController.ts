@@ -17,6 +17,8 @@ import { Response } from 'express';
 import { sql, poolPromise } from '../config/db';
 import payOS from '../config/payos';
 import { AuthRequest } from '../types';
+import { hashPassword } from '../services/authService';
+import { sendOwnerAccountCredentialsEmail } from '../services/emailService';
 
 const xuLyHetHanGoiHelper = async (pool: any, maCoSo?: number | null) => {
     try {
@@ -370,6 +372,8 @@ export const guiYeuCauChuSan = async (req: AuthRequest, res: Response) => {
             reqDb.input('la_dung_thu', sql.Bit, la_dung_thu ? 1 : 0);
         }
         const result = await reqDb.execute('sp_GuiYeuCauChuSan');
+        const io = req.app.get('io');
+        if (io) io.emit('owner_claim_updated');
 
         return res.status(201).json({
             success: true,
@@ -414,11 +418,30 @@ export const layDanhSachYeuCauChuSan = async (req: AuthRequest, res: Response) =
  */
 export const duyetYeuCauChuSan = async (req: AuthRequest, res: Response) => {
     try {
-        const { id } = req.params;
-        const { trang_thai, ma_goi_dich_vu, so_thang, so_ngay_dung_thu } = req.body; // 'DA_DUYET' | 'TU_CHOI'
+        const id = Number(req.params.id);
+        const { trang_thai, ma_goi_dich_vu, so_thang, so_ngay_dung_thu, ten_dang_nhap, mat_khau } = req.body || {};
+        if (!Number.isInteger(id) || id <= 0 || !['DA_DUYET', 'TU_CHOI'].includes(trang_thai)) {
+            return res.status(400).json({ success: false, message: 'Yêu cầu hoặc trạng thái xử lý không hợp lệ.' });
+        }
+
+        const credentials = trang_thai === 'DA_DUYET'
+            ? {
+                username: typeof ten_dang_nhap === 'string' ? ten_dang_nhap.trim() : '',
+                password: typeof mat_khau === 'string' ? mat_khau : ''
+            }
+            : null;
+        if (credentials && (!/^[A-Za-z0-9._-]{4,100}$/.test(credentials.username)
+            || credentials.password.length < 8
+            || Buffer.byteLength(credentials.password, 'utf8') > 72)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Tên đăng nhập phải có 4-100 ký tự chữ/số hoặc . _ -, mật khẩu phải từ 8 ký tự và tối đa 72 byte.'
+            });
+        }
+
         const pool = await poolPromise;
         const reqDb = pool.request()
-            .input('id', sql.Int, Number(id))
+            .input('id', sql.Int, id)
             .input('trang_thai', sql.VarChar(30), trang_thai);
         if (ma_goi_dich_vu && Number(ma_goi_dich_vu) > 0) {
             reqDb.input('ma_goi_dich_vu', sql.Int, Number(ma_goi_dich_vu));
@@ -429,11 +452,45 @@ export const duyetYeuCauChuSan = async (req: AuthRequest, res: Response) => {
         if (so_ngay_dung_thu !== undefined && so_ngay_dung_thu !== null && !isNaN(Number(so_ngay_dung_thu)) && Number(so_ngay_dung_thu) > 0) {
             reqDb.input('so_ngay_dung_thu', sql.Int, Number(so_ngay_dung_thu));
         }
+        if (credentials) {
+            reqDb
+                .input('ten_dang_nhap', sql.NVarChar(100), credentials.username)
+                .input('mat_khau', sql.VarChar(255), await hashPassword(credentials.password));
+        }
         const result = await reqDb.execute('sp_DuyetYeuCauChuSan');
+        const approvedRequest = result.recordset?.[0];
+        if (!approvedRequest) {
+            return res.status(500).json({ success: false, message: 'Không nhận được kết quả xử lý yêu cầu từ cơ sở dữ liệu.' });
+        }
+
+        const io = req.app.get('io');
+        if (io) io.emit('owner_claim_updated');
+
+        if (trang_thai === 'DA_DUYET' && credentials && approvedRequest) {
+            const emailSent = await sendOwnerAccountCredentialsEmail({
+                toEmail: String(approvedRequest.email || ''),
+                ownerName: String(approvedRequest.ho_ten || ''),
+                username: credentials.username,
+                temporaryPassword: credentials.password,
+                packageName: String(approvedRequest.ten_goi || 'Gói dịch vụ'),
+                trialDays: Number(approvedRequest.la_dung_thu) === 1 ? 30 : null
+            });
+
+            if (!emailSent) {
+                return res.status(502).json({
+                    success: false,
+                    accountCreated: true,
+                    message: 'Tài khoản đã được tạo nhưng email gửi thông tin đăng nhập thất bại. Vui lòng kiểm tra cấu hình SMTP; không duyệt lại yêu cầu này.'
+                });
+            }
+        }
 
         return res.status(200).json({
             success: true,
-            data: result.recordset?.[0]
+            data: approvedRequest,
+            message: trang_thai === 'DA_DUYET'
+                ? 'Đã tạo tài khoản chủ sân và gửi thông tin đăng nhập qua Gmail.'
+                : 'Đã từ chối yêu cầu nhận quyền chủ sân.'
         });
     } catch (error: any) {
         return res.status(400).json({ success: false, message: error.message });
@@ -603,20 +660,58 @@ export const layDanhSachChuSan = async (req: AuthRequest, res: Response) => {
  */
 export const capNhatChuSan = async (req: AuthRequest, res: Response) => {
     try {
-        const { id } = req.params;
-        const { ho_ten, so_dien_thoai, dia_chi, ma_vai_tro } = req.body;
+        const id = Number(req.params.id);
+        const { ho_ten, so_dien_thoai, dia_chi, ma_vai_tro } = req.body || {};
+        const tenDangNhap = typeof req.body?.ten_dang_nhap === 'string' ? req.body.ten_dang_nhap.trim() : null;
+        const matKhau = typeof req.body?.mat_khau === 'string' ? req.body.mat_khau : '';
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ success: false, message: 'Tài khoản chủ sân không hợp lệ.' });
+        }
+        if (tenDangNhap !== null && !/^[A-Za-z0-9._-]{4,100}$/.test(tenDangNhap)) {
+            return res.status(400).json({ success: false, message: 'Tên đăng nhập phải có 4-100 ký tự chữ/số hoặc . _ -.' });
+        }
+        if (matKhau && (matKhau.length < 8 || Buffer.byteLength(matKhau, 'utf8') > 72)) {
+            return res.status(400).json({ success: false, message: 'Mật khẩu mới phải từ 8 ký tự và tối đa 72 byte.' });
+        }
 
         const pool = await poolPromise;
-        const request = pool.request().input('id', sql.Int, Number(id));
-        if (ho_ten) request.input('ho_ten', sql.NVarChar(100), ho_ten);
-        if (so_dien_thoai) request.input('so_dien_thoai', sql.VarChar(20), so_dien_thoai);
-        if (dia_chi) request.input('dia_chi', sql.NVarChar(255), dia_chi);
-        if (ma_vai_tro) request.input('ma_vai_tro', sql.Int, Number(ma_vai_tro));
+        const request = pool.request()
+            .input('id', sql.Int, id)
+            .input('ho_ten', sql.NVarChar(100), ho_ten || null)
+            .input('so_dien_thoai', sql.VarChar(20), so_dien_thoai || null)
+            .input('dia_chi', sql.NVarChar(255), dia_chi || null)
+            .input('ma_vai_tro', sql.Int, ma_vai_tro ? Number(ma_vai_tro) : null)
+            .input('ten_dang_nhap', sql.NVarChar(100), tenDangNhap)
+            .input('mat_khau', sql.VarChar(255), matKhau ? await hashPassword(matKhau) : null);
 
         const result = await request.execute('sp_CapNhatTrangThaiChuSan');
+        const updatedOwner = result.recordset?.[0];
+        let message = updatedOwner?.message || 'Đã cập nhật thông tin tài khoản Chủ sân.';
+        if (matKhau && updatedOwner?.email) {
+            const emailSent = await sendOwnerAccountCredentialsEmail({
+                toEmail: String(updatedOwner.email),
+                ownerName: String(updatedOwner.ho_ten || ''),
+                username: String(updatedOwner.ten_dang_nhap || ''),
+                temporaryPassword: matKhau,
+                packageName: 'Gói dịch vụ Chủ sân',
+                trialDays: null
+            });
+            if (!emailSent) {
+                return res.status(502).json({
+                    success: false,
+                    accountUpdated: true,
+                    message: 'Tài khoản đã cập nhật mật khẩu nhưng email gửi thông tin mới thất bại. Mật khẩu mới vẫn đang có hiệu lực.'
+                });
+            }
+            message = 'Đã cập nhật tài khoản và gửi thông tin đăng nhập mới qua Gmail.';
+        } else if (matKhau) {
+            message = 'Đã cập nhật tài khoản nhưng không tìm thấy Gmail để gửi mật khẩu mới.';
+        }
         return res.status(200).json({
             success: true,
-            data: result.recordset?.[0]
+            data: updatedOwner,
+            message
         });
     } catch (error: any) {
         console.error('Lỗi capNhatChuSan:', error.message);
@@ -624,6 +719,92 @@ export const capNhatChuSan = async (req: AuthRequest, res: Response) => {
             success: false,
             message: error.message || 'Lỗi khi cập nhật chủ sân'
         });
+    }
+};
+
+export const voHieuHoaChuSan = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ success: false, message: 'Tài khoản chủ sân không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .execute('sp_VoHieuHoaTaiKhoanChuSan_Admin');
+
+        const io = req.app.get('io');
+        if (io) io.emit('owner_claim_updated');
+
+        return res.status(200).json({
+            success: true,
+            data: result.recordset?.[0],
+            message: result.recordset?.[0]?.message
+        });
+    } catch (error: any) {
+        console.error('Lỗi voHieuHoaChuSan:', error.message);
+        return res.status(400).json({ success: false, message: error.message || 'Không thể vô hiệu hóa tài khoản chủ sân.' });
+    }
+};
+
+export const capNhatYeuCauChuSan = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = Number(req.params.id);
+        const {
+            ten_co_so, dia_chi, ho_ten, so_dien_thoai, email,
+            ghi_chu_xac_minh, ma_goi_dich_vu, la_dung_thu
+        } = req.body || {};
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ success: false, message: 'Yêu cầu chủ sân không hợp lệ.' });
+        }
+        if (![ten_co_so, dia_chi, ho_ten, so_dien_thoai, email].every((value) => typeof value === 'string' && value.trim())) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ tên cơ sở, địa chỉ, họ tên, số điện thoại và email.' });
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+            return res.status(400).json({ success: false, message: 'Email nhận thông tin tài khoản không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .input('ten_co_so', sql.NVarChar(150), String(ten_co_so).trim())
+            .input('dia_chi', sql.NVarChar(255), String(dia_chi).trim())
+            .input('ho_ten', sql.NVarChar(100), String(ho_ten).trim())
+            .input('so_dien_thoai', sql.VarChar(20), String(so_dien_thoai).trim())
+            .input('email', sql.VarChar(255), String(email).trim())
+            .input('ghi_chu_xac_minh', sql.NVarChar(500), ghi_chu_xac_minh ? String(ghi_chu_xac_minh).trim() : null)
+            .input('ma_goi_dich_vu', sql.Int, ma_goi_dich_vu ? Number(ma_goi_dich_vu) : null)
+            .input('la_dung_thu', sql.Bit, la_dung_thu ? 1 : 0)
+            .execute('sp_CapNhatYeuCauChuSan_Admin');
+
+        const io = req.app.get('io');
+        if (io) io.emit('owner_claim_updated');
+
+        return res.status(200).json({ success: true, data: result.recordset?.[0] });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message || 'Không thể cập nhật yêu cầu chủ sân.' });
+    }
+};
+
+export const xoaYeuCauChuSan = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ success: false, message: 'Yêu cầu chủ sân không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .execute('sp_XoaYeuCauChuSan_Admin');
+
+        const io = req.app.get('io');
+        if (io) io.emit('owner_claim_updated');
+
+        return res.status(200).json({ success: true, data: result.recordset?.[0] });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message || 'Không thể xóa yêu cầu chủ sân.' });
     }
 };
 

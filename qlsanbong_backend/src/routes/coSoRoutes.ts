@@ -6,7 +6,7 @@
 
 import express, { Router } from 'express';
 import * as coSoController from '../controllers/coSoController';
-import { verifyToken } from '../middlewares/authMiddleware';
+import { authorizeRoles, verifyToken } from '../middlewares/authMiddleware';
 
 const router: Router = express.Router();
 
@@ -25,15 +25,18 @@ router.post('/yeu-cau-dat-ho', coSoController.guiYeuCauDatHo);
 router.put('/yeu-cau-dat-ho/:id', coSoController.capNhatYeuCauDatHo);
 
 // Nhóm 2 - Cách 3: Yêu cầu xác nhận quyền Chủ sân ("Bạn là chủ sân này?")
-router.get('/yeu-cau-chu-san', coSoController.layDanhSachYeuCauChuSan);
+router.get('/yeu-cau-chu-san', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachYeuCauChuSan);
 router.post('/yeu-cau-chu-san', verifyToken, coSoController.guiYeuCauChuSan);
-router.put('/yeu-cau-chu-san/:id', coSoController.duyetYeuCauChuSan);
+router.put('/yeu-cau-chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.duyetYeuCauChuSan);
+router.patch('/yeu-cau-chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.capNhatYeuCauChuSan);
+router.delete('/yeu-cau-chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.xoaYeuCauChuSan);
 
 // Quản lý chủ sân dành cho Dashboard Admin
 router.get('/admin/thong-ke', coSoController.layThongKeSanAdmin);
-router.get('/admin/chu-san', coSoController.layDanhSachChuSan);
+router.get('/admin/chu-san', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachChuSan);
 router.get('/admin/goi-dich-vu', coSoController.layDanhSachCoSoGoiDichVu);
-router.put('/admin/chu-san/:id', coSoController.capNhatChuSan);
+router.put('/admin/chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.capNhatChuSan);
+router.delete('/admin/chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.voHieuHoaChuSan);
 
 // Khách hàng đặt sân của Chủ Sân (/chusan-dashboard)
 router.get('/chu-san/khach-hang', coSoController.layKhachHangTheoChuSan);

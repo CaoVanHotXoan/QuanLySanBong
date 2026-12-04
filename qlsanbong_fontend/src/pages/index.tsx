@@ -7009,7 +7009,13 @@ export default function HomePage() {
           setCurrentUser(user);
           setIsLoginModalOpen(false);
           const role = (user.vai_tro || '').toUpperCase();
-          if (role === 'ADMIN') {
+          if (role === 'CHU_SAN') {
+            triggerToast({
+              type: 'success',
+              message: `🎉 Đăng nhập Chủ sân thành công! Chào mừng ${user.ho_ten || user.ten_dang_nhap}.`,
+            });
+            router.push('/chusan-dashboard');
+          } else if (role === 'ADMIN') {
             triggerToast({
               type: 'success',
               message: `🎉 Đăng nhập Admin thành công! Chào mừng Quản trị viên ${user.ho_ten || user.email}.`,

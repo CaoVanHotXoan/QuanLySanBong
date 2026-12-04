@@ -14,7 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.xoaBanner = exports.suaBanner = exports.themBanner = exports.layDanhSachBannerAdmin = exports.layDanhSachBanner = exports.xoaLienHe = exports.traLoiLienHe = exports.capNhatTrangThaiLienHe = exports.layDanhSachLienHe = exports.guiLienHe = exports.capNhatAboutUs = exports.layThongTinAboutUs = exports.xoaTinTuc = exports.suaTinTuc = exports.themTinTuc = exports.layChiTietTinTuc = exports.layDanhSachTinTucAdmin = exports.layDanhSachTinTuc = exports.xoaLoaiTinTuc = exports.suaLoaiTinTuc = exports.themLoaiTinTuc = exports.layDanhSachLoaiTinTucAdmin = exports.layDanhSachLoaiTinTuc = void 0;
+exports.capNhatGoiDichVu = exports.layDanhSachGoiDichVu = exports.xoaBanner = exports.suaBanner = exports.themBanner = exports.layDanhSachBannerAdmin = exports.layDanhSachBanner = exports.xoaLienHe = exports.traLoiLienHe = exports.capNhatTrangThaiLienHe = exports.layDanhSachLienHe = exports.guiLienHe = exports.capNhatAboutUs = exports.layThongTinAboutUs = exports.xoaTinTuc = exports.suaTinTuc = exports.themTinTuc = exports.layChiTietTinTuc = exports.layDanhSachTinTucAdmin = exports.layDanhSachTinTuc = exports.xoaLoaiTinTuc = exports.suaLoaiTinTuc = exports.themLoaiTinTuc = exports.layDanhSachLoaiTinTucAdmin = exports.layDanhSachLoaiTinTuc = void 0;
 const db_1 = require("../config/db");
 const uploadService_1 = require("../services/uploadService");
 const emailService_1 = require("../services/emailService");
@@ -665,3 +665,73 @@ const xoaBanner = async (req, res) => {
     }
 };
 exports.xoaBanner = xoaBanner;
+// =====================================================================
+// 6. NHÓM GÓI DỊCH VỤ PHẦN MỀM CHỦ SÂN (Goi_Dich_Vu)
+// =====================================================================
+const layDanhSachGoiDichVu = async (req, res) => {
+    try {
+        const showAll = req.query.all === '1' || req.query.all === 'true';
+        const cacheKey = showAll ? 'goi_dich_vu_all' : 'goi_dich_vu_active';
+        const cached = cacheService_1.default.get(cacheKey);
+        if (cached) {
+            return res.status(200).json({ success: true, data: cached });
+        }
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('chi_hien_dang_bat', db_1.sql.Bit, showAll ? 0 : 1)
+            .execute('dbo.sp_LayDanhSachGoiDichVu');
+        const data = (result.recordset || []).map((row) => {
+            let features = [];
+            if (row.danh_sach_tinh_nang) {
+                try {
+                    const parsed = JSON.parse(row.danh_sach_tinh_nang);
+                    if (Array.isArray(parsed))
+                        features = parsed;
+                }
+                catch (_e) { }
+            }
+            return { ...row, tinh_nang_list: features };
+        });
+        cacheService_1.default.set(cacheKey, data, 120);
+        return res.status(200).json({ success: true, data });
+    }
+    catch (error) {
+        console.error('Lỗi sp_LayDanhSachGoiDichVu:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.layDanhSachGoiDichVu = layDanhSachGoiDichVu;
+const capNhatGoiDichVu = async (req, res) => {
+    try {
+        const id = parseInt(String(req.params.id), 10);
+        if (isNaN(id))
+            return res.status(400).json({ success: false, message: 'ID gói dịch vụ không hợp lệ!' });
+        const { ten_goi, mo_ta_ngan, gia_thang, so_san_toi_da, co_dashboard_chu_san, co_bao_cao_doanh_thu, co_man_hinh_quay_pos, co_voucher, danh_sach_tinh_nang, noi_bat, thu_tu, trang_thai } = req.body;
+        const pool = await db_1.poolPromise;
+        const featuresJson = Array.isArray(danh_sach_tinh_nang)
+            ? JSON.stringify(danh_sach_tinh_nang)
+            : (danh_sach_tinh_nang || null);
+        const result = await pool.request()
+            .input('id', db_1.sql.Int, id)
+            .input('ten_goi', db_1.sql.NVarChar(120), ten_goi)
+            .input('mo_ta_ngan', db_1.sql.NVarChar(300), mo_ta_ngan || null)
+            .input('gia_thang', db_1.sql.Decimal(12, 0), Number(gia_thang) || 0)
+            .input('so_san_toi_da', db_1.sql.Int, so_san_toi_da ? Number(so_san_toi_da) : null)
+            .input('co_dashboard_chu_san', db_1.sql.Bit, co_dashboard_chu_san ? 1 : 0)
+            .input('co_bao_cao_doanh_thu', db_1.sql.Bit, co_bao_cao_doanh_thu ? 1 : 0)
+            .input('co_man_hinh_quay_pos', db_1.sql.Bit, co_man_hinh_quay_pos ? 1 : 0)
+            .input('co_voucher', db_1.sql.Bit, co_voucher ? 1 : 0)
+            .input('danh_sach_tinh_nang', db_1.sql.NVarChar(db_1.sql.MAX), featuresJson)
+            .input('noi_bat', db_1.sql.Bit, noi_bat ? 1 : 0)
+            .input('thu_tu', db_1.sql.Int, thu_tu ? Number(thu_tu) : 1)
+            .input('trang_thai', db_1.sql.Bit, trang_thai === undefined || trang_thai === true || Number(trang_thai) === 1 ? 1 : 0)
+            .execute('dbo.sp_SuaGoiDichVu');
+        cacheService_1.default.delPrefix('goi_dich_vu_');
+        return res.status(200).json({ success: true, message: 'Cập nhật gói dịch vụ thành công!', data: result.recordset?.[0] || null });
+    }
+    catch (error) {
+        console.error('Lỗi sp_SuaGoiDichVu:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.capNhatGoiDichVu = capNhatGoiDichVu;
