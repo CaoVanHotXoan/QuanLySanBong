@@ -390,9 +390,7 @@ export default function CourtDetailModal({
       (currentUser.vai_tro || "").toString().trim().toUpperCase() === "ADMIN" ||
       (currentUser.vai_tro || "").toString().trim().toUpperCase() === "QUAN_TRI" ||
       (currentUser.vai_tro || "").toString().trim().toUpperCase() === "QUAN_TRI_VIEN" ||
-      currentUser.MaVaiTro === 1 ||
-      (currentUser.email || "").toString().toLowerCase() === "xoancao2.0@gmail.com" ||
-      (currentUser.email || "").toString().toLowerCase() === "admin@soccer247.vn"
+      currentUser.MaVaiTro === 1
     )
   );
 
@@ -604,8 +602,6 @@ export default function CourtDetailModal({
     const isAuthorAdmin =
       item.vai_tro === "ADMIN" ||
       item.vai_tro === "QUAN_TRI" ||
-      (item.email && item.email.toLowerCase() === "xoancao2.0@gmail.com") ||
-      (item.email && item.email.toLowerCase() === "admin@soccer247.vn") ||
       item.ma_nguoi_dung === 1;
 
     const isRoot = depth === 0;

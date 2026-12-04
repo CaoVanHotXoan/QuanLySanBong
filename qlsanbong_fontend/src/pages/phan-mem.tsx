@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import {
   CheckCircle2,
   XCircle,
@@ -20,7 +21,15 @@ import {
   Zap,
   Layers,
   Users,
-  PhoneCall
+  PhoneCall,
+  Building2,
+  Search,
+  X,
+  ChevronDown,
+  Lock,
+  KeyRound,
+  AlertCircle,
+  Gift
 } from 'lucide-react';
 import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
@@ -107,8 +116,29 @@ const DEFAULT_PACKAGES: GoiDichVuItem[] = [
 ];
 
 export default function PhanMemPage() {
+  const router = useRouter();
   const { isDarkMode } = useAppTheme(true);
   const [packages, setPackages] = useState<GoiDichVuItem[]>(DEFAULT_PACKAGES);
+
+  // State đăng ký dùng thử 30 ngày Gói 2 cho Chủ sân
+  const [loggedInUser, setLoggedInUser] = useState<any>(null);
+  const [authToken, setAuthToken] = useState<string>('');
+  const [selectedCoSo, setSelectedCoSo] = useState<any>(null);
+  const [unlinkedList, setUnlinkedList] = useState<any[]>([]);
+  const [facilitySearch, setFacilitySearch] = useState<string>('');
+  const [isFacilityDropdownOpen, setIsFacilityDropdownOpen] = useState<boolean>(false);
+  const facilityPickerRef = useRef<HTMLDivElement>(null);
+  const trialSectionRef = useRef<HTMLElement>(null);
+  const [selectedGoiCode, setSelectedGoiCode] = useState<string>('GOI_2_TIEU_CHUAN');
+  const [form, setForm] = useState({
+    ma_co_so: '',
+    ho_ten: '',
+    so_dien_thoai: '',
+    email: '',
+    ghi_chu_xac_minh: ''
+  });
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitStatus, setSubmitStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/goi-dich-vu`)
@@ -120,6 +150,168 @@ export default function PhanMemPage() {
       })
       .catch(() => {});
   }, []);
+
+  // Đồng bộ tài khoản đang đăng nhập
+  useEffect(() => {
+    const syncAuth = async () => {
+      try {
+        const raw = localStorage.getItem('auth_user');
+        const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+        setAuthToken(token);
+        if (raw && token) {
+          let u = JSON.parse(raw);
+          try {
+            const meRes = await fetch(`${API_BASE_URL}/auth/me`, {
+              headers: { Authorization: `Bearer ${token}` }
+            });
+            const meJson = await meRes.json();
+            if (meJson?.success && meJson?.data) {
+              u = { ...u, ...meJson.data };
+              localStorage.setItem('auth_user', JSON.stringify(u));
+            }
+          } catch (_e) {}
+          setLoggedInUser(u);
+          setForm((prev) => ({
+            ...prev,
+            ho_ten: prev.ho_ten || u.ho_ten || '',
+            so_dien_thoai: prev.so_dien_thoai || u.so_dien_thoai || '',
+            email: u.email || ''
+          }));
+        } else {
+          setLoggedInUser(null);
+        }
+      } catch (_e) {
+        setLoggedInUser(null);
+        setAuthToken('');
+      }
+    };
+    syncAuth();
+    window.addEventListener('app:user-updated', syncAuth);
+    window.addEventListener('app:logout', syncAuth);
+    return () => {
+      window.removeEventListener('app:user-updated', syncAuth);
+      window.removeEventListener('app:logout', syncAuth);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (ev: MouseEvent) => {
+      if (facilityPickerRef.current && !facilityPickerRef.current.contains(ev.target as Node)) {
+        setIsFacilityDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const normalizeText = (s: string) =>
+    (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+
+  const filteredFacilities = useMemo(() => {
+    const q = normalizeText(facilitySearch.trim());
+    if (!q) return unlinkedList;
+    return unlinkedList.filter((cs) =>
+      normalizeText(`${cs.ten_co_so} ${cs.dia_chi} ${cs.tinh_thanh || ''}`).includes(q)
+    );
+  }, [unlinkedList, facilitySearch]);
+
+  // Nạp cơ sở từ ?co_so_id=... (khi bấm "Bạn là chủ sân" từ Bản đồ / Đặt sân)
+  useEffect(() => {
+    if (!router.isReady) return;
+    const coSoId = router.query.co_so_id ? String(router.query.co_so_id) : '';
+    const tenCoSo = router.query.ten_co_so ? String(router.query.ten_co_so) : '';
+    const diaChi = router.query.dia_chi ? String(router.query.dia_chi) : '';
+    const goiParam = router.query.goi ? String(router.query.goi) : '';
+
+    if (goiParam) {
+      setSelectedGoiCode(goiParam);
+    }
+
+    if (coSoId) {
+      setForm((prev) => ({
+        ...prev,
+        ma_co_so: coSoId,
+        ghi_chu_xac_minh: prev.ghi_chu_xac_minh || 'Đăng ký xác minh chủ sân & dùng thử 30 ngày Gói 2 - Tiêu Chuẩn'
+      }));
+      if (tenCoSo) {
+        setSelectedCoSo({ id: Number(coSoId), ten_co_so: tenCoSo, dia_chi: diaChi });
+      }
+      fetch(`${API_BASE_URL}/co-so/${coSoId}`)
+        .then((r) => r.json())
+        .then((json) => {
+          const cs = json.data?.co_so || (json.data?.id ? json.data : null);
+          if (json?.success && cs) {
+            setSelectedCoSo(cs);
+          }
+        })
+        .catch(() => {});
+      setTimeout(() => {
+        trialSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 200);
+    }
+
+    fetch(`${API_BASE_URL}/co-so?da_lien_ket=0`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data)) {
+          setUnlinkedList(json.data);
+        }
+      })
+      .catch(() => {});
+  }, [router.isReady, router.query.co_so_id, router.query.ten_co_so, router.query.dia_chi, router.query.goi]);
+
+  const handleSubmitTrial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitStatus(null);
+    if (!loggedInUser?.id || !authToken) {
+      setSubmitStatus({ type: 'error', message: 'Vui lòng đăng nhập tài khoản trước khi đăng ký dùng thử phần mềm Chủ sân!' });
+      return;
+    }
+    if (!form.ma_co_so) {
+      setSubmitStatus({ type: 'error', message: 'Vui lòng chọn cơ sở sân thể thao bạn sở hữu.' });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/co-so/yeu-cau-chu-san`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`
+        },
+        body: JSON.stringify({
+          ma_co_so: Number(form.ma_co_so),
+          ma_nguoi_dung: loggedInUser.id,
+          ho_ten: form.ho_ten,
+          so_dien_thoai: form.so_dien_thoai,
+          email: loggedInUser.email || form.email,
+          ghi_chu_xac_minh: form.ghi_chu_xac_minh || 'Đăng ký dùng thử 30 ngày Gói 2 - Tiêu Chuẩn',
+          ma_goi: selectedGoiCode || 'GOI_2_TIEU_CHUAN',
+          la_dung_thu: true
+        })
+      });
+      const json = await res.json();
+      if (json.success) {
+        setSubmitStatus({
+          type: 'success',
+          message: 'Đã gửi thông tin đăng ký thành công! Admin sẽ duyệt và cấp cho tài khoản của bạn dùng thử Gói 2 - Tiêu Chuẩn miễn phí trong 30 ngày.'
+        });
+      } else {
+        setSubmitStatus({ type: 'error', message: json.message || 'Không thể gửi yêu cầu.' });
+      }
+    } catch (err: any) {
+      setSubmitStatus({ type: 'error', message: err.message || 'Lỗi kết nối máy chủ.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const isAlreadyChuSan =
+    (loggedInUser?.vai_tro || '').toUpperCase() === 'CHU_SAN' ||
+    (loggedInUser?.vai_tro || '').toUpperCase() === 'ADMIN' ||
+    loggedInUser?.MaVaiTro === 4 ||
+    loggedInUser?.MaVaiTro === 1;
 
   const coreFeatures = [
     {
@@ -228,17 +420,17 @@ export default function PhanMemPage() {
                   <span>Xem Bảng Giá 3 Gói</span>
                   <ArrowRight className="w-4 h-4" />
                 </a>
-                <Link
-                  href="/dang-ky-chu-san"
+                <a
+                  href="#dang-ky-dung-thu"
                   className={`px-6 py-3 rounded-2xl border text-sm font-black inline-flex items-center gap-2 transition-all ${
                     isDarkMode
                       ? 'bg-slate-900/90 border-slate-700 hover:border-emerald-500 text-white'
                       : 'bg-white border-slate-300 hover:border-emerald-500 text-slate-900'
                   }`}
                 >
-                  <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                  <span>Đăng Ký Hợp Tác Chủ Sân</span>
-                </Link>
+                  <Gift className="w-4 h-4 text-emerald-500" />
+                  <span>Đăng Ký Dùng Thử 30 Ngày (Gói 2)</span>
+                </a>
               </div>
             </div>
 
@@ -440,9 +632,13 @@ export default function PhanMemPage() {
                   </div>
 
                   <div className="mt-7 pt-4">
-                    <Link
-                      href={`/dang-ky-chu-san?goi=${encodeURIComponent(pkg.ma_goi)}&ten_goi=${encodeURIComponent(pkg.ten_goi)}`}
-                      className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all ${
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedGoiCode(pkg.ma_goi);
+                        trialSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
                         isPopular
                           ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25'
                           : isDarkMode
@@ -450,9 +646,9 @@ export default function PhanMemPage() {
                             : 'bg-slate-900 hover:bg-emerald-600 text-white'
                       }`}
                     >
-                      <span>Đăng Ký {pkg.ten_goi}</span>
+                      <span>{pkg.ma_goi === 'GOI_2_TIEU_CHUAN' ? 'Dùng Thử 30 Ngày (Miễn Phí)' : `Đăng Ký ${pkg.ten_goi}`}</span>
                       <ArrowRight className="w-4 h-4" />
-                    </Link>
+                    </button>
                   </div>
                 </div>
               );
@@ -525,7 +721,272 @@ export default function PhanMemPage() {
           </div>
         </section>
 
-        {/* 5. CTA LIÊN HỆ TƯ VẤN */}
+        {/* 5. FORM ĐĂNG KÝ CHỦ SÂN & DÙNG THỬ 30 NGÀY GÓI 2 */}
+        <section id="dang-ky-dung-thu" ref={trialSectionRef} className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-28">
+          <div className={`rounded-3xl border p-6 sm:p-8 shadow-2xl ${
+            isDarkMode ? 'bg-slate-900/95 border-emerald-500/40' : 'bg-white border-emerald-200'
+          }`}>
+            <div className="mb-5 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/15 text-purple-400 text-[11px] font-black">
+                  <Building2 className="w-3.5 h-3.5" /> DÀNH CHO CHỦ SÂN / ĐỐI TÁC
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-black">
+                  <Gift className="w-3.5 h-3.5" /> TẶNG DÙNG THỬ 30 NGÀY GÓI 2 - TIÊU CHUẨN
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black">
+                Nhập Thông Tin Chủ Sân & Kích Hoạt Dùng Thử 30 Ngày
+              </h2>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Sau khi gửi thông tin, Admin sẽ duyệt và cấp cho tài khoản của bạn quyền quản lý cơ sở với{' '}
+                <strong className="text-emerald-400">Gói 2 - Tiêu Chuẩn (miễn phí 30 ngày)</strong>. Sau 30 ngày nếu không gia hạn, gói sẽ tự động thu hồi.
+              </p>
+            </div>
+
+            {selectedCoSo && (
+              <div className={`p-3.5 rounded-2xl border mb-5 flex items-start justify-between gap-2 ${
+                isDarkMode ? 'bg-slate-950/80 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
+              }`}>
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-emerald-500 truncate">{selectedCoSo.ten_co_so}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <span className="truncate">{selectedCoSo.dia_chi}</span>
+                  </div>
+                </div>
+                {router.query.co_so_id && (
+                  <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-black shrink-0">
+                    Đã chọn sân
+                  </span>
+                )}
+              </div>
+            )}
+
+            {isAlreadyChuSan && (
+              <div className="mb-5 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-emerald-400 flex items-center gap-2 font-bold">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>Tài khoản của bạn đã có quyền Chủ sân!</span>
+                </div>
+                <Link href="/chusan-dashboard" className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black shrink-0">
+                  Mở Dashboard Chủ Sân
+                </Link>
+              </div>
+            )}
+
+            {submitStatus && (
+              <div className={`p-4 rounded-2xl mb-5 flex items-start gap-2.5 text-xs ${
+                submitStatus.type === 'success'
+                  ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400'
+                  : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'
+              }`}>
+                {submitStatus.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}
+                <span>{submitStatus.message}</span>
+              </div>
+            )}
+
+            {!loggedInUser?.id || !authToken ? (
+              <div className="space-y-4">
+                <div className={`p-5 rounded-2xl border text-xs leading-relaxed ${
+                  isDarkMode ? 'bg-amber-950/30 border-amber-500/40 text-amber-200' : 'bg-amber-50 border-amber-300 text-amber-900'
+                }`}>
+                  <p className="font-black text-sm flex items-center gap-1.5 mb-1">
+                    <Lock className="w-4 h-4" /> Yêu Cầu Đăng Nhập Tài Khoản
+                  </p>
+                  <p>
+                    Vui lòng đăng nhập tài khoản để gửi thông tin xác minh chủ sân và nhận gói dùng thử 30 ngày.
+                  </p>
+                </div>
+                <Link
+                  href="/?login=true"
+                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-2"
+                >
+                  <KeyRound className="w-4 h-4" /> Đăng Nhập / Đăng Ký Ngay
+                </Link>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitTrial} className="space-y-4 text-xs">
+                {!router.query.co_so_id && (
+                  <div ref={facilityPickerRef} className="relative">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="font-bold">Chọn cơ sở sân thể thao *</label>
+                      <span className="text-[11px] font-semibold text-slate-400">
+                        {filteredFacilities.length}/{unlinkedList.length} sân khả dụng
+                      </span>
+                    </div>
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-emerald-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={isFacilityDropdownOpen ? facilitySearch : (selectedCoSo ? `${selectedCoSo.ten_co_so} (${selectedCoSo.tinh_thanh || 'VN'})` : facilitySearch)}
+                        onFocus={() => {
+                          setIsFacilityDropdownOpen(true);
+                          if (selectedCoSo && !facilitySearch) setFacilitySearch('');
+                        }}
+                        onChange={(e) => {
+                          setFacilitySearch(e.target.value);
+                          setIsFacilityDropdownOpen(true);
+                        }}
+                        placeholder="Tìm kiếm tên sân, địa chỉ, tỉnh thành..."
+                        className={`w-full pl-10 pr-16 py-2.5 rounded-xl border outline-none transition-colors ${
+                          isDarkMode
+                            ? 'bg-slate-950 border-slate-700 focus:border-emerald-500 text-white placeholder:text-slate-500'
+                            : 'bg-slate-50 border-slate-300 focus:border-emerald-500 text-slate-900 placeholder:text-slate-400'
+                        }`}
+                      />
+                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                        {(facilitySearch || selectedCoSo) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFacilitySearch('');
+                              setSelectedCoSo(null);
+                              setForm((prev) => ({ ...prev, ma_co_so: '' }));
+                              setIsFacilityDropdownOpen(true);
+                            }}
+                            title="Xóa chọn sân"
+                            className="p-1 rounded-lg hover:bg-slate-500/20 text-slate-400 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setIsFacilityDropdownOpen((o) => !o)}
+                          title="Mở danh sách sân"
+                          className="p-1 rounded-lg hover:bg-slate-500/20 text-slate-400 cursor-pointer"
+                        >
+                          <ChevronDown className={`w-4 h-4 transition-transform ${isFacilityDropdownOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {isFacilityDropdownOpen && (
+                      <div
+                        className={`mt-1.5 rounded-2xl border shadow-2xl max-h-60 overflow-y-auto z-30 relative divide-y ${
+                          isDarkMode
+                            ? 'bg-slate-900 border-slate-700 divide-slate-800'
+                            : 'bg-white border-slate-200 divide-slate-100'
+                        }`}
+                      >
+                        {filteredFacilities.length === 0 ? (
+                          <div className="p-4 text-center text-slate-400 text-xs">
+                            Không tìm thấy sân phù hợp.
+                          </div>
+                        ) : (
+                          filteredFacilities.map((cs) => {
+                            const isPicked = String(form.ma_co_so) === String(cs.id);
+                            return (
+                              <button
+                                key={cs.id}
+                                type="button"
+                                onClick={() => {
+                                  setForm((prev) => ({ ...prev, ma_co_so: String(cs.id) }));
+                                  setSelectedCoSo(cs);
+                                  setFacilitySearch('');
+                                  setIsFacilityDropdownOpen(false);
+                                }}
+                                className={`w-full text-left px-3.5 py-2.5 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                                  isPicked
+                                    ? isDarkMode
+                                      ? 'bg-emerald-500/15 text-emerald-300'
+                                      : 'bg-emerald-50 text-emerald-800'
+                                    : isDarkMode
+                                      ? 'hover:bg-slate-800/80 text-slate-200'
+                                      : 'hover:bg-slate-50 text-slate-800'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-bold text-xs truncate">{cs.ten_co_so}</div>
+                                  <div className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
+                                    <MapPin className="w-3 h-3 text-rose-400 shrink-0" />
+                                    <span className="truncate">{cs.dia_chi}</span>
+                                  </div>
+                                </div>
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                                  isDarkMode ? 'bg-slate-800 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
+                                }`}>
+                                  {cs.tinh_thanh || 'VN'}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block font-bold mb-1">Họ tên Chủ sân / Quản lý *</label>
+                  <input
+                    required
+                    type="text"
+                    value={form.ho_ten}
+                    onChange={(e) => setForm({ ...form, ho_ten: e.target.value })}
+                    placeholder="Nhập họ tên chủ sân..."
+                    className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${
+                      isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold mb-1">Số điện thoại xác minh *</label>
+                    <input
+                      required
+                      type="tel"
+                      value={form.so_dien_thoai}
+                      onChange={(e) => setForm({ ...form, so_dien_thoai: e.target.value })}
+                      placeholder="09xx xxx xxx"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${
+                        isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">Email nhận tài khoản (Đã khóa 🔒)</label>
+                    <input
+                      type="email"
+                      readOnly
+                      disabled
+                      value={loggedInUser.email || form.email || ''}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border outline-none cursor-not-allowed opacity-80 ${
+                        isDarkMode ? 'bg-slate-800/80 border-slate-700 text-slate-300' : 'bg-slate-200/80 border-slate-300 text-slate-600'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1">Thông tin xác minh (Giấy phép / Mô tả sân)</label>
+                  <textarea
+                    rows={3}
+                    value={form.ghi_chu_xac_minh}
+                    onChange={(e) => setForm({ ...form, ghi_chu_xac_minh: e.target.value })}
+                    placeholder="Tôi là chủ sân, muốn đăng ký dùng thử 30 ngày Gói 2 quản lý cơ sở & POS..."
+                    className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${
+                      isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'
+                    }`}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer shadow-lg transition-all flex items-center justify-center gap-2"
+                >
+                  <Gift className="w-4 h-4" />
+                  <span>{isSubmitting ? 'Đang gửi thông tin...' : 'Gửi Thông Tin & Đăng Ký Dùng Thử 30 Ngày (Gói 2)'}</span>
+                </button>
+              </form>
+            )}
+          </div>
+        </section>
+
+        {/* 6. CTA LIÊN HỆ TƯ VẤN */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className={`rounded-3xl border p-8 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-6 ${
             isDarkMode ? 'bg-slate-900 border-emerald-800/40' : 'bg-emerald-600 text-white border-emerald-500'

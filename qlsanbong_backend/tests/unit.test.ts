@@ -9,6 +9,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { hashPassword, comparePassword, generateJwtToken } from '../src/services/authService';
+import { isSystemAdminAccount, resolveDatabaseRole } from '../src/services/accountPolicy';
 import { verifyToken, authorizeRoles } from '../src/middlewares/authMiddleware';
 import {
     timeToMinutes,
@@ -19,6 +20,21 @@ import {
 import { AuthRequest } from '../src/types';
 
 describe('⚡ BỘ UNIT TEST ĐỒ ÁN - QUẢN LÝ SÂN BÓNG ĐÁ', () => {
+    describe('Vai trò tài khoản', () => {
+        it('tôn trọng vai trò thực trong database thay vì suy ra từ email', () => {
+            expect(resolveDatabaseRole({
+                id: 3,
+                email: 'xoancao2.0@gmail.com',
+                MaVaiTro: 3,
+                vai_tro: 'KHACH_HANG'
+            })).toBe('KHACH_HANG');
+        });
+
+        it('chỉ bảo vệ tài khoản hệ thống ID 1', () => {
+            expect(isSystemAdminAccount(1)).toBe(true);
+            expect(isSystemAdminAccount(3)).toBe(false);
+        });
+    });
 
     // =====================================================================
     // TEST 1: BẢO MẬT MẬT KHẨU (BCRYPT HASHING)

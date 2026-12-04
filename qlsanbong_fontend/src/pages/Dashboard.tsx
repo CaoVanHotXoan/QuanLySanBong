@@ -1185,15 +1185,12 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const checkIsAdmin = (user: any): boolean => {
     if (!user) return false;
     const role = (user.vai_tro || user.TenVaiTro || user.role || '').trim().toUpperCase();
-    const email = (user.email || '').trim().toLowerCase();
     const maVaiTro = Number(user.MaVaiTro);
     return (
       role === 'ADMIN' ||
       role === 'QUAN_TRI_VIEN' ||
       role === 'QUANTRIVIEN' ||
-      maVaiTro === 1 ||
-      email === 'admin@gmail.com' ||
-      email === 'xoancao2.0@gmail.com'
+      maVaiTro === 1
     );
   };
 
@@ -1484,7 +1481,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         isChuSanEmpty
           ? emptySuccess
           : fetch(
-              `${API_BASE}/auth/users?portal_mode=${portalMode}${portalMode === 'CHU_SAN' && activeChuSanId ? `&ma_chu_san=${activeChuSanId}` : ''}`
+              `${API_BASE}/auth/users?portal_mode=${portalMode}${portalMode === 'CHU_SAN' && activeChuSanId ? `&ma_chu_san=${activeChuSanId}` : ''}`,
+              { headers: getAuthHeaders() }
             ).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 10: Vai trò (Roles)
         fetch(`${API_BASE}/auth/vai-tro`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
@@ -3568,6 +3566,31 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     const cleanUsername = ten_dang_nhap ? ten_dang_nhap.trim() : '';
     const cleanEmail = email ? email.trim() : '';
 
+    if (userModal.mode === 'EDIT' && Number(id) === 1) {
+      if (!mat_khau?.trim()) {
+        setToastMessage({ type: 'error', message: 'Vui lòng nhập mật khẩu mới cho tài khoản quản trị hệ thống.' });
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/auth/users/${id}`, {
+          method: 'PUT',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ mat_khau })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setToastMessage({ type: 'error', message: data.message || 'Không thể đổi mật khẩu tài khoản quản trị hệ thống.' });
+          return;
+        }
+        setToastMessage({ type: 'success', message: 'Đã đổi mật khẩu tài khoản quản trị hệ thống.' });
+        setUserModal({ isOpen: false, mode: 'ADD', data: {} });
+        return;
+      } catch {
+        setToastMessage({ type: 'error', message: 'Không thể kết nối máy chủ để đổi mật khẩu.' });
+        return;
+      }
+    }
+
     if (!cleanHoTen || (!cleanUsername && !cleanEmail)) {
       setToastMessage({ type: 'error', message: 'Vui lòng nhập Họ tên và ít nhất Tên đăng nhập hoặc Gmail!' });
       return;
@@ -3584,7 +3607,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
 
     try {
       if (userModal.mode === 'ADD') {
-        const res = await fetch(`${API_BASE}/auth/register`, {
+        const res = await fetch(`${API_BASE}/auth/users`, {
           method: 'POST',
           headers: getAuthHeaders(),
           body: JSON.stringify({
@@ -3599,7 +3622,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           })
         });
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           setToastMessage({ type: 'success', message: `👤 Đã tạo tài khoản [${cleanHoTen}] thành công!` });
           loadAllDataFromBackend();
           setUserModal({ isOpen: false, mode: 'ADD', data: {} });
@@ -3623,7 +3646,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           })
         });
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           setToastMessage({ type: 'success', message: `👤 Đã cập nhật tài khoản [${cleanHoTen}]!` });
           loadAllDataFromBackend();
           setUserModal({ isOpen: false, mode: 'ADD', data: {} });
@@ -3632,49 +3655,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         setToastMessage({ type: 'error', message: data.message || 'Không thể cập nhật tài khoản người dùng!' });
         return;
       }
-    } catch (err) { }
-
-    if (userModal.mode === 'ADD') {
-      const newId = Math.max(...userList.map((u) => u.id), 0) + 1;
-      setUserList([...userList, {
-        id: newId,
-        ho_ten: cleanHoTen,
-        ten_dang_nhap: cleanUsername || null,
-        email: cleanEmail || null,
-        so_dien_thoai: so_dien_thoai || '',
-        vai_tro: targetRole,
-        anh_dai_dien: anh_dai_dien || '',
-        ngay_tao: new Date().toISOString().split('T')[0]
-      }]);
-      setToastMessage({ type: 'success', message: `👤 Đã tạo tài khoản mới [${cleanHoTen}]!` });
-    } else {
-      setUserList(userList.map((u) => (u.id === id ? {
-        ...u,
-        ho_ten: cleanHoTen,
-        ten_dang_nhap: cleanUsername || null,
-        email: cleanEmail || null,
-        so_dien_thoai: so_dien_thoai || '',
-        vai_tro: targetRole || u.vai_tro,
-        anh_dai_dien: anh_dai_dien !== undefined ? anh_dai_dien : u.anh_dai_dien
-      } : u)));
-      setCurrentAdminUser((prevAdmin) => {
-        if (!prevAdmin || (prevAdmin.id !== id && (!cleanEmail || prevAdmin.email?.toLowerCase() !== cleanEmail.toLowerCase()))) return prevAdmin;
-        const updated = {
-          ...prevAdmin,
-          ho_ten: cleanHoTen,
-          ten_dang_nhap: cleanUsername || prevAdmin.ten_dang_nhap,
-          email: cleanEmail || prevAdmin.email,
-          so_dien_thoai: so_dien_thoai || '',
-          anh_dai_dien: anh_dai_dien !== undefined ? anh_dai_dien : prevAdmin.anh_dai_dien
-        };
-        try {
-          localStorage.setItem('auth_user', JSON.stringify(updated));
-        } catch (e) {}
-        return updated;
-      });
-      setToastMessage({ type: 'success', message: `👤 Đã cập nhật tài khoản [${ho_ten}]!` });
+    } catch {
+      setToastMessage({ type: 'error', message: 'Không thể kết nối máy chủ để lưu tài khoản.' });
     }
-    setUserModal({ isOpen: false, mode: 'ADD', data: {} });
   };
 
   const handleDeleteUser = (id: number, userName?: string) => {
@@ -3686,14 +3669,15 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         try {
           const res = await fetch(`${API_BASE}/auth/users/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
           const data = await res.json();
-          if (data.success) {
+          if (res.ok && data.success) {
             setToastMessage({ type: 'success', message: '🗑️ Đã xóa tài khoản người dùng!' });
             loadAllDataFromBackend();
             return;
           }
-        } catch (err) { }
-        setUserList((prev) => prev.filter(u => u.id !== id));
-        setToastMessage({ type: 'success', message: '🗑️ Đã xóa tài khoản!' });
+          setToastMessage({ type: 'error', message: data.message || 'Không thể xóa tài khoản người dùng.' });
+        } catch {
+          setToastMessage({ type: 'error', message: 'Không thể kết nối máy chủ để xóa tài khoản.' });
+        }
       }
     );
   };
@@ -5600,12 +5584,17 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     so_thang: number = 1
   ) => {
     try {
+      const isTrial30 = so_thang === -30;
       const res = await fetch(`${API_BASE}/co-so/yeu-cau-chu-san/${id}`, {
         method: 'PUT',
         headers: getAuthHeaders(),
         body: JSON.stringify({
           trang_thai,
-          ...(trang_thai === 'DA_DUYET' && ma_goi_dich_vu ? { ma_goi_dich_vu, so_thang } : {})
+          ...(trang_thai === 'DA_DUYET' && ma_goi_dich_vu
+            ? isTrial30
+              ? { ma_goi_dich_vu, so_thang: 0, so_ngay_dung_thu: 30 }
+              : { ma_goi_dich_vu, so_thang }
+            : {})
         })
       });
       const data = await res.json();
@@ -5613,7 +5602,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         setToastMessage({
           type: 'success',
           message: trang_thai === 'DA_DUYET'
-            ? '✅ Đã duyệt yêu cầu Chủ sân, gán gói phần mềm cho cơ sở & kích hoạt tài khoản!'
+            ? (isTrial30
+                ? '✅ Đã duyệt yêu cầu Chủ sân & cấp dùng thử 30 ngày Gói 2 miễn phí!'
+                : '✅ Đã duyệt yêu cầu Chủ sân, gán gói phần mềm cho cơ sở & kích hoạt tài khoản!')
             : 'Đã từ chối yêu cầu nhận quyền chủ sân.'
         });
         loadAllDataFromBackend(false);
@@ -6414,8 +6405,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         {adminYeuCauChuSan.length === 0 ? (
                           <tr><td colSpan={7} className="p-6 text-center text-slate-400">Chưa có yêu cầu nhận quyền chủ sân nào.</td></tr>
                         ) : adminYeuCauChuSan.map((yc) => {
-                          const defaultPkgId = Number(yc.ma_goi_dich_vu || goiDichVuList[0]?.id || 1);
-                          const selPkg = claimSelectedPackages[yc.id] || { ma_goi_dich_vu: defaultPkgId, so_thang: 1 };
+                          const pkg2 = goiDichVuList.find((g: any) => g.ma_goi === 'GOI_2_TIEU_CHUAN') || goiDichVuList[1] || goiDichVuList[0];
+                          const defaultPkgId = Number(yc.ma_goi_dich_vu || pkg2?.id || 2);
+                          const defaultDuration = yc.la_dung_thu === false ? 1 : -30;
+                          const selPkg = claimSelectedPackages[yc.id] || { ma_goi_dich_vu: defaultPkgId, so_thang: defaultDuration };
                           return (
                           <tr key={yc.id} className="hover:bg-emerald-500/5">
                             <td className="p-3 font-bold">{yc.ten_co_so}<div className="text-[11px] text-slate-400 font-normal">{yc.tinh_thanh}</div></td>
@@ -6462,13 +6455,16 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                     }))}
                                     className={`px-2 py-1 rounded-lg border text-[11px] font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
                                   >
+                                    <option value={-30}>Dùng thử 30 ngày (0đ)</option>
                                     <option value={1}>1 tháng</option>
                                     <option value={3}>3 tháng</option>
                                     <option value={6}>6 tháng</option>
                                     <option value={12}>12 tháng</option>
                                     <option value={0}>Vĩnh viễn</option>
                                   </select>
-                                  <button onClick={() => handleApproveClaimOwner(yc.id, 'DA_DUYET', selPkg.ma_goi_dich_vu, selPkg.so_thang)} className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">Duyệt & Gán Gói</button>
+                                  <button onClick={() => handleApproveClaimOwner(yc.id, 'DA_DUYET', selPkg.ma_goi_dich_vu, selPkg.so_thang)} className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">
+                                    {selPkg.so_thang === -30 ? 'Duyệt & Cấp Dùng Thử' : 'Duyệt & Gán Gói'}
+                                  </button>
                                   <button onClick={() => handleApproveClaimOwner(yc.id, 'TU_CHOI')} className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer">Từ chối</button>
                                 </div>
                               )}
@@ -10496,12 +10492,12 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               >
                                 <Edit2 className="w-3.5 h-3.5" /> Sửa
                               </button>
-                              <button
+                              {Number(u.id) !== 1 && <button
                                 onClick={() => handleDeleteUser(u.id, u.ho_ten)}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 cursor-pointer shadow-sm transition-all"
                               >
                                 <Trash2 className="w-3.5 h-3.5" /> Xóa
-                              </button>
+                              </button>}
                             </td>
                           </tr>
                         ))}
@@ -14943,11 +14939,16 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             <div className="flex items-center justify-between pb-3 border-b mb-4">
               <h3 className="font-black text-base flex items-center gap-2">
                 <User className="w-5 h-5 text-emerald-600" />
-                {userModal.mode === 'ADD' ? 'Thêm Tài Khoản Mới' : 'Cập Nhật Tài Khoản Người Dùng'}
+                {userModal.mode === 'ADD'
+                  ? 'Thêm Tài Khoản Mới'
+                  : Number(userModal.data.id) === 1
+                    ? 'Đổi Mật Khẩu Quản Trị Hệ Thống'
+                    : 'Cập Nhật Tài Khoản Người Dùng'}
               </h3>
               <button onClick={() => setUserModal({ isOpen: false, mode: 'ADD', data: {} })} className="cursor-pointer text-slate-400 hover:text-slate-600 dark:hover:text-white"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleSaveUser} className="space-y-4 text-xs">
+              {Number(userModal.data.id) !== 1 && (<>
               {/* Preview & Avatar URL */}
               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#070d1e] border border-slate-200 dark:border-emerald-950 flex items-center gap-4">
                 <div className="shrink-0">
@@ -15077,15 +15078,20 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   </select>
                 </div>
               )}
+              </>)}
 
               <div>
                 <label className="block font-black uppercase mb-1">
-                  Mật Khẩu {userModal.mode === 'EDIT' ? '(Để trống nếu giữ nguyên)' : '* (Mặc định: 123456)'}
+                  {Number(userModal.data.id) === 1
+                    ? 'Mật khẩu mới của tài khoản quản trị hệ thống *'
+                    : `Mật Khẩu ${userModal.mode === 'EDIT' ? '(Để trống nếu giữ nguyên)' : '* (Mặc định: 123456)'}`}
                 </label>
                 <div className="relative">
                   <input
                     type="password"
-                    placeholder={userModal.mode === 'EDIT' ? 'Nhập mật khẩu mới nếu muốn đổi...' : 'Nhập mật khẩu...'}
+                    placeholder={Number(userModal.data.id) === 1
+                      ? 'Nhập mật khẩu mới...'
+                      : userModal.mode === 'EDIT' ? 'Nhập mật khẩu mới nếu muốn đổi...' : 'Nhập mật khẩu...'}
                     value={userModal.data.mat_khau !== undefined ? userModal.data.mat_khau : ''}
                     onChange={(e) => setUserModal({ ...userModal, data: { ...userModal.data, mat_khau: e.target.value } })}
                     className={`w-full p-2.5 rounded-xl border font-bold ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
@@ -15095,7 +15101,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
 
               <div className="flex justify-end gap-2 pt-3 border-t">
                 <button type="button" onClick={() => setUserModal({ isOpen: false, mode: 'ADD', data: {} })} className="px-4 py-2 rounded-xl font-bold bg-slate-200 text-slate-800 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">Hủy</button>
-                <button type="submit" className="px-5 py-2 rounded-xl font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-lg">Lưu Tài Khoản</button>
+                <button type="submit" className="px-5 py-2 rounded-xl font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-lg">
+                  {Number(userModal.data.id) === 1 ? 'Đổi Mật Khẩu' : 'Lưu Tài Khoản'}
+                </button>
               </div>
             </form>
           </div>

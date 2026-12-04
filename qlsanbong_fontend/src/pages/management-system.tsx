@@ -898,7 +898,6 @@ export default function ManagementSystem() {
     const role = typeof user === 'string'
       ? user.trim().toUpperCase().replace(/\s+/g, '_')
       : (user.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
-    const email = typeof user === 'string' ? '' : (user.email || '').trim().toLowerCase();
     const maVaiTro = typeof user === 'object' && user ? (user as any).MaVaiTro : undefined;
     return (
       role === 'ADMIN' ||
@@ -910,9 +909,7 @@ export default function ManagementSystem() {
       role === 'QUAN_TRI_VIEN' ||
       maVaiTro === 1 ||
       maVaiTro === 2 ||
-      maVaiTro === 4 ||
-      email === 'admin@gmail.com' ||
-      email === 'xoancao2.0@gmail.com'
+      maVaiTro === 4
     );
   };
 
@@ -920,15 +917,12 @@ export default function ManagementSystem() {
   const getDisplayRole = (user?: AuthUser | null): string => {
     if (!user) return 'Khách Hàng';
     const role = (user.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
-    const email = (user.email || '').toLowerCase();
     const maVaiTro = (user as any)?.MaVaiTro;
 
     if (
       role === 'ADMIN' ||
       role === 'QUAN_TRI_VIEN' ||
-      maVaiTro === 1 ||
-      email === 'admin@gmail.com' ||
-      email === 'xoancao2.0@gmail.com'
+      maVaiTro === 1
     ) {
       return 'Quản Trị Viên';
     }
@@ -953,11 +947,6 @@ export default function ManagementSystem() {
         const storedUser = localStorage.getItem('auth_user') || localStorage.getItem('soccer_current_user');
         if (storedUser) {
           const parsedUser: AuthUser = JSON.parse(storedUser);
-          // Giữ đúng vai trò từ CSDL trả về, không tự động biến thành ADMIN
-          const email = (parsedUser.email || '').toLowerCase();
-          if (email === 'admin@gmail.com' || email === 'xoancao2.0@gmail.com') {
-            parsedUser.vai_tro = 'ADMIN';
-          }
           if (checkIsAuthorizedRole(parsedUser)) {
             setCurrentUser(parsedUser);
           } else {
@@ -1054,7 +1043,10 @@ export default function ManagementSystem() {
   // -------------------------------------------------------------
   const fetchUsers = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/users`);
+      const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+      const res = await fetch(`${API_BASE_URL}/auth/users`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setUserList(data.data);
@@ -1084,14 +1076,11 @@ export default function ManagementSystem() {
         if (storedUser) activeUser = JSON.parse(storedUser);
       }
       const roleStr = (activeUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
-      const emailStr = (activeUser?.email || '').trim().toLowerCase();
       const maVaiTroVal = (activeUser as any)?.MaVaiTro;
       const isAdminUser =
         roleStr === 'ADMIN' ||
         roleStr === 'QUAN_TRI_VIEN' ||
-        maVaiTroVal === 1 ||
-        emailStr === 'admin@gmail.com' ||
-        emailStr === 'xoancao2.0@gmail.com';
+        maVaiTroVal === 1;
       const isChuSanOnly = !isAdminUser && (roleStr === 'CHU_SAN' || roleStr === 'CHUSAN' || maVaiTroVal === 4);
       const isNhanVien = !isAdminUser && (roleStr === 'NHAN_VIEN' || roleStr === 'NHANVIEN' || roleStr === 'STAFF' || maVaiTroVal === 2);
       const ownerId = isChuSanOnly
@@ -1902,9 +1891,8 @@ export default function ManagementSystem() {
   useEffect(() => {
     if (isAuthChecking || !currentUser || !isCoSoLoaded) return;
     const r = (currentUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
-    const em = (currentUser?.email || '').trim().toLowerCase();
     const mv = (currentUser as any)?.MaVaiTro;
-    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1 || em === 'admin@gmail.com' || em === 'xoancao2.0@gmail.com';
+    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1;
     if (isAdmin) {
       setServerPosAccess({ checked: true, allowed: true, allowVoucher: true });
       return;
@@ -1956,9 +1944,8 @@ export default function ManagementSystem() {
   // Tải danh sách voucher khi mở tab Giảm giá (chỉ khi cơ sở đạt Gói 3 hoặc Admin)
   useEffect(() => {
     const r = (currentUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
-    const em = (currentUser?.email || '').trim().toLowerCase();
     const mv = (currentUser as any)?.MaVaiTro;
-    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1 || em === 'admin@gmail.com' || em === 'xoancao2.0@gmail.com';
+    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1;
     const curCoSo = selectedCoSoId !== 'ALL' ? coSoList.find((c) => Number(c.id) === Number(selectedCoSoId)) || coSoList[0] : coSoList[0];
     const expired = Boolean(curCoSo?.ngay_het_han_goi && new Date(curCoSo.ngay_het_han_goi).getTime() < Date.now());
     const locked = !isAdmin && (
@@ -2843,9 +2830,8 @@ export default function ManagementSystem() {
 
   const checkVoucherAllowedForCoSo = (): boolean => {
     const r = (currentUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
-    const em = (currentUser?.email || '').trim().toLowerCase();
     const mv = (currentUser as any)?.MaVaiTro;
-    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1 || em === 'admin@gmail.com' || em === 'xoancao2.0@gmail.com';
+    const isAdmin = r === 'ADMIN' || r === 'QUAN_TRI_VIEN' || mv === 1;
     if (isAdmin) return true;
     const cs = selectedCoSoId !== 'ALL' ? coSoList.find((c) => Number(c.id) === Number(selectedCoSoId)) || coSoList[0] : coSoList[0];
     if (!cs) return true;
@@ -4548,14 +4534,11 @@ export default function ManagementSystem() {
   }
 
   const posRoleStr = (currentUser?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
-  const posEmailStr = (currentUser?.email || '').trim().toLowerCase();
   const posMaVaiTro = (currentUser as any)?.MaVaiTro;
   const activePosIsAdmin =
     posRoleStr === 'ADMIN' ||
     posRoleStr === 'QUAN_TRI_VIEN' ||
-    posMaVaiTro === 1 ||
-    posEmailStr === 'admin@gmail.com' ||
-    posEmailStr === 'xoancao2.0@gmail.com';
+    posMaVaiTro === 1;
 
   if (!activePosIsAdmin && (!isCoSoLoaded || !serverPosAccess.checked)) {
     return (

@@ -693,7 +693,7 @@ export default function BanDoSanPage() {
                       <ExternalLink className="w-3.5 h-3.5 opacity-80" />
                     </Link>
                     <Link
-                      href={`/dang-ky-chu-san?co_so_id=${modalCoSo.id}&ten_co_so=${encodeURIComponent(modalCoSo.ten_co_so)}&dia_chi=${encodeURIComponent(modalCoSo.dia_chi || '')}`}
+                      href={`/phan-mem?co_so_id=${modalCoSo.id}&ten_co_so=${encodeURIComponent(modalCoSo.ten_co_so)}&dia_chi=${encodeURIComponent(modalCoSo.dia_chi || '')}#dang-ky-dung-thu`}
                       className={`w-full py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
                         isDarkMode
                           ? 'border-purple-500/40 bg-purple-950/30 hover:bg-purple-900/40 text-purple-300'

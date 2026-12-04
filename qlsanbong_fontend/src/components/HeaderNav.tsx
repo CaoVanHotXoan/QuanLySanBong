@@ -200,9 +200,7 @@ export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
   const isUserAdmin =
     normalizedRole === 'ADMIN' ||
     normalizedRole === 'QUAN_TRI_VIEN' ||
-    maVaiTroNum === 1 ||
-    (currentUser?.email || '').toLowerCase() === 'admin@gmail.com' ||
-    (currentUser?.email || '').toLowerCase() === 'xoancao2.0@gmail.com';
+    maVaiTroNum === 1;
   const isUserChuSan = normalizedRole === 'CHU_SAN' || normalizedRole === 'CHUSAN' || maVaiTroNum === 4;
   const isUserChuSanOrAdmin = isUserAdmin || isUserChuSan;
   const isUserStaffOrAdmin =

@@ -526,9 +526,7 @@ export default function HomePage() {
     currentUser && (
       (currentUser.vai_tro || '').trim().toUpperCase() === 'ADMIN' ||
       (currentUser.vai_tro || '').trim().toUpperCase() === 'QUAN_TRI_VIEN' ||
-      (currentUser as any).MaVaiTro === 1 ||
-      (currentUser.email || '').toLowerCase() === 'admin@gmail.com' ||
-      (currentUser.email || '').toLowerCase() === 'xoancao2.0@gmail.com'
+      (currentUser as any).MaVaiTro === 1
     )
   );
 
@@ -3711,7 +3709,7 @@ export default function HomePage() {
             }}
           >
             <div
-              className={`relative w-full max-w-6xl max-h-[92vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 ${
+              className={`relative w-full max-w-6xl max-h-[94dvh] sm:max-h-[92vh] flex flex-col rounded-2xl sm:rounded-3xl border shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 ${
                 isDarkMode ? 'bg-slate-900 border-slate-700 shadow-slate-950/80' : 'bg-white border-slate-300 shadow-2xl'
               }`}
               onClick={(e) => e.stopPropagation()}
@@ -4064,7 +4062,7 @@ export default function HomePage() {
                         isDarkMode ? 'bg-slate-900' : 'bg-slate-50'
                       }`}>
                         {/* Ô GÓC TRÁI TRÊN CÙNG (GIAO ĐIỂM STICKY TOP & LEFT) */}
-                        <div className={`sticky left-0 z-40 w-20 sm:w-24 shrink-0 pl-3 pr-2 py-1.5 sm:py-2 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-[11px] font-bold select-none ${
+                        <div className={`hidden md:block sticky left-0 z-40 w-20 sm:w-24 shrink-0 pl-3 pr-2 py-1.5 sm:py-2 text-center border-r border-slate-200 dark:border-slate-800 font-mono text-[11px] font-bold select-none ${
                           isDarkMode ? 'bg-slate-950 text-slate-400' : 'bg-slate-100 text-slate-600'
                         }`}>
                           <span>GMT+7</span>
@@ -4074,7 +4072,7 @@ export default function HomePage() {
                           {filteredSanList.map((san) => (
                             <div
                               key={`header_${san.id}`}
-                              className={`flex-1 min-w-[145px] sm:min-w-[185px] py-2 px-1.5 text-center border-r border-slate-200/80 dark:border-slate-800/80 last:border-r-0 transition-colors ${
+                              className={`flex-1 min-w-[120px] sm:min-w-[185px] py-2 px-1.5 text-center border-r border-slate-200/80 dark:border-slate-800/80 last:border-r-0 transition-colors ${
                                 isDarkMode ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-900'
                               }`}
                             >
@@ -4116,7 +4114,7 @@ export default function HomePage() {
                               className="absolute left-0 right-0 z-20 pointer-events-none flex items-center"
                               style={{ top: `${calendarLineTopPx}px` }}
                             >
-                              <div className="sticky left-0 z-30 w-20 sm:w-24 shrink-0 flex items-center justify-end pr-1">
+                              <div className="hidden md:flex sticky left-0 z-30 w-20 sm:w-24 shrink-0 items-center justify-end pr-1">
                                 <div className="flex items-center gap-1 -translate-y-1/2">
                                   <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-black bg-red-500 text-white shadow-md shadow-red-500/50">
                                     {String(Math.floor(currentTimeMinutes / 60)).padStart(2, '0')}:{String(currentTimeMinutes % 60).padStart(2, '0')}
@@ -4137,7 +4135,7 @@ export default function HomePage() {
                               {/* CỘT THỜI GIAN BÊN TRÁI (STICKY LEFT CHUẨN GOOGLE CALENDAR) */}
                               <div
                                 style={{ height: `${CALENDAR_ROW_HEIGHT}px` }}
-                                className={`sticky left-0 z-10 w-20 sm:w-24 shrink-0 pl-3 pr-2 text-right border-r border-slate-200/80 dark:border-slate-800/80 font-mono select-none flex items-center justify-end shadow-xs ${
+                                className={`hidden md:flex sticky left-0 z-10 w-20 sm:w-24 shrink-0 pl-3 pr-2 text-right border-r border-slate-200/80 dark:border-slate-800/80 font-mono select-none items-center justify-end shadow-xs ${
                                   isDarkMode ? 'bg-slate-950/95' : 'bg-slate-50/95'
                                 }`}
                               >
@@ -4178,7 +4176,7 @@ export default function HomePage() {
                                   <div
                                     key={`${san.id}_${slot.start}`}
                                     style={{ height: `${CALENDAR_ROW_HEIGHT}px` }}
-                                    className="flex-1 min-w-[145px] sm:min-w-[185px] border-r border-slate-200/80 dark:border-slate-800/80 last:border-r-0 relative px-2 py-0.5 flex items-center justify-center transition-colors"
+                                    className="flex-1 min-w-[120px] sm:min-w-[185px] border-r border-slate-200/80 dark:border-slate-800/80 last:border-r-0 relative px-1.5 sm:px-2 py-0.5 flex items-center justify-center transition-colors"
                                   >
                                     {isBooked ? (
                                       <div
@@ -4479,7 +4477,7 @@ export default function HomePage() {
           Luôn hiển thị dạng thu gọn nhỏ gọn tinh tế, không chiếm diện tích màn hình
           ===================================================================== */}
       {cartCourts.length > 0 && !isMultiBookingModalOpen && !selectedSlot && (
-        <div className="fixed bottom-4 right-3 sm:right-6 z-[400] p-2.5 sm:p-3 rounded-2xl border shadow-2xl backdrop-blur-2xl flex items-center gap-3 bg-slate-950/95 border-emerald-500/60 text-white ring-2 ring-emerald-500/25 shadow-emerald-950/60 animate-in slide-in-from-bottom duration-200">
+        <div className="fixed bottom-3 right-3 sm:right-6 z-[400] max-w-[calc(100vw-24px)] p-2.5 sm:p-3 rounded-2xl border shadow-2xl backdrop-blur-2xl flex items-center gap-2.5 sm:gap-3 bg-slate-950/95 border-emerald-500/60 text-white ring-2 ring-emerald-500/25 shadow-emerald-950/60 animate-in slide-in-from-bottom duration-200">
           <div className="relative">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 flex items-center justify-center font-black shadow-md shrink-0">
               <ShoppingCart className="w-4 h-4 stroke-[2.5]" />
@@ -4517,8 +4515,8 @@ export default function HomePage() {
           MODAL XÁC NHẬN ĐẶT NHIỀU SÂN CÙNG LÚC (MULTI-BOOKING MODAL)
           ===================================================================== */}
       {isMultiBookingModalOpen && cartCourts.length > 0 && (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2.5 sm:p-5 md:p-6 bg-slate-950/80 backdrop-blur-md overflow-hidden">
-          <div className={`relative w-full ${multiBookingStep === 'QR' ? 'max-w-lg md:max-w-4xl lg:max-w-5xl' : 'max-w-4xl lg:max-w-5xl'} max-h-[84vh] sm:max-h-[82vh] flex flex-col border rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200 ${
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-5 md:p-6 bg-slate-950/80 backdrop-blur-md overflow-hidden">
+          <div className={`relative w-full ${multiBookingStep === 'QR' ? 'max-w-lg md:max-w-4xl lg:max-w-5xl' : 'max-w-4xl lg:max-w-5xl'} max-h-[90dvh] sm:max-h-[82vh] flex flex-col border rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200 ${
             isDarkMode ? 'bg-slate-900 border-amber-600/50' : 'bg-white border-amber-400'
           }`}>
             {/* Header Modal: Bước 1 (Giỏ Hàng), Bước 2 (Dịch vụ) hoặc Bước 3 (Thanh Toán VietQR) */}

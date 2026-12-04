@@ -20,6 +20,10 @@ GO
 USE QuanLySanBong;
 GO
 
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
 -- =====================================================================
 -- BẮT ĐẦU ĐỊNH NGHĨA CÁC STORED PROCEDURES (THỦ TỤC LƯU TRỮ)
 -- =====================================================================
@@ -32,7 +36,8 @@ CREATE OR ALTER PROCEDURE sp_ThemNguoiDung
     @vai_tro VARCHAR(50) = 'KHACH_HANG',
     @MaVaiTro INT = NULL,
     @ma_chu_san_quan_ly INT = NULL,
-    @ten_dang_nhap NVARCHAR(100) = NULL
+    @ten_dang_nhap NVARCHAR(100) = NULL,
+    @anh_dai_dien VARCHAR(255) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -81,8 +86,8 @@ BEGIN
 
         DECLARE @v_ChuSanQL INT = CASE WHEN @v_MaVaiTro = 2 AND @ma_chu_san_quan_ly IS NOT NULL AND @ma_chu_san_quan_ly > 0 THEN @ma_chu_san_quan_ly ELSE NULL END;
 
-        INSERT INTO Nguoi_Dung (ho_ten, ten_dang_nhap, email, so_dien_thoai, mat_khau, MaVaiTro, ma_chu_san_quan_ly)
-        VALUES (@ho_ten, @clean_username, @clean_email, @so_dien_thoai, @mat_khau, @v_MaVaiTro, @v_ChuSanQL);
+        INSERT INTO Nguoi_Dung (ho_ten, ten_dang_nhap, email, so_dien_thoai, mat_khau, MaVaiTro, ma_chu_san_quan_ly, anh_dai_dien)
+        VALUES (@ho_ten, @clean_username, @clean_email, @so_dien_thoai, @mat_khau, @v_MaVaiTro, @v_ChuSanQL, @anh_dai_dien);
 
         SELECT 
             nd.id, nd.ho_ten, nd.ten_dang_nhap, nd.email, nd.so_dien_thoai, 
@@ -165,13 +170,12 @@ BEGIN
             OR (nd.email IS NOT NULL AND LOWER(nd.email) = LOWER(@emailWithDomain))
             OR (nd.email IS NOT NULL AND CHARINDEX('@', nd.email) > 0 AND LOWER(SUBSTRING(nd.email, 1, CHARINDEX('@', nd.email) - 1)) = LOWER(@usernameOnly))
             OR LOWER(nd.ho_ten) = LOWER(@usernameOnly)
-            OR (LOWER(@cleanIden) IN ('admin', 'admin@gmail.com') AND (vt.TenVaiTro = 'ADMIN' OR nd.MaVaiTro = 1))
+            OR (LOWER(@cleanIden) = 'admin' AND nd.id = 1)
         )
         AND (
             @chi_quan_tri = 0
             OR vt.TenVaiTro IN ('ADMIN', 'QUAN_TRI', 'NHAN_VIEN', 'CHU_SAN')
             OR nd.MaVaiTro IN (1, 2, 4)
-            OR LOWER(ISNULL(nd.email, '')) IN ('admin@gmail.com', 'xoancao2.0@gmail.com')
         )
         ORDER BY 
             CASE 
@@ -181,7 +185,7 @@ BEGIN
                 WHEN nd.email IS NOT NULL AND LOWER(nd.email) = LOWER(@emailWithDomain) THEN 4
                 WHEN LOWER(nd.ho_ten) = LOWER(@usernameOnly) THEN 5
                 WHEN nd.so_dien_thoai = @cleanIden THEN 6
-                WHEN LOWER(@cleanIden) IN ('admin', 'admin@gmail.com') AND (vt.TenVaiTro = 'ADMIN' OR nd.MaVaiTro = 1) THEN 7
+                WHEN LOWER(@cleanIden) = 'admin' AND nd.id = 1 THEN 7
                 ELSE 8
             END ASC,
             nd.id ASC;
@@ -299,7 +303,8 @@ CREATE OR ALTER PROCEDURE sp_SuaNguoiDung
     @mat_khau VARCHAR(255) = NULL,
     @dia_chi NVARCHAR(255) = NULL,
     @ma_chu_san_quan_ly INT = NULL,
-    @ten_dang_nhap NVARCHAR(100) = NULL
+    @ten_dang_nhap NVARCHAR(100) = NULL,
+    @anh_dai_dien VARCHAR(255) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -308,6 +313,11 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM Nguoi_Dung WHERE id = @id)
         BEGIN
             ;THROW 50004, N'Người dùng không tồn tại.', 1;
+        END;
+
+        IF @id = 1
+        BEGIN
+            ;THROW 50008, N'Tài khoản quản trị hệ thống chỉ được đổi mật khẩu.', 1;
         END;
 
         DECLARE @clean_email VARCHAR(255) = NULLIF(LOWER(LTRIM(RTRIM(@email))), '');
@@ -352,6 +362,7 @@ BEGIN
             email = @clean_email,
             so_dien_thoai = @so_dien_thoai,
             dia_chi = @dia_chi,
+            anh_dai_dien = @anh_dai_dien,
             MaVaiTro = @v_TargetRole,
             ma_chu_san_quan_ly = CASE
                 WHEN @v_TargetRole <> 2 THEN NULL
@@ -379,6 +390,49 @@ BEGIN
 END;
 GO
 
+CREATE OR ALTER PROCEDURE sp_CapNhatMatKhauNguoiDung
+    @id INT,
+    @mat_khau VARCHAR(255)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        IF @id IS NULL OR @mat_khau IS NULL OR LEN(@mat_khau) < 6
+        BEGIN
+            ;THROW 50009, N'Mật khẩu mới phải có ít nhất 6 ký tự.', 1;
+        END;
+
+        IF NOT EXISTS (SELECT 1 FROM Nguoi_Dung WHERE id = @id)
+        BEGIN
+            ;THROW 50004, N'Người dùng không tồn tại.', 1;
+        END;
+
+        IF @id = 1
+        BEGIN
+            DECLARE @adminRoleId INT = (SELECT TOP 1 MaVaiTro FROM Vai_Tro WHERE UPPER(TenVaiTro) = 'ADMIN');
+            IF @adminRoleId IS NULL
+            BEGIN
+                ;THROW 50010, N'Không tìm thấy vai trò ADMIN trong hệ thống.', 1;
+            END;
+
+            UPDATE Nguoi_Dung
+            SET mat_khau = @mat_khau,
+                MaVaiTro = @adminRoleId
+            WHERE id = @id;
+        END
+        ELSE
+        BEGIN
+            UPDATE Nguoi_Dung
+            SET mat_khau = @mat_khau
+            WHERE id = @id;
+        END;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
 CREATE OR ALTER PROCEDURE sp_XoaNguoiDung
     @id INT
 AS
@@ -391,8 +445,8 @@ BEGIN
                 ;THROW 50006, N'Người dùng không tồn tại.', 1;
             END;
 
-            -- Bảo mật hệ thống: Tuyệt đối không cho phép xóa tài khoản Quản Trị Viên gốc (Root Admin ID = 1)
-            IF @id = 1 OR EXISTS (SELECT 1 FROM Nguoi_Dung WHERE id = @id AND email = 'xoancao2.0@gmail.com')
+            -- Tài khoản hệ thống ID 1 chỉ được bảo vệ theo ID, không theo email người dùng.
+            IF @id = 1
             BEGIN
                 ;THROW 50007, N'Bảo mật hệ thống: Không thể xóa tài khoản Quản Trị Viên gốc!', 1;
             END;
@@ -705,11 +759,16 @@ BEGIN
                 ;THROW 50009, N'Sân bóng không tồn tại.', 1;
             END;
 
-            -- Xóa các lịch cố định liên quan trước
-            DELETE FROM Lich_Co_Dinh WHERE ma_san = @id;
-
             -- Xóa các đơn đặt sân liên quan trước
             DELETE FROM Don_Dat_San WHERE ma_san = @id;
+
+            -- Gỡ liên kết lịch cố định nếu còn đơn ở sân khác trỏ tới
+            UPDATE Don_Dat_San
+            SET ma_lich_co_dinh = NULL
+            WHERE ma_lich_co_dinh IN (SELECT id FROM Lich_Co_Dinh WHERE ma_san = @id);
+
+            -- Xóa các lịch cố định liên quan
+            DELETE FROM Lich_Co_Dinh WHERE ma_san = @id;
 
             -- Xóa sân bóng
             DELETE FROM San_Bong WHERE id = @id;
@@ -2940,16 +2999,22 @@ BEGIN
                    OR ma_san_moi IN (SELECT id FROM San_Bong WHERE ma_loai_san = @id);
             END;
 
-            -- 1. Xóa lịch cố định liên quan đến các sân thuộc loại này
+            -- 1. Xóa các đơn đặt sân liên quan đến các sân thuộc loại sân này
+            DELETE FROM Don_Dat_San 
+            WHERE ma_san IN (SELECT id FROM San_Bong WHERE ma_loai_san = @id);
+
+            -- 2. Xóa lịch cố định liên quan đến các sân thuộc loại này
             IF OBJECT_ID('Lich_Co_Dinh', 'U') IS NOT NULL
             BEGIN
+                UPDATE Don_Dat_San
+                SET ma_lich_co_dinh = NULL
+                WHERE ma_lich_co_dinh IN (
+                    SELECT id FROM Lich_Co_Dinh WHERE ma_san IN (SELECT id FROM San_Bong WHERE ma_loai_san = @id)
+                );
+
                 DELETE FROM Lich_Co_Dinh 
                 WHERE ma_san IN (SELECT id FROM San_Bong WHERE ma_loai_san = @id);
             END;
-
-            -- 2. Xóa các đơn đặt sân liên quan đến các sân thuộc loại sân này
-            DELETE FROM Don_Dat_San 
-            WHERE ma_san IN (SELECT id FROM San_Bong WHERE ma_loai_san = @id);
 
             -- 3. Xóa tất cả các sân bóng thuộc loại sân này
             DELETE FROM San_Bong 
@@ -3004,14 +3069,20 @@ BEGIN
                    OR ma_san_moi IN (SELECT id FROM @SanDuBiTable);
             END;
 
+            DELETE FROM Don_Dat_San 
+            WHERE ma_san IN (SELECT id FROM @SanDuBiTable);
+
             IF OBJECT_ID('Lich_Co_Dinh', 'U') IS NOT NULL
             BEGIN
+                UPDATE Don_Dat_San
+                SET ma_lich_co_dinh = NULL
+                WHERE ma_lich_co_dinh IN (
+                    SELECT id FROM Lich_Co_Dinh WHERE ma_san IN (SELECT id FROM @SanDuBiTable)
+                );
+
                 DELETE FROM Lich_Co_Dinh 
                 WHERE ma_san IN (SELECT id FROM @SanDuBiTable);
             END;
-
-            DELETE FROM Don_Dat_San 
-            WHERE ma_san IN (SELECT id FROM @SanDuBiTable);
 
             -- 4. Xóa các sân bóng dự bị
             DELETE FROM San_Bong 
@@ -6466,13 +6537,12 @@ AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
-        -- Kiểm tra quyền xóa: người tạo hoặc Admin (MaVaiTro = 1 hoặc email admin)
+        -- Kiểm tra quyền xóa: người tạo hoặc tài khoản có vai trò Admin.
         DECLARE @owner_id INT;
         DECLARE @user_role INT;
-        DECLARE @user_email VARCHAR(255);
 
         SELECT @owner_id = ma_nguoi_dung FROM Danh_Gia_San WHERE id = @id;
-        SELECT @user_role = MaVaiTro, @user_email = email FROM Nguoi_Dung WHERE id = @ma_nguoi_dung;
+        SELECT @user_role = MaVaiTro FROM Nguoi_Dung WHERE id = @ma_nguoi_dung;
 
         IF @owner_id IS NULL
         BEGIN
@@ -6481,7 +6551,6 @@ BEGIN
 
         IF @owner_id <> @ma_nguoi_dung 
            AND ISNULL(@user_role, 3) <> 1 
-           AND LOWER(ISNULL(@user_email, '')) NOT IN ('xoancao2.0@gmail.com', 'admin@soccer247.vn')
         BEGIN
             ;THROW 50052, N'Bạn không có quyền xóa bình luận này.', 1;
         END;
@@ -6541,20 +6610,18 @@ BEGIN
 
         DECLARE @owner_id INT;
         DECLARE @user_role INT;
-        DECLARE @user_email VARCHAR(255);
 
         SELECT @owner_id = ma_nguoi_dung FROM Danh_Gia_San WHERE id = @id;
-        SELECT @user_role = MaVaiTro, @user_email = email FROM Nguoi_Dung WHERE id = @ma_nguoi_dung;
+        SELECT @user_role = MaVaiTro FROM Nguoi_Dung WHERE id = @ma_nguoi_dung;
 
         IF @owner_id IS NULL
         BEGIN
             ;THROW 50061, N'Bình luận không tồn tại.', 1;
         END;
 
-        -- Kiểm tra quyền sửa: người tạo hoặc Admin (MaVaiTro = 1 hoặc email admin)
+        -- Kiểm tra quyền sửa: người tạo hoặc tài khoản có vai trò Admin.
         IF @owner_id <> @ma_nguoi_dung 
            AND ISNULL(@user_role, 3) <> 1 
-           AND LOWER(ISNULL(@user_email, '')) NOT IN ('xoancao2.0@gmail.com', 'admin@soccer247.vn')
         BEGIN
             ;THROW 50062, N'Bạn không có quyền chỉnh sửa bình luận này.', 1;
         END;
@@ -8838,7 +8905,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_GuiYeuCauChuSan
     @email VARCHAR(255) = NULL,
     @ghi_chu_xac_minh NVARCHAR(500) = NULL,
     @ma_goi_dich_vu INT = NULL,
-    @ma_goi VARCHAR(30) = NULL
+    @ma_goi VARCHAR(30) = NULL,
+    @la_dung_thu BIT = 1
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -8864,6 +8932,13 @@ BEGIN
             BEGIN
                 SELECT TOP 1 @resolved_goi_id = id FROM Goi_Dich_Vu WHERE ma_goi = LTRIM(RTRIM(@ma_goi));
             END;
+            -- Mặc định Gói 2 - Tiêu Chuẩn nếu chưa chọn gói (chương trình dùng thử 30 ngày)
+            IF @resolved_goi_id IS NULL
+            BEGIN
+                SELECT TOP 1 @resolved_goi_id = id FROM Goi_Dich_Vu WHERE ma_goi = 'GOI_2_TIEU_CHUAN';
+                IF @resolved_goi_id IS NULL
+                    SELECT TOP 1 @resolved_goi_id = id FROM Goi_Dich_Vu ORDER BY thu_tu ASC, id ASC;
+            END;
 
             IF EXISTS (
                 SELECT 1 FROM Yeu_Cau_Chu_San
@@ -8875,8 +8950,8 @@ BEGIN
                 ;THROW 50074, N'Bạn đã gửi yêu cầu xác minh cho cơ sở này và đang chờ Admin duyệt.', 1;
             END;
 
-            INSERT INTO Yeu_Cau_Chu_San (ma_co_so, ma_nguoi_dung, ma_goi_dich_vu, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, trang_thai)
-            VALUES (@ma_co_so, @ma_nguoi_dung, @resolved_goi_id, @ho_ten, @so_dien_thoai, @canonical_email, @ghi_chu_xac_minh, 'CHO_DUYET');
+            INSERT INTO Yeu_Cau_Chu_San (ma_co_so, ma_nguoi_dung, ma_goi_dich_vu, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, la_dung_thu, trang_thai)
+            VALUES (@ma_co_so, @ma_nguoi_dung, @resolved_goi_id, @ho_ten, @so_dien_thoai, @canonical_email, @ghi_chu_xac_minh, ISNULL(@la_dung_thu, 1), 'CHO_DUYET');
 
             SELECT SCOPE_IDENTITY() AS id, @canonical_email AS email, @resolved_goi_id AS ma_goi_dich_vu, N'Đã gửi yêu cầu xác nhận quyền Chủ sân thành công!' AS message;
         COMMIT TRANSACTION;
@@ -8912,6 +8987,7 @@ BEGIN
             yc.so_dien_thoai,
             yc.email,
             yc.ghi_chu_xac_minh,
+            ISNULL(yc.la_dung_thu, 1) AS la_dung_thu,
             yc.trang_thai,
             yc.ngay_tao
         FROM Yeu_Cau_Chu_San yc
@@ -8933,14 +9009,15 @@ CREATE OR ALTER PROCEDURE dbo.sp_DuyetYeuCauChuSan
     @id INT,
     @trang_thai VARCHAR(30),
     @ma_goi_dich_vu INT = NULL,
-    @so_thang INT = 1
+    @so_thang INT = 1,
+    @so_ngay_dung_thu INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
-            DECLARE @ma_co_so INT, @ma_nguoi_dung INT, @email_yc VARCHAR(255), @goi_yc INT;
-            SELECT @ma_co_so = ma_co_so, @ma_nguoi_dung = ma_nguoi_dung, @email_yc = email, @goi_yc = ma_goi_dich_vu
+            DECLARE @ma_co_so INT, @ma_nguoi_dung INT, @email_yc VARCHAR(255), @goi_yc INT, @la_dung_thu_yc BIT;
+            SELECT @ma_co_so = ma_co_so, @ma_nguoi_dung = ma_nguoi_dung, @email_yc = email, @goi_yc = ma_goi_dich_vu, @la_dung_thu_yc = ISNULL(la_dung_thu, 1)
             FROM Yeu_Cau_Chu_San WHERE id = @id;
 
             IF @ma_co_so IS NULL
@@ -8959,31 +9036,54 @@ BEGIN
 
             UPDATE Yeu_Cau_Chu_San SET trang_thai = @trang_thai WHERE id = @id;
 
-            -- Nếu duyệt: Gắn chủ sân, nâng cấp cơ sở thành Nhóm 1 (da_lien_ket = 1) và kích hoạt gói dịch vụ
+            -- Nếu duyệt: Gắn chủ sân, nâng cấp cơ sở thành Nhóm 1 (da_lien_ket = 1) và kích hoạt gói dịch vụ (hoặc dùng thử 30 ngày Gói 2)
             IF @trang_thai = 'DA_DUYET'
             BEGIN
                 DECLARE @target_goi_id INT = ISNULL(@ma_goi_dich_vu, @goi_yc);
                 IF @target_goi_id IS NULL
                 BEGIN
-                    SELECT TOP 1 @target_goi_id = id FROM Goi_Dich_Vu ORDER BY thu_tu ASC, id ASC;
+                    SELECT TOP 1 @target_goi_id = id FROM Goi_Dich_Vu WHERE ma_goi = 'GOI_2_TIEU_CHUAN';
+                    IF @target_goi_id IS NULL
+                        SELECT TOP 1 @target_goi_id = id FROM Goi_Dich_Vu ORDER BY thu_tu ASC, id ASC;
                 END;
 
-                DECLARE @months INT = CASE WHEN @so_thang IS NULL OR @so_thang < 0 THEN 1 ELSE @so_thang END;
-                DECLARE @exp_date DATETIME = CASE WHEN @months = 0 THEN NULL ELSE DATEADD(MONTH, @months, GETDATE()) END;
+                DECLARE @is_trial BIT = CASE WHEN @so_ngay_dung_thu IS NOT NULL AND @so_ngay_dung_thu > 0 THEN 1 ELSE 0 END;
+                DECLARE @months INT = CASE WHEN @is_trial = 1 THEN 0 WHEN @so_thang IS NULL OR @so_thang < 0 THEN 1 ELSE @so_thang END;
+                DECLARE @exp_date DATETIME = CASE
+                    WHEN @is_trial = 1 THEN DATEADD(DAY, @so_ngay_dung_thu, GETDATE())
+                    WHEN @months = 0 THEN NULL
+                    ELSE DATEADD(MONTH, @months, GETDATE())
+                END;
                 DECLARE @gia_goi DECIMAL(12, 0) = 0;
-                SELECT @gia_goi = ISNULL(gia_thang, 0) * CASE WHEN @months = 0 THEN 1 ELSE @months END FROM Goi_Dich_Vu WHERE id = @target_goi_id;
+                DECLARE @ten_goi_cap NVARCHAR(120) = N'Gói dịch vụ';
+                SELECT @gia_goi = CASE WHEN @is_trial = 1 THEN 0 ELSE ISNULL(gia_thang, 0) * CASE WHEN @months = 0 THEN 1 ELSE @months END END,
+                       @ten_goi_cap = ISNULL(ten_goi, N'Gói dịch vụ')
+                FROM Goi_Dich_Vu WHERE id = @target_goi_id;
 
                 UPDATE Co_So
                 SET da_lien_ket = 1,
                     ma_chu_san = ISNULL(@ma_nguoi_dung, ma_chu_san),
                     ma_goi_dich_vu = ISNULL(@target_goi_id, ma_goi_dich_vu),
-                    ngay_het_han_goi = @exp_date
+                    ngay_het_han_goi = @exp_date,
+                    la_dung_thu = @is_trial,
+                    tu_dong_gia_han = CASE WHEN @is_trial = 1 THEN 0 ELSE tu_dong_gia_han END
                 WHERE id = @ma_co_so;
 
                 IF @target_goi_id IS NOT NULL
                 BEGIN
                     INSERT INTO Lich_Su_Cap_Goi_Co_So (ma_co_so, ma_goi_dich_vu, so_thang, so_tien, tu_ngay, den_ngay, ghi_chu)
-                    VALUES (@ma_co_so, @target_goi_id, @months, @gia_goi, GETDATE(), @exp_date, N'Kích hoạt gói khi Admin duyệt yêu cầu Chủ sân');
+                    VALUES (
+                        @ma_co_so,
+                        @target_goi_id,
+                        @months,
+                        @gia_goi,
+                        GETDATE(),
+                        @exp_date,
+                        CASE
+                            WHEN @is_trial = 1 THEN N'Cấp dùng thử ' + CAST(@so_ngay_dung_thu AS NVARCHAR(10)) + N' ngày ' + @ten_goi_cap + N' (miễn phí)'
+                            ELSE N'Kích hoạt gói khi Admin duyệt yêu cầu Chủ sân'
+                        END
+                    );
                 END;
 
                 -- Nâng quyền tài khoản lên CHU_SAN (giữ nguyên nếu đã là ADMIN)
@@ -9834,6 +9934,7 @@ BEGIN
             UPDATE Co_So
             SET ma_goi_dich_vu = @ma_goi_dich_vu,
                 ngay_het_han_goi = @den_ngay,
+                la_dung_thu = 0,
                 da_lien_ket = 1
             WHERE id = @ma_co_so;
 
@@ -9910,7 +10011,6 @@ BEGIN
         WHERE nd.id = @ma_nguoi_dung;
 
         IF @role_id = 1 OR @role_name IN ('ADMIN', 'QUAN_TRI', 'QUAN_TRI_VIEN')
-           OR @email IN ('admin@gmail.com', 'xoancao2.0@gmail.com')
         BEGIN
             SELECT CAST(1 AS BIT) AS duoc_truy_cap, CAST(1 AS BIT) AS duoc_dung_voucher, N'Quản trị sàn' AS ten_goi, N'Admin có toàn quyền truy cập POS' AS ly_do;
             RETURN;
@@ -10056,16 +10156,18 @@ BEGIN
             old_goi_id INT,
             ma_chu_san INT,
             tu_dong BIT,
+            la_dung_thu BIT,
             gia_thang DECIMAL(12, 0),
             ten_goi NVARCHAR(120)
         );
 
-        INSERT INTO @Expired (cs_id, old_goi_id, ma_chu_san, tu_dong, gia_thang, ten_goi)
+        INSERT INTO @Expired (cs_id, old_goi_id, ma_chu_san, tu_dong, la_dung_thu, gia_thang, ten_goi)
         SELECT
             cs.id,
             cs.ma_goi_dich_vu,
             cs.ma_chu_san,
             ISNULL(cs.tu_dong_gia_han, 1),
+            ISNULL(cs.la_dung_thu, 0),
             ISNULL(gdv.gia_thang, 0),
             ISNULL(gdv.ten_goi, N'Gói dịch vụ')
         FROM Co_So cs
@@ -10079,12 +10181,13 @@ BEGIN
         DECLARE @i INT = 1, @cnt INT = (SELECT COUNT(*) FROM @Expired);
         WHILE @i <= @cnt
         BEGIN
-            DECLARE @cs_id INT, @old_goi_id INT, @owner_id INT, @tu_dong BIT, @gia DECIMAL(12, 0), @t_goi NVARCHAR(120);
+            DECLARE @cs_id INT, @old_goi_id INT, @owner_id INT, @tu_dong BIT, @is_trial_exp BIT, @gia DECIMAL(12, 0), @t_goi NVARCHAR(120);
             SELECT
                 @cs_id = cs_id,
                 @old_goi_id = old_goi_id,
                 @owner_id = ma_chu_san,
                 @tu_dong = tu_dong,
+                @is_trial_exp = la_dung_thu,
                 @gia = gia_thang,
                 @t_goi = ten_goi
             FROM @Expired WHERE row_id = @i;
@@ -10119,7 +10222,7 @@ BEGIN
 
                 DECLARE @avail DECIMAL(12, 2) = CASE WHEN @gross_bal > @spent_bal THEN @gross_bal - @spent_bal ELSE 0 END;
 
-                IF @tu_dong = 1 AND @owner_id IS NOT NULL AND @gia > 0 AND @avail >= @gia
+                IF @is_trial_exp = 0 AND @tu_dong = 1 AND @owner_id IS NOT NULL AND @gia > 0 AND @avail >= @gia
                 BEGIN
                     DECLARE @next_exp DATETIME = DATEADD(MONTH, 1, GETDATE());
                     INSERT INTO Don_Thanh_Toan_Goi_Dich_Vu (
@@ -10139,15 +10242,17 @@ BEGIN
                 END
                 ELSE
                 BEGIN
-                    -- Không đủ số dư hoặc tắt tự động gia hạn khi tới hạn -> thu hồi / mất gói ngay
+                    -- Hết hạn dùng thử 30 ngày hoặc không đủ số dư / tắt tự động gia hạn -> thu hồi gói ngay
                     UPDATE Co_So
-                    SET ma_goi_dich_vu = NULL
+                    SET ma_goi_dich_vu = NULL,
+                        la_dung_thu = 0
                     WHERE id = @cs_id;
 
                     INSERT INTO Lich_Su_Cap_Goi_Co_So (ma_co_so, ma_goi_dich_vu, so_thang, so_tien, tu_ngay, den_ngay, ghi_chu)
                     VALUES (
                         @cs_id, @old_goi_id, 0, 0, GETDATE(), GETDATE(),
                         CASE
+                            WHEN @is_trial_exp = 1 THEN N'Hết thời gian dùng thử 30 ngày (chủ sân chưa gia hạn) → Đã thu hồi gói'
                             WHEN @tu_dong = 0 THEN N'Gói hết hạn (chủ sân tắt tự động gia hạn) → Đã mất gói'
                             ELSE N'Tới hạn gia hạn nhưng Số dư thu hộ không đủ → Đã mất gói'
                         END
@@ -10260,6 +10365,7 @@ BEGIN
             UPDATE Co_So
             SET ma_goi_dich_vu = @target_goi,
                 ngay_het_han_goi = @den_ngay,
+                la_dung_thu = 0,
                 da_lien_ket = 1,
                 ma_chu_san = ISNULL(ma_chu_san, @owner_id)
             WHERE id = @ma_co_so;
@@ -10424,6 +10530,7 @@ BEGIN
             UPDATE Co_So
             SET ma_goi_dich_vu = @goi_id,
                 ngay_het_han_goi = @den_ngay,
+                la_dung_thu = 0,
                 da_lien_ket = 1,
                 ma_chu_san = ISNULL(ma_chu_san, @owner_id)
             WHERE id = @cs_id;

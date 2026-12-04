@@ -1,0 +1,25 @@
+
+BÀI THUYẾT TRÌNH ĐỒ ÁN SPORT247
+Thời lượng dự kiến: 6 phút
+
+[0:00–0:45 | Mở đầu]
+
+Kính thưa quý thầy cô, em xin trình bày tổng quan về đề tài Sport247 – hệ thống quản lý và đặt sân bóng đá trực tuyến.
+Trong thực tế, khách hàng thường phải gọi nhiều nơi để hỏi sân trống, giá và giờ phù hợp. Chủ sân lại ghi lịch, khách và thu chi thủ công, dễ nhầm và khó đối chiếu.
+Sport247 được xây dựng để kết nối khách hàng với các cơ sở sân bóng, đồng thời hỗ trợ chủ sân và nhân viên quản lý hoạt động hằng ngày trên cùng một hệ thống.
+[0:45–1:30 | Mục tiêu và cách hệ thống hoạt động]
+Hệ thống có ba nhóm người dùng chính. Khách hàng tìm sân và đặt lịch. Chủ sân, nhân viên theo dõi lịch đặt và vận hành cơ sở. Quản trị viên quản lý tài khoản, vai trò và nội dung chung của nền tảng.
+Có thể hình dung luồng hoạt động như sau: người dùng thao tác trên trang web; trang web gửi yêu cầu đến máy chủ; máy chủ kiểm tra nghiệp vụ và trao đổi với cơ sở dữ liệu; sau đó kết quả được gửi lại để hiển thị. Như vậy, giao diện là nơi người dùng thao tác, còn phần kiểm tra và lưu trữ dữ liệu diễn ra ở phía máy chủ.
+[1:30–2:50 | Công nghệ sử dụng]
+Giao diện sử dụng Next.js, React và Tailwind CSS để xây các trang web; TypeScript giúp kiểm tra kiểu dữ liệu và hạn chế lỗi khi phát triển.
+Máy chủ sử dụng Node.js và Express để cung cấp API. API là cầu nối nhận yêu cầu từ trang web, xử lý như tìm sân hoặc tạo đơn, rồi trả kết quả.
+Dữ liệu người dùng, sân, lịch và đơn đặt được lưu trong Microsoft SQL Server. Các nghiệp vụ chính dùng Stored Procedure, tức thủ tục xử lý trực tiếp trong SQL Server, giúp tập trung và đảm bảo dữ liệu nhất quán.
+Một số công nghệ khác phục vụ nhu cầu cụ thể: JWT dùng để xác nhận phiên đăng nhập; bcrypt dùng để mã hóa mật khẩu trước khi lưu. Socket.IO hỗ trợ gửi một số cập nhật trạng thái theo thời gian thực. PayOS/VietQR phục vụ tích hợp thanh toán; Cloudinary lưu trữ hình ảnh; Nodemailer gửi email; Google OAuth hỗ trợ đăng nhập bằng Google. Các tích hợp bên ngoài cần được cấu hình thông tin dịch vụ tương ứng mới hoạt động đầy đủ.
+[2:50–5:30 | Chức năng cốt lõi và công nghệ phía sau]
+Chức năng thứ nhất là tìm kiếm và đặt sân. Khách hàng chọn cơ sở, ngày, khung giờ và sân phù hợp, sau đó gửi yêu cầu đặt. Trang web gửi thông tin qua API của Express; máy chủ kiểm tra dữ liệu và tình trạng sân, rồi sử dụng SQL Server để lưu đơn. Nhờ vậy, thông tin đặt sân có thể được tra cứu và quản lý tập trung thay vì ghi chép thủ công.
+Chức năng thứ hai là theo dõi đơn và thanh toán. Khách hàng có thể xem lịch sử đặt; phía cơ sở có thể theo dõi trạng thái các đơn và giao dịch theo chức năng được phân quyền. Khi cấu hình dịch vụ thanh toán, hệ thống có thể kết nối PayOS hoặc VietQR. Những thay đổi trạng thái cần thông báo nhanh có thể được hỗ trợ bằng Socket.IO.
+Chức năng thứ ba là quản lý hoạt động của cơ sở. Chủ sân và nhân viên có thể theo dõi lịch, cập nhật trạng thái sân, quản lý lịch cố định, dịch vụ bán kèm và nhập kho. Những thông tin này được gửi qua API và lưu trong SQL Server bằng các thao tác nghiệp vụ phù hợp. Màn hình POS hỗ trợ việc xử lý bán hàng tại quầy, giúp cơ sở theo dõi hoạt động trong ngày.
+Chức năng thứ tư là quản trị hệ thống. Quản trị viên quản lý tài khoản, vai trò, cơ sở và các nội dung như tin tức, banner, khuyến mãi. Backend kiểm tra quyền truy cập trước khi cho phép thực hiện thao tác; JWT giúp nhận diện người đã đăng nhập, còn vai trò trong dữ liệu quyết định người đó được sử dụng chức năng nào.
+Cuối cùng, hệ thống có hồ sơ người dùng, đánh giá sân và các nội dung giới thiệu, liên hệ. Cloudinary có thể lưu hình ảnh tải lên; email có thể được gửi thông qua SMTP. Các chức năng này dùng chung kiến trúc API và cơ sở dữ liệu, nên thông tin được quản lý đồng bộ hơn.
+[5:30–6:00 | Tổng kết]
+Tóm lại, Sport247 dùng Next.js và React cho giao diện, Express xử lý yêu cầu, SQL Server lưu nghiệp vụ; các dịch vụ tích hợp hỗ trợ thanh toán, hình ảnh và email. Qua đề tài, em hiểu hơn cách nhiều công nghệ phối hợp thành một hệ thống đặt sân và quản lý. Em xin cảm ơn quý thầy cô đã lắng nghe.

@@ -21,10 +21,17 @@ GO
 USE QuanLySanBong;
 GO
 
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
 -- =====================================================================
 -- 2. XÓA BẢNG CŨ NẾU ĐÃ TỒN TẠI (THEO THỨ TỰ RÀNG BUỘC KHÓA NGOẠI)
 -- =====================================================================
 IF OBJECT_ID('Lich_Su_Dung_Voucher', 'U') IS NOT NULL DROP TABLE Lich_Su_Dung_Voucher;
+IF OBJECT_ID('Thong_Bao', 'U') IS NOT NULL DROP TABLE Thong_Bao;
+IF OBJECT_ID('Lich_Su_Doi_San', 'U') IS NOT NULL DROP TABLE Lich_Su_Doi_San;
+IF OBJECT_ID('Danh_Gia_San', 'U') IS NOT NULL DROP TABLE Danh_Gia_San;
 IF OBJECT_ID('Don_Thanh_Toan_Goi_Dich_Vu', 'U') IS NOT NULL DROP TABLE Don_Thanh_Toan_Goi_Dich_Vu;
 IF OBJECT_ID('Lich_Su_Cap_Goi_Co_So', 'U') IS NOT NULL DROP TABLE Lich_Su_Cap_Goi_Co_So;
 IF OBJECT_ID('Khuyen_Mai', 'U') IS NOT NULL DROP TABLE Khuyen_Mai;
@@ -32,12 +39,14 @@ IF OBJECT_ID('Chi_Tiet_Don_Dat', 'U') IS NOT NULL DROP TABLE Chi_Tiet_Don_Dat;
 IF OBJECT_ID('Chi_Tiet_Dich_Vu', 'U') IS NOT NULL DROP TABLE Chi_Tiet_Dich_Vu;
 IF OBJECT_ID('Phieu_Nhap_Kho', 'U') IS NOT NULL DROP TABLE Phieu_Nhap_Kho;
 IF OBJECT_ID('Dich_Vu', 'U') IS NOT NULL DROP TABLE Dich_Vu;
+IF OBJECT_ID('Yeu_Cau_Rut_Tien', 'U') IS NOT NULL DROP TABLE Yeu_Cau_Rut_Tien;
 IF OBJECT_ID('Lich_Su_Hoan_Tien', 'U') IS NOT NULL DROP TABLE Lich_Su_Hoan_Tien;
 IF OBJECT_ID('Thanh_Toan', 'U') IS NOT NULL DROP TABLE Thanh_Toan;
 IF OBJECT_ID('Don_Dat_San', 'U') IS NOT NULL DROP TABLE Don_Dat_San;
 IF OBJECT_ID('Lich_Co_Dinh', 'U') IS NOT NULL DROP TABLE Lich_Co_Dinh;
 IF OBJECT_ID('Yeu_Cau_Chu_San', 'U') IS NOT NULL DROP TABLE Yeu_Cau_Chu_San;
 IF OBJECT_ID('Yeu_Cau_Dat_Ho', 'U') IS NOT NULL DROP TABLE Yeu_Cau_Dat_Ho;
+IF OBJECT_ID('dbo.San_Bong', 'SN') IS NOT NULL DROP SYNONYM dbo.San_Bong;
 IF OBJECT_ID('San', 'U') IS NOT NULL DROP TABLE San;
 IF OBJECT_ID('Co_So', 'U') IS NOT NULL DROP TABLE Co_So;
 IF OBJECT_ID('Goi_Dich_Vu', 'U') IS NOT NULL DROP TABLE Goi_Dich_Vu;
@@ -149,6 +158,7 @@ CREATE TABLE Co_So (
     da_lien_ket BIT DEFAULT 0, -- 1 = Đối tác đặt Online (Nhóm 1), 0 = Sân tham khảo bản đồ (Nhóm 2)
     ma_goi_dich_vu INT NULL,
     ngay_het_han_goi DATETIME NULL,
+    la_dung_thu BIT DEFAULT 0, -- 1 = Đang trong thời gian dùng thử 30 ngày (hết hạn nếu không gia hạn sẽ thu hồi gói)
     tu_dong_gia_han BIT DEFAULT 1, -- 1 = Tự động trừ Số dư thu hộ để gia hạn 1 tháng khi tới hạn (nếu không đủ tiền -> mất gói)
     che_do_thanh_toan VARCHAR(20) DEFAULT 'SAN_THU_HO', -- 'SAN_THU_HO' (Cach 1) | 'PAYOS_RIENG' (Cach 2)
     ty_le_phi_san DECIMAL(5, 2) DEFAULT 0,
@@ -232,6 +242,7 @@ CREATE TABLE Yeu_Cau_Chu_San (
     so_dien_thoai VARCHAR(20) NOT NULL,
     email VARCHAR(255) NULL,
     ghi_chu_xac_minh NVARCHAR(500) NULL,
+    la_dung_thu BIT DEFAULT 1, -- 1 = Yêu cầu đăng ký dùng thử 30 ngày (mặc định Gói 2 - Tiêu Chuẩn)
     trang_thai VARCHAR(30) DEFAULT 'CHO_DUYET',
     ngay_tao DATETIME DEFAULT GETDATE(),
     FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE CASCADE,
@@ -313,7 +324,7 @@ CREATE TABLE Don_Dat_San (
     ngay_tao DATETIME DEFAULT GETDATE(),
     FOREIGN KEY (ma_nguoi_dung) REFERENCES Nguoi_Dung(id) ON DELETE CASCADE,
     FOREIGN KEY (ma_san) REFERENCES San(id) ON DELETE CASCADE,
-    FOREIGN KEY (ma_lich_co_dinh) REFERENCES Lich_Co_Dinh(id) ON DELETE SET NULL
+    FOREIGN KEY (ma_lich_co_dinh) REFERENCES Lich_Co_Dinh(id) ON DELETE NO ACTION
 );
 GO
 
@@ -429,7 +440,7 @@ CREATE TABLE Chi_Tiet_Don_Dat (
     tien_san DECIMAL(10, 2) NOT NULL DEFAULT 0,
     ghi_chu NVARCHAR(255) NULL,
     FOREIGN KEY (ma_don_dat) REFERENCES Don_Dat_San(id) ON DELETE CASCADE,
-    FOREIGN KEY (ma_san) REFERENCES San(id) ON DELETE CASCADE
+    FOREIGN KEY (ma_san) REFERENCES San(id) ON DELETE NO ACTION
 );
 GO
 
@@ -636,7 +647,8 @@ CREATE NONCLUSTERED INDEX IX_DonDatSan_MaLichCoDinh ON Don_Dat_San(ma_lich_co_di
 CREATE NONCLUSTERED INDEX IX_ChiTiet_DonDat_MaSan_NgayDa ON Chi_Tiet_Don_Dat(ma_san, ngay_da, gio_bat_dau, gio_ket_thuc);
 CREATE NONCLUSTERED INDEX IX_ChiTiet_DonDat_MaDonDat ON Chi_Tiet_Don_Dat(ma_don_dat);
 CREATE NONCLUSTERED INDEX IX_LichCoDinh_MaSan_TrangThai ON Lich_Co_Dinh(ma_san, trang_thai);
-CREATE NONCLUSTERED INDEX IX_SanBong_MaLoaiSan_TrangThai ON San_Bong(ma_loai_san, trang_thai) INCLUDE (ten_san, don_gia_phut);
+CREATE NONCLUSTERED INDEX IX_SanBong_MaLoaiSan_TrangThai ON San(ma_loai_san, trang_thai) INCLUDE (ten_san, don_gia_phut);
+IF OBJECT_ID('dbo.San_Bong', 'SN') IS NULL CREATE SYNONYM dbo.San_Bong FOR dbo.San;
 CREATE NONCLUSTERED INDEX IX_ThanhToan_MaDonDat ON Thanh_Toan(ma_don_dat);
 CREATE NONCLUSTERED INDEX IX_TinTuc_MaLoaiTin_TrangThai ON Tin_Tuc(ma_loai_tin, trang_thai) INCLUDE (tieu_de, ngay_dang, luot_xem);
 CREATE NONCLUSTERED INDEX IX_LienHe_TrangThai ON Lien_He(trang_thai_xu_ly);
@@ -662,18 +674,21 @@ BEGIN
 END;
 GO
 
--- 5.2. Dữ liệu Tài khoản Quản trị viên mặc định (Mật khẩu: Admin@123)
+-- 5.2. Dữ liệu Tài khoản Quản trị viên mặc định (Mật khẩu: 123456)
 IF NOT EXISTS (SELECT 1 FROM Nguoi_Dung WHERE email = 'admin@soccer247.vn')
 BEGIN
     INSERT INTO Nguoi_Dung (ho_ten, email, so_dien_thoai, mat_khau, MaVaiTro)
-    VALUES (N'Quản Trị Viên', 'admin@soccer247.vn', '0901234567', '$2a$10$w3U6sJc8m3iK7M9p3Q9q2e9U9U9U9U9U9U9U9U9U9U9U9U9U9U9U9', 1);
+    VALUES (N'Quản Trị Viên', 'admin@soccer247.vn', '0901234567', '$2a$10$EY9MoVpuAotO4L5ZDJfeF.GSdD9EgVIYIftHT1Fo1xV9OjYVbNRp2', 1);
 END;
 GO
 
--- Đảm bảo tài khoản Quản Trị Viên Hệ Thống (xoancao2.0@gmail.com) luôn có vai trò ADMIN (MaVaiTro = 1)
-IF EXISTS (SELECT 1 FROM Nguoi_Dung WHERE email = 'xoancao2.0@gmail.com' OR id = 1)
+-- Tài khoản hệ thống cố định là ID 1; các tài khoản khác lấy vai trò từ dữ liệu của chính chúng.
+IF EXISTS (SELECT 1 FROM Nguoi_Dung WHERE id = 1)
 BEGIN
-    UPDATE Nguoi_Dung SET MaVaiTro = 1 WHERE email = 'xoancao2.0@gmail.com' OR id = 1;
+    UPDATE Nguoi_Dung
+    SET MaVaiTro = (SELECT TOP 1 MaVaiTro FROM Vai_Tro WHERE TenVaiTro = 'ADMIN')
+    WHERE id = 1
+      AND EXISTS (SELECT 1 FROM Vai_Tro WHERE TenVaiTro = 'ADMIN');
 END;
 GO
 

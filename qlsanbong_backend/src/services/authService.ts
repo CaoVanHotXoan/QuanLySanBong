@@ -44,50 +44,18 @@ export const dangKyNguoiDung = async (userData: {
     const pool = await poolPromise;
     const hashedPassword = await hashPassword(userData.mat_khau);
     const normalizedEmail = userData.email.toLowerCase().trim();
+    const result = await pool.request()
+        .input('ho_ten', sql.NVarChar(100), userData.ho_ten.trim())
+        .input('email', sql.VarChar(255), normalizedEmail)
+        .input('so_dien_thoai', sql.VarChar(15), userData.so_dien_thoai || null)
+        .input('mat_khau', sql.VarChar(255), hashedPassword)
+        .input('vai_tro', sql.VarChar(20), userData.vai_tro || 'KHACH_HANG')
+        .input('ten_dang_nhap', sql.NVarChar(100), null)
+        .input('ma_chu_san_quan_ly', sql.Int, null)
+        .input('anh_dai_dien', sql.VarChar(255), userData.anh_dai_dien || null)
+        .execute('sp_ThemNguoiDung');
 
-    try {
-        const result = await pool.request()
-            .input('ho_ten', sql.NVarChar(100), userData.ho_ten.trim())
-            .input('email', sql.VarChar(255), normalizedEmail)
-            .input('so_dien_thoai', sql.VarChar(15), userData.so_dien_thoai || null)
-            .input('mat_khau', sql.VarChar(255), hashedPassword)
-            .input('vai_tro', sql.VarChar(20), userData.vai_tro || 'KHACH_HANG')
-            .execute('sp_ThemNguoiDung');
-
-        const newUser = result.recordset[0];
-        if (newUser && userData.anh_dai_dien) {
-            await pool.request()
-                .input('id', sql.Int, newUser.id)
-                .input('anh', sql.VarChar(255), userData.anh_dai_dien)
-                .query(`UPDATE Nguoi_Dung SET anh_dai_dien = @anh WHERE id = @id`);
-            newUser.anh_dai_dien = userData.anh_dai_dien;
-        }
-        return newUser;
-    } catch (err: any) {
-        // Fallback trực tiếp nếu SP gặp lỗi
-        let vaiTroId = 3;
-        if (userData.vai_tro) {
-            const vtRes = await pool.request()
-                .input('ten', sql.NVarChar(50), userData.vai_tro)
-                .query(`SELECT MaVaiTro FROM Vai_Tro WHERE TenVaiTro = @ten`);
-            if (vtRes.recordset.length > 0) vaiTroId = vtRes.recordset[0].MaVaiTro;
-        }
-
-        const insRes = await pool.request()
-            .input('ho_ten', sql.NVarChar(100), userData.ho_ten.trim())
-            .input('email', sql.VarChar(255), normalizedEmail)
-            .input('so_dien_thoai', sql.VarChar(15), userData.so_dien_thoai || null)
-            .input('mat_khau', sql.VarChar(255), hashedPassword)
-            .input('MaVaiTro', sql.Int, vaiTroId)
-            .input('anh_dai_dien', sql.VarChar(255), userData.anh_dai_dien || null)
-            .query(`
-                INSERT INTO Nguoi_Dung (ho_ten, email, so_dien_thoai, mat_khau, MaVaiTro, anh_dai_dien)
-                OUTPUT INSERTED.id, INSERTED.ho_ten, INSERTED.email, INSERTED.so_dien_thoai, INSERTED.MaVaiTro, INSERTED.anh_dai_dien
-                VALUES (@ho_ten, @email, @so_dien_thoai, @mat_khau, @MaVaiTro, @anh_dai_dien)
-            `);
-
-        return { ...insRes.recordset[0], vai_tro: userData.vai_tro || 'KHACH_HANG' };
-    }
+    return result.recordset[0];
 };
 
 export const layDanhSachNguoiDung = async () => {

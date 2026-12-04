@@ -6,7 +6,7 @@
 
 import express, { Router } from 'express';
 import * as authController from '../controllers/authController';
-import { verifyToken } from '../middlewares/authMiddleware';
+import { authorizeRoles, verifyToken } from '../middlewares/authMiddleware';
 import { invisibleCaptchaGuard, otpSecurityGuard } from '../middlewares/captchaGuard';
 
 const router: Router = express.Router();
@@ -36,17 +36,17 @@ router.post('/update-email', verifyToken, authController.capNhatEmail);
 router.get('/profile', verifyToken, authController.layThongTinCaNhan);
 router.get('/me', verifyToken, authController.layThongTinCaNhan);
 
-// Lấy danh sách người dùng
-router.get('/users', authController.layDanhSachNguoiDung);
+// Lấy danh sách người dùng cho các portal đã đăng nhập
+router.get('/users', verifyToken, authorizeRoles('ADMIN', 'CHU_SAN', 'NHAN_VIEN'), authController.layDanhSachNguoiDung);
 
-// Tạo người dùng mới
-router.post('/users', authController.dangKy);
+// Tạo người dùng quản trị / nhân viên
+router.post('/users', verifyToken, authorizeRoles('ADMIN', 'CHU_SAN'), authController.dangKy);
 
-// Cập nhật người dùng
-router.put('/users/:id', authController.suaNguoiDung);
+// Cập nhật hồ sơ của chính mình hoặc tài khoản được quản lý
+router.put('/users/:id', verifyToken, authController.suaNguoiDung);
 
-// Xóa người dùng
-router.delete('/users/:id', authController.xoaNguoiDung);
+// Xóa tài khoản được quản lý
+router.delete('/users/:id', verifyToken, authController.xoaNguoiDung);
 
 // Lấy danh sách vai trò (Vai_Tro)
 router.get('/vai-tro', authController.layDanhSachVaiTro);

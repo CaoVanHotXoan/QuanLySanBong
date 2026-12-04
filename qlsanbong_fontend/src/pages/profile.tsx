@@ -249,11 +249,7 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
         });
       }
 
-      // 2. Cập nhật state
-      setUserData((prev) => ({ ...prev, avatarUrl: newAvatarUrl }));
-      setEditForm((prev) => ({ ...prev, avatarUrl: newAvatarUrl }));
-
-      // 3. Lưu vào localStorage
+      // 2. Đồng bộ CSDL SQL Server nếu đã đăng nhập
       const savedAuth = localStorage.getItem("auth_user") || localStorage.getItem("soccer_current_user");
       let userId: number | null = null;
       let finalAuthObj: any = null;
@@ -262,16 +258,17 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
         userId = parsed.id || null;
         parsed.anh_dai_dien = newAvatarUrl;
         parsed.avatarUrl = newAvatarUrl;
-        localStorage.setItem("auth_user", JSON.stringify(parsed));
         finalAuthObj = parsed;
       }
-      localStorage.setItem("soccer_current_user", JSON.stringify({ ...userData, avatarUrl: newAvatarUrl }));
 
-      // 4. Đồng bộ CSDL SQL Server nếu đã đăng nhập
       if (userId) {
-        await fetch(`${API_BASE_URL}/auth/users/${userId}`, {
+        const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
+        const res = await fetch(`${API_BASE_URL}/auth/users/${userId}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({
             ho_ten: userData.hoTen,
             email: userData.email,
@@ -279,7 +276,16 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
             anh_dai_dien: newAvatarUrl,
           }),
         });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || "Không thể cập nhật ảnh đại diện.");
+        }
       }
+
+      setUserData((prev) => ({ ...prev, avatarUrl: newAvatarUrl }));
+      setEditForm((prev) => ({ ...prev, avatarUrl: newAvatarUrl }));
+      if (finalAuthObj) localStorage.setItem("auth_user", JSON.stringify(finalAuthObj));
+      localStorage.setItem("soccer_current_user", JSON.stringify({ ...userData, avatarUrl: newAvatarUrl }));
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("app:user-updated", { detail: finalAuthObj || { anh_dai_dien: newAvatarUrl } }));
@@ -333,8 +339,6 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
       diaChi: editForm.diaChi.trim(),
     };
 
-    setUserData(updatedData);
-
     try {
       let userId: number | null = null;
       let finalAuthObj: any = null;
@@ -348,7 +352,6 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
         parsed.soDienThoai = updatedData.soDienThoai;
         parsed.diaChi = updatedData.diaChi;
         parsed.dia_chi = updatedData.diaChi;
-        localStorage.setItem("auth_user", JSON.stringify(parsed));
         finalAuthObj = parsed;
       } else {
         finalAuthObj = {
@@ -358,15 +361,17 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
           so_dien_thoai: updatedData.soDienThoai,
           dia_chi: updatedData.diaChi
         };
-        localStorage.setItem("auth_user", JSON.stringify(finalAuthObj));
       }
-      localStorage.setItem("soccer_current_user", JSON.stringify(updatedData));
 
       // Đồng bộ trực tiếp vào CSDL SQL Server qua API
       if (userId) {
+        const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
         const res = await fetch(`${API_BASE_URL}/auth/users/${userId}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({
             ho_ten: updatedData.hoTen,
             email: userData.email, // Bảo toàn Gmail, không cho phép đổi
@@ -378,6 +383,9 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
           }),
         });
         const resJson = await res.json();
+        if (!res.ok || !resJson.success) {
+          throw new Error(resJson.message || "Không thể cập nhật thông tin tài khoản.");
+        }
         if (resJson.success && resJson.data) {
           finalAuthObj = {
             ...finalAuthObj,
@@ -385,9 +393,12 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
             ho_ten: resJson.data.ho_ten || updatedData.hoTen,
             hoTen: resJson.data.ho_ten || updatedData.hoTen
           };
-          localStorage.setItem("auth_user", JSON.stringify(finalAuthObj));
         }
       }
+
+      setUserData(updatedData);
+      if (finalAuthObj) localStorage.setItem("auth_user", JSON.stringify(finalAuthObj));
+      localStorage.setItem("soccer_current_user", JSON.stringify(updatedData));
 
       // Kích hoạt sự kiện để Navbar và các thành phần khác đồng bộ ngay
       if (typeof window !== "undefined") {
@@ -398,7 +409,9 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
         onUpdateUser(finalAuthObj);
       }
     } catch (err) {
-      console.warn("Lỗi lưu thông tin:", err);
+      console.error("Lỗi lưu thông tin:", err);
+      showToast(err instanceof Error ? err.message : "Không thể cập nhật thông tin tài khoản.", "error");
+      return;
     }
 
     setModalSuccessMsg("Cập nhật thông tin thành công!");

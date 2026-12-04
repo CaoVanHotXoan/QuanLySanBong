@@ -337,7 +337,7 @@ export const capNhatYeuCauDatHo = async (req: AuthRequest, res: Response) => {
  */
 export const guiYeuCauChuSan = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_co_so, ma_nguoi_dung, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, ma_goi_dich_vu, ma_goi } = req.body;
+        const { ma_co_so, ma_nguoi_dung, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, ma_goi_dich_vu, ma_goi, la_dung_thu } = req.body;
         const loggedUserId = req.user?.id || (ma_nguoi_dung ? Number(ma_nguoi_dung) : null);
         if (!loggedUserId) {
             return res.status(401).json({
@@ -365,6 +365,9 @@ export const guiYeuCauChuSan = async (req: AuthRequest, res: Response) => {
         }
         if (ma_goi && String(ma_goi).trim() !== '') {
             reqDb.input('ma_goi', sql.VarChar(30), String(ma_goi).trim());
+        }
+        if (la_dung_thu !== undefined && la_dung_thu !== null) {
+            reqDb.input('la_dung_thu', sql.Bit, la_dung_thu ? 1 : 0);
         }
         const result = await reqDb.execute('sp_GuiYeuCauChuSan');
 
@@ -412,7 +415,7 @@ export const layDanhSachYeuCauChuSan = async (req: AuthRequest, res: Response) =
 export const duyetYeuCauChuSan = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const { trang_thai, ma_goi_dich_vu, so_thang } = req.body; // 'DA_DUYET' | 'TU_CHOI'
+        const { trang_thai, ma_goi_dich_vu, so_thang, so_ngay_dung_thu } = req.body; // 'DA_DUYET' | 'TU_CHOI'
         const pool = await poolPromise;
         const reqDb = pool.request()
             .input('id', sql.Int, Number(id))
@@ -422,6 +425,9 @@ export const duyetYeuCauChuSan = async (req: AuthRequest, res: Response) => {
         }
         if (so_thang !== undefined && so_thang !== null && !isNaN(Number(so_thang))) {
             reqDb.input('so_thang', sql.Int, Number(so_thang));
+        }
+        if (so_ngay_dung_thu !== undefined && so_ngay_dung_thu !== null && !isNaN(Number(so_ngay_dung_thu)) && Number(so_ngay_dung_thu) > 0) {
+            reqDb.input('so_ngay_dung_thu', sql.Int, Number(so_ngay_dung_thu));
         }
         const result = await reqDb.execute('sp_DuyetYeuCauChuSan');
 

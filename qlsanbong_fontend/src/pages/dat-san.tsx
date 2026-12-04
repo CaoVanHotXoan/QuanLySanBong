@@ -145,6 +145,13 @@ function formatVietnameseDate(isoDate: string): string {
   return `${dayName}, ${dd}/${mm}/${yyyy}`;
 }
 
+function toLocalDateISO(d: Date = new Date()): string {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export default function DatSanPage() {
   const router = useRouter();
   const { isDarkMode } = useAppTheme(true);
@@ -194,10 +201,11 @@ export default function DatSanPage() {
   const [selectedCoSo, setSelectedCoSo] = useState<CoSoItem | null>(null);
   const [childCourts, setChildCourts] = useState<SanConItem[]>([]);
   const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
+  const [isMobileDetailModalOpen, setIsMobileDetailModalOpen] = useState<boolean>(false);
   const [dichVuList, setDichVuList] = useState<DichVuItem[]>([]);
 
   // Lịch & Đặt sân
-  const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState<string>(() => toLocalDateISO());
   const [courtFilterId, setCourtFilterId] = useState<string>('ALL');
   const [onlyEmptySlots, setOnlyEmptySlots] = useState<boolean>(false);
   const [timeSlots, setTimeSlots] = useState<{ start: string; end: string; label: string }[]>(DEFAULT_HOURS);
@@ -208,6 +216,22 @@ export default function DatSanPage() {
   // Giỏ hàng & Thanh toán
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isMobileDetailModalOpen || typeof window === 'undefined') return;
+    const isMobile = window.innerWidth < 768;
+    if (!isMobile) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isCheckoutOpen) setIsMobileDetailModalOpen(false);
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isMobileDetailModalOpen, isCheckoutOpen]);
   const [checkoutStep, setCheckoutStep] = useState<'FORM' | 'QR' | 'SUCCESS'>('FORM');
   const [bookingForm, setBookingForm] = useState({
     ho_ten: '',
@@ -414,6 +438,9 @@ export default function DatSanPage() {
 
   // Nạp chi tiết 1 cơ sở & danh sách sân con + dịch vụ của chủ sân đó
   const handleSelectCoSo = useCallback(async (csId: number, autoScroll = true) => {
+    if (autoScroll) {
+      setIsMobileDetailModalOpen(true);
+    }
     setIsLoadingDetail(true);
     setCourtFilterId('ALL');
     try {
@@ -440,7 +467,7 @@ export default function DatSanPage() {
           })
           .catch(() => {});
 
-        if (autoScroll) {
+        if (autoScroll && typeof window !== 'undefined' && window.innerWidth >= 768) {
           setTimeout(() => {
             detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }, 120);
@@ -565,7 +592,7 @@ export default function DatSanPage() {
   }, [childCourts, selectedSport, courtFilterId]);
 
   const isSlotPast = useCallback((slotStart: string) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = toLocalDateISO();
     if (selectedDate < today) return true;
     if (selectedDate > today) return false;
     const now = new Date();
@@ -869,8 +896,8 @@ export default function DatSanPage() {
   const shiftDate = (days: number) => {
     const d = new Date(`${selectedDate}T00:00:00`);
     d.setDate(d.getDate() + days);
-    const today = new Date().toISOString().split('T')[0];
-    const nextIso = d.toISOString().split('T')[0];
+    const today = toLocalDateISO();
+    const nextIso = toLocalDateISO(d);
     if (nextIso < today) return;
     setSelectedDate(nextIso);
     setCart([]);
@@ -1371,57 +1398,96 @@ export default function DatSanPage() {
           )}
         </section>
 
-        {/* 3. THÔNG TIN CHI TIẾT CƠ SỞ ĐANG CHỌN & LỊCH ĐẶT SÂN TRỰC TUYẾN */}
-        <div ref={detailRef} id="chi-tiet-co-so" className="scroll-mt-28">
+        {/* 3. THÔNG TIN CHI TIẾT CƠ SỞ ĐANG CHỌN & LỊCH ĐẶT SÂN TRỰC TUYẾN (Modal trên điện thoại, Inline trên Desktop) */}
+        <div
+          ref={detailRef}
+          id="chi-tiet-co-so"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsMobileDetailModalOpen(false);
+          }}
+          className={`scroll-mt-28 ${
+            isMobileDetailModalOpen
+              ? 'fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-end justify-center p-0 md:static md:inset-auto md:z-auto md:bg-transparent md:backdrop-blur-none md:block md:p-0'
+              : 'hidden md:block'
+          }`}
+        >
+          <div className={isMobileDetailModalOpen ? 'w-full max-h-[94dvh] overflow-y-auto rounded-t-3xl md:max-h-none md:overflow-visible md:rounded-none' : ''}>
           {isLoadingDetail ? (
-            <div className={`p-12 rounded-3xl border text-center ${
-              isDarkMode ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200'
+            <div className={`p-10 md:p-12 rounded-t-3xl md:rounded-3xl border text-center ${
+              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
             }`}>
               <RefreshCw className="w-7 h-7 animate-spin text-emerald-500 mx-auto mb-2" />
               <p className="text-sm font-bold text-slate-400">Đang tải thông tin cơ sở & lịch sân...</p>
             </div>
           ) : selectedCoSo ? (
-            <section className={`rounded-3xl border overflow-hidden shadow-2xl ${
-              isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
+            <section className={`rounded-t-3xl md:rounded-3xl border overflow-hidden shadow-2xl ${
+              cart.length > 0 ? 'pb-32 md:pb-0' : ''
+            } ${
+              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
             }`}>
+              {/* Thanh tiêu đề gọn cố định trên Mobile Modal */}
+              <div className={`md:hidden sticky top-0 z-20 flex items-center justify-between gap-2 px-4 py-3 border-b backdrop-blur-md ${
+                isDarkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-200'
+              }`}>
+                <div className="min-w-0 flex items-center gap-2">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${isSelectedOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                  <h2 className="text-sm font-black truncate">{selectedCoSo.ten_co_so}</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileDetailModalOpen(false)}
+                  aria-label="Đóng chi tiết cơ sở"
+                  className={`p-1.5 rounded-xl border shrink-0 cursor-pointer ${
+                    isDarkMode ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
               {/* Header Thông Tin Cơ Sở */}
-              <div className={`p-5 sm:p-7 border-b grid grid-cols-1 lg:grid-cols-12 gap-5 items-center ${
+              <div className={`p-3 sm:p-5 md:p-7 border-b grid grid-cols-1 lg:grid-cols-12 gap-2.5 md:gap-5 items-center ${
                 isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
               }`}>
-                <div className="lg:col-span-8 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`px-3 py-1 rounded-full text-xs font-black ${
+                <div className="lg:col-span-8 space-y-1.5 md:space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
+                    <span className={`px-2 py-0.5 md:px-3 md:py-1 rounded-full text-[11px] md:text-xs font-black ${
                       isSelectedOnline ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
                     }`}>
-                      {isSelectedOnline ? '✅ Đối tác Đặt Sân Online' : '📍 Sân Tham Khảo (Liên hệ đặt hộ)'}
+                      {isSelectedOnline ? '✅ Đặt Sân Online' : '📍 Sân Tham Khảo'}
                     </span>
-                    <span className="px-3 py-1 rounded-full bg-blue-500/15 text-blue-400 text-xs font-bold">
-                      {getSportIcon(selectedCoSo.loai_san_chinh)} {selectedCoSo.loai_san_chinh || 'Đa môn thể thao'}
+                    <span className="px-2 py-0.5 md:px-3 md:py-1 rounded-full bg-blue-500/15 text-blue-400 text-[11px] md:text-xs font-bold">
+                      {getSportIcon(selectedCoSo.loai_san_chinh)} {selectedCoSo.loai_san_chinh || 'Đa môn'}
                     </span>
+                    {childCourts.length > 0 && (
+                      <span className="md:hidden px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[11px] font-black">
+                        {childCourts.length} sân
+                      </span>
+                    )}
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-black">{selectedCoSo.ten_co_so}</h2>
-                  <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-slate-400">
-                    <span className="flex items-center gap-1.5">
-                      <MapPin className="w-4 h-4 text-rose-400 shrink-0" />
-                      <span>{selectedCoSo.dia_chi}</span>
+                  <h2 className="hidden md:block text-xl sm:text-2xl font-black">{selectedCoSo.ten_co_so}</h2>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] md:text-xs text-slate-400">
+                    <span className="flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 md:w-4 md:h-4 text-rose-400 shrink-0" />
+                      <span className="line-clamp-1 md:line-clamp-none">{selectedCoSo.dia_chi}</span>
                     </span>
-                    <span className="flex items-center gap-1.5">
-                      <Clock className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>Mở cửa: {selectedCoSo.gio_mo_cua || '06:00'} – {selectedCoSo.gio_dong_cua || '23:00'}</span>
+                    <span className="hidden md:flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 md:w-4 md:h-4 text-emerald-400 shrink-0" />
+                      <span>{selectedCoSo.gio_mo_cua || '06:00'} – {selectedCoSo.gio_dong_cua || '23:00'}</span>
                     </span>
                     {selectedCoSo.so_dien_thoai && (
-                      <span className="flex items-center gap-1.5">
-                        <Phone className="w-4 h-4 text-blue-400 shrink-0" />
+                      <span className="flex items-center gap-1">
+                        <Phone className="w-3.5 h-3.5 md:w-4 md:h-4 text-blue-400 shrink-0" />
                         <span className="font-mono font-bold">{selectedCoSo.so_dien_thoai}</span>
                       </span>
                     )}
                   </div>
                   {selectedCoSo.mo_ta && (
-                    <p className="text-xs text-slate-400 pt-1">{selectedCoSo.mo_ta}</p>
+                    <p className="hidden md:block text-xs text-slate-400 pt-1">{selectedCoSo.mo_ta}</p>
                   )}
                 </div>
 
-                <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-2">
+                <div className="hidden lg:flex lg:col-span-4 flex-wrap lg:justify-end gap-2">
                   {childCourts.length > 0 && (
                     <div className={`px-4 py-3 rounded-2xl border text-right ${
                       isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
@@ -1435,20 +1501,20 @@ export default function DatSanPage() {
 
               {/* Nội dung đặt sân trực tiếp HOẶC nút liên hệ / chủ sân */}
               {isSelectedOnline ? (
-                <div className="p-5 sm:p-7 space-y-5">
+                <div className="p-3 sm:p-5 md:p-7 space-y-3 md:space-y-5">
                   {/* Thanh điều khiển ngày & lọc sân con (kiểu layout đặt sân chuẩn) */}
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
                       <button
                         type="button"
                         onClick={() => shiftDate(-1)}
-                        className={`p-2 rounded-xl border cursor-pointer ${
+                        className={`p-1.5 sm:p-2 rounded-xl border cursor-pointer shrink-0 ${
                           isDarkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700' : 'bg-slate-100 border-slate-300 hover:bg-slate-200'
                         }`}
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
-                      <div className={`px-4 py-2 rounded-xl font-black text-xs sm:text-sm ${
+                      <div className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl font-black text-[11px] sm:text-sm whitespace-nowrap ${
                         isDarkMode ? 'bg-slate-800 text-white' : 'bg-slate-800 text-white'
                       }`}>
                         {formatVietnameseDate(selectedDate)}
@@ -1456,7 +1522,7 @@ export default function DatSanPage() {
                       <button
                         type="button"
                         onClick={() => shiftDate(1)}
-                        className={`p-2 rounded-xl border cursor-pointer ${
+                        className={`p-1.5 sm:p-2 rounded-xl border cursor-pointer shrink-0 ${
                           isDarkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700' : 'bg-slate-100 border-slate-300 hover:bg-slate-200'
                         }`}
                       >
@@ -1465,21 +1531,21 @@ export default function DatSanPage() {
                       <input
                         type="date"
                         value={selectedDate}
-                        min={new Date().toISOString().split('T')[0]}
+                        min={toLocalDateISO()}
                         onChange={(e) => {
                           if (e.target.value) setSelectedDate(e.target.value);
                         }}
-                        className={`px-3 py-2 rounded-xl border text-xs font-bold outline-none ${
+                        className={`flex-1 min-w-0 sm:flex-initial px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-bold outline-none ${
                           isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                         }`}
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2">
                       <select
                         value={courtFilterId}
                         onChange={(e) => setCourtFilterId(e.target.value)}
-                        className={`px-3 py-2 rounded-xl border text-xs font-bold outline-none cursor-pointer ${
+                        className={`flex-1 min-w-0 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-bold outline-none cursor-pointer ${
                           isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                         }`}
                       >
@@ -1494,26 +1560,26 @@ export default function DatSanPage() {
                       <button
                         type="button"
                         onClick={() => setOnlyEmptySlots((v) => !v)}
-                        className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                        className={`shrink-0 whitespace-nowrap px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                           onlyEmptySlots
                             ? 'bg-emerald-600 text-white border-emerald-500'
                             : isDarkMode ? 'bg-slate-950 border-slate-700 text-slate-300' : 'bg-white border-slate-300 text-slate-700'
                         }`}
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                         <span>Chỉ hiện ca trống</span>
                       </button>
                     </div>
                   </div>
 
                   {/* Chú thích màu trạng thái & Giờ hoạt động cơ sở */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
-                    <div className="flex flex-wrap items-center gap-4">
-                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-indigo-600 inline-block" /> Trống</span>
-                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block" /> Đã đặt</span>
-                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" /> Đang giữ (Tự khóa 2 tiếng)</span>
-                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Bạn đang chọn</span>
-                      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block" /> Khóa sân</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-[10px] sm:text-[11px] font-bold text-slate-400">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-4">
+                      <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-indigo-600 inline-block" /> Trống</span>
+                      <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-rose-600 inline-block" /> Đã đặt</span>
+                      <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-amber-500 inline-block" /> Đang giữ (2h)</span>
+                      <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-500 inline-block" /> Đang chọn</span>
+                      <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-slate-500 inline-block" /> Khóa sân</span>
                     </div>
                     <div className="text-emerald-400 font-black">
                       ⏰ Mở cửa: {selectedCoSo?.gio_mo_cua || '06:00'} – Đóng cửa: {selectedCoSo?.gio_dong_cua || '23:00'}
@@ -1524,20 +1590,20 @@ export default function DatSanPage() {
                   <div className={`rounded-2xl border overflow-x-auto ${
                     isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-white'
                   }`}>
-                    <table className="w-full min-w-[640px] text-center border-collapse">
+                    <table className="w-full md:min-w-[640px] text-center border-collapse">
                       <thead>
                         <tr className={`border-b ${isDarkMode ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-slate-50'}`}>
-                          <th className="p-3 text-[11px] font-black text-slate-400 w-24 sticky left-0 z-10 bg-inherit">GMT+7</th>
+                          <th className="hidden md:table-cell p-3 text-[11px] font-black text-slate-400 w-24 sticky left-0 z-10 bg-inherit">GMT+7</th>
                           {visibleCourts.map((san) => (
-                            <th key={san.id} className="p-3 min-w-[140px]">
+                            <th key={san.id} className="p-2 sm:p-3 min-w-[115px] sm:min-w-[140px]">
                               <div className="text-xs sm:text-sm font-black flex items-center justify-center gap-1">
                                 <span>{getSportIcon(san.ten_loai)}</span>
-                                <span>{san.ten_san}</span>
+                                <span className="truncate">{san.ten_san}</span>
                                 {san.trang_thai !== 'SAN_SANG' && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px]">🔒 Khóa</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] shrink-0">🔒 Khóa</span>
                                 )}
                               </div>
-                              <div className="text-[11px] font-bold text-slate-400 mt-0.5">
+                              <div className="text-[10px] sm:text-[11px] font-bold text-slate-400 mt-0.5 whitespace-nowrap">
                                 {san.ten_loai} • {Number((san.don_gia_phut || 5000) * 60).toLocaleString('vi-VN')} đ/h
                               </div>
                             </th>
@@ -1547,7 +1613,7 @@ export default function DatSanPage() {
                       <tbody className="divide-y divide-slate-800/20">
                         {visibleTimeSlots.map((slot) => (
                           <tr key={slot.start} className="hover:bg-slate-500/5">
-                            <td className={`p-2.5 text-xs font-black sticky left-0 z-10 ${
+                            <td className={`hidden md:table-cell p-2.5 text-xs font-black sticky left-0 z-10 ${
                               isDarkMode ? 'bg-slate-950 text-blue-400' : 'bg-white text-blue-600'
                             }`}>
                               {slot.label} <span className="text-[10px] font-normal text-slate-400">{slot.start}</span>
@@ -1555,7 +1621,7 @@ export default function DatSanPage() {
                             {visibleCourts.map((san) => {
                               const st = getSlotStatus(san.id, slot.start, slot.end, san.trang_thai);
                               if (onlyEmptySlots && st !== 'AVAILABLE' && st !== 'SELECTED') {
-                                return <td key={san.id} className="p-1.5 text-[10px] text-slate-500">—</td>;
+                                return <td key={san.id} className="p-1.5 text-[10px] text-slate-500 whitespace-nowrap"><span className="md:hidden">{slot.label} </span>—</td>;
                               }
                               const cls =
                                 st === 'SELECTED'
@@ -1583,12 +1649,12 @@ export default function DatSanPage() {
                                         : slot.label;
 
                               return (
-                                <td key={san.id} className="p-1.5">
+                                <td key={san.id} className="p-1 sm:p-1.5">
                                   <button
                                     type="button"
                                     disabled={st === 'LOCKED_PITCH' || st === 'BOOKED' || st === 'PAST' || st === 'CLOSED' || st === 'LOCKED_OTHER'}
                                     onClick={() => handleToggleSlot(san, slot)}
-                                    className={`w-full py-2 px-3 rounded-full text-xs font-black transition-all ${cls}`}
+                                    className={`w-full py-1.5 sm:py-2 px-2 sm:px-3 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap transition-all ${cls}`}
                                   >
                                     {label}
                                   </button>
@@ -1614,7 +1680,7 @@ export default function DatSanPage() {
                       <Mail className="w-4 h-4" /> Liên Hệ Đặt Hộ
                     </Link>
                     <Link
-                      href={`/dang-ky-chu-san?co_so_id=${selectedCoSo.id}&ten_co_so=${encodeURIComponent(selectedCoSo.ten_co_so)}&dia_chi=${encodeURIComponent(selectedCoSo.dia_chi || '')}`}
+                      href={`/phan-mem?co_so_id=${selectedCoSo.id}&ten_co_so=${encodeURIComponent(selectedCoSo.ten_co_so)}&dia_chi=${encodeURIComponent(selectedCoSo.dia_chi || '')}#dang-ky-dung-thu`}
                       className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-black flex items-center gap-2"
                     >
                       <Building2 className="w-4 h-4" /> Bạn Là Chủ Sân
@@ -1624,29 +1690,30 @@ export default function DatSanPage() {
               )}
             </section>
           ) : null}
+          </div>
         </div>
       </main>
 
       {/* THANH GIỎ SÂN NỔI KHI ĐÃ CHỌN KHUNG GIỜ */}
       {cart.length > 0 && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-3xl">
-          <div className={`px-4 py-3 rounded-2xl border shadow-2xl flex items-center justify-between gap-3 backdrop-blur-xl ${
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-16px)] sm:w-[calc(100%-24px)] max-w-3xl">
+          <div className={`px-3 py-2.5 sm:px-4 sm:py-3 rounded-2xl border shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 backdrop-blur-xl ${
             isDarkMode ? 'bg-slate-900/95 border-emerald-500/50 text-white' : 'bg-white/95 border-emerald-500 text-slate-900'
           }`}>
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                <ShoppingBag className="w-5 h-5" />
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="text-xs sm:text-sm font-black truncate">
                   Đã chọn {cart.length} ca ({selectedCoSo?.ten_co_so})
                 </div>
-                <div className="text-xs text-emerald-400 font-bold">
+                <div className="text-xs text-emerald-400 font-bold whitespace-nowrap">
                   Tạm tính: {tongThanhToan.toLocaleString('vi-VN')} đ
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -1654,7 +1721,7 @@ export default function DatSanPage() {
                   socketRef.current?.emit('unlock_all');
                   setMyLockedSlotIds([]);
                 }}
-                className="px-3 py-2 rounded-xl border border-slate-600 text-xs font-bold cursor-pointer"
+                className="px-3 py-2 rounded-xl border border-slate-600 text-xs font-bold cursor-pointer shrink-0"
               >
                 Xóa
               </button>
@@ -1668,10 +1735,10 @@ export default function DatSanPage() {
                   setCheckoutStep('FORM');
                   setIsCheckoutOpen(true);
                 }}
-                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                className="flex-1 sm:flex-initial justify-center px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <span>Thanh Toán Ngay</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
           </div>
@@ -1686,8 +1753,8 @@ export default function DatSanPage() {
         const isMultiCourtFacility = availableCourtsCount > 1 || childCourts.length > 1;
 
         return (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full ${checkoutStep === 'QR' ? 'max-w-4xl' : 'max-w-2xl'} max-h-[92vh] overflow-y-auto rounded-3xl border p-6 shadow-2xl transition-all ${
+        <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className={`w-full ${checkoutStep === 'QR' ? 'max-w-4xl' : 'max-w-2xl'} max-h-[92dvh] overflow-y-auto rounded-2xl sm:rounded-3xl border p-4 sm:p-6 shadow-2xl transition-all ${
             isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
           }`}>
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800/40 mb-4">
@@ -1761,16 +1828,16 @@ export default function DatSanPage() {
                     const can90 = timeToMinutes(addMinutesToTime(item.slotStart, 90), 9999) <= facilityCloseMin && item.holdSlotKeys.length >= 2;
                     const can120 = timeToMinutes(addMinutesToTime(item.slotStart, 120), 9999) <= facilityCloseMin && item.holdSlotKeys.length >= 2;
                     return (
-                    <div key={item.id} className={`p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${
+                    <div key={item.id} className={`p-2.5 sm:p-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                       isDarkMode ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-50 border-slate-200'
                     }`}>
-                      <div>
-                        <div className="font-black text-sm">{item.san.ten_san}</div>
+                      <div className="min-w-0">
+                        <div className="font-black text-sm truncate">{item.san.ten_san}</div>
                         <div className="text-slate-400">
                           {item.ngay_da} • {item.slotStart} – {item.gioKetThuc}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center justify-between sm:justify-end gap-2">
                         <select
                           value={item.durationMin}
                           onChange={(e) => handleChangeDuration(item.id, Number(e.target.value))}
@@ -1782,23 +1849,25 @@ export default function DatSanPage() {
                           <option value={90} disabled={!can90}>90 phút {!can90 ? '(Không khả dụng)' : ''}</option>
                           <option value={120} disabled={!can120}>120 phút {!can120 ? '(Không khả dụng)' : ''}</option>
                         </select>
-                        <span className="font-black text-emerald-500">{item.giaTien.toLocaleString('vi-VN')} đ</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextCart = cart.filter((c) => c.id !== item.id);
-                            setCart(nextCart);
-                            const remainingKeys = nextCart.flatMap((i) => i.holdSlotKeys);
-                            socketRef.current?.emit('unlock_all');
-                            if (remainingKeys.length > 0) socketRef.current?.emit('lock_slots', remainingKeys);
-                            setMyLockedSlotIds(remainingKeys);
-                            if (nextCart.length === 0) setIsCheckoutOpen(false);
-                          }}
-                          className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
-                          title="Bỏ sân này khỏi đơn"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-black text-emerald-500 whitespace-nowrap">{item.giaTien.toLocaleString('vi-VN')} đ</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextCart = cart.filter((c) => c.id !== item.id);
+                              setCart(nextCart);
+                              const remainingKeys = nextCart.flatMap((i) => i.holdSlotKeys);
+                              socketRef.current?.emit('unlock_all');
+                              if (remainingKeys.length > 0) socketRef.current?.emit('lock_slots', remainingKeys);
+                              setMyLockedSlotIds(remainingKeys);
+                              if (nextCart.length === 0) setIsCheckoutOpen(false);
+                            }}
+                            className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+                            title="Bỏ sân này khỏi đơn"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                     );
@@ -2016,7 +2085,7 @@ export default function DatSanPage() {
                         <img
                           src={qrSrc}
                           alt="QR Thanh Toán VietQR"
-                          className="w-52 sm:w-56 h-auto mx-auto rounded-xl object-contain"
+                          className="w-44 sm:w-56 h-auto mx-auto rounded-xl object-contain"
                         />
                       </div>
                       <a

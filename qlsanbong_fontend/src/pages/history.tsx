@@ -4994,7 +4994,7 @@ export default function History() {
                   <table className="w-full border-collapse text-center">
                     <thead className="sticky top-0 z-20 shadow-xs">
                       <tr>
-                        <th className={`sticky top-0 z-20 p-2.5 text-xs font-black uppercase tracking-wider border-b ${
+                        <th className={`hidden md:table-cell sticky top-0 z-20 p-2.5 text-xs font-black uppercase tracking-wider border-b ${
                           isDarkMode ? 'bg-slate-900 text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-800 border-slate-300'
                         } w-20`}>
                           Khung Giờ
@@ -5049,7 +5049,7 @@ export default function History() {
 
                         return (
                           <tr key={sIdx} className={isDarkMode ? 'hover:bg-slate-800/30' : 'hover:bg-slate-50'}>
-                            <td className={`p-2 text-xs font-mono font-black border-r ${
+                            <td className={`hidden md:table-cell p-2 text-xs font-mono font-black border-r ${
                               isDarkMode ? 'text-slate-300 border-slate-800' : 'text-slate-800 border-slate-200'
                             }`}>
                               {slotStart}

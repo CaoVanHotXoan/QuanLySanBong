@@ -151,15 +151,12 @@ export const layDanhSachLoaiSan = async (req: AuthRequest, res: Response) => {
 const isPlatformAdmin = (user?: any): boolean => {
     if (!user) return false;
     const role = String(user.vai_tro || '').trim().toUpperCase();
-    const email = String(user.email || '').trim().toLowerCase();
     const maVaiTro = Number((user as any).MaVaiTro);
     return (
         role === 'ADMIN' ||
         role === 'QUAN_TRI_VIEN' ||
         role === 'QUANTRIVIEN' ||
-        maVaiTro === 1 ||
-        email === 'admin@gmail.com' ||
-        email === 'xoancao2.0@gmail.com'
+        maVaiTro === 1
     );
 };
 
