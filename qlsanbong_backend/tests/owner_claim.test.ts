@@ -96,6 +96,144 @@ describe('Yêu cầu cấp tài khoản chủ sân riêng', () => {
         };
     };
 
+    const createBuyer = async () => {
+        if (!pool) return null;
+
+        transaction = new sql.Transaction(pool);
+        await transaction.begin();
+        const request = () => new sql.Request(transaction!);
+        const suffix = `${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
+        const setup = await request().query(`
+            SELECT TOP 1 MaVaiTro AS role_id FROM Vai_Tro WHERE UPPER(TenVaiTro) = 'KHACH_HANG';
+            SELECT TOP 1 id FROM Goi_Dich_Vu WHERE ma_goi = 'GOI_1_CO_BAN' AND ISNULL(trang_thai, 1) = 1;
+        `);
+        const roleId = setup.recordsets[0][0]?.role_id;
+        const packageId = setup.recordsets[1][0]?.id;
+        expect(roleId).toBeTruthy();
+        expect(packageId).toBeTruthy();
+
+        const email = `package-buyer-${suffix}@example.invalid`;
+        const buyer = await request()
+            .input('ho_ten', sql.NVarChar(100), `Package Buyer ${suffix}`)
+            .input('ten_dang_nhap', sql.NVarChar(100), `package_buyer_${suffix}`)
+            .input('email', sql.VarChar(255), email)
+            .input('mat_khau', sql.VarChar(255), await bcrypt.hash('BuyerTestPass_123', 10))
+            .input('role_id', sql.Int, roleId)
+            .query(`
+                INSERT INTO Nguoi_Dung (ho_ten, ten_dang_nhap, email, mat_khau, MaVaiTro)
+                OUTPUT INSERTED.id
+                VALUES (@ho_ten, @ten_dang_nhap, @email, @mat_khau, @role_id);
+            `);
+
+        return {
+            buyerId: buyer.recordset[0].id as number,
+            email,
+            packageId: packageId as number,
+            name: `Package Buyer ${suffix}`,
+            suffix
+        };
+    };
+
+    it('tạo và xác nhận PayOS mà chưa gắn cơ sở hoặc tạo tài khoản Chủ sân', async () => {
+        const fixture = await createBuyer();
+        if (!fixture) return;
+
+        const facility = await new sql.Request(transaction!)
+            .input('ten_co_so', sql.NVarChar(150), `Package Facility ${fixture.suffix}`)
+            .input('dia_chi', sql.NVarChar(255), 'Integration test address')
+            .query(`
+                INSERT INTO Co_So (ten_co_so, dia_chi)
+                OUTPUT INSERTED.id
+                VALUES (@ten_co_so, @dia_chi);
+            `);
+        const facilityId = facility.recordset[0].id as number;
+        const orderCode = Number(`${Date.now().toString().slice(-7)}${Math.floor(1000 + Math.random() * 9000)}`);
+        const createOrder = (code: number) => new sql.Request(transaction!)
+            .input('order_code', sql.BigInt, code)
+            .input('ma_nguoi_dung', sql.Int, fixture.buyerId)
+            .input('ma_co_so', sql.Int, facilityId)
+            .input('ma_goi_dich_vu', sql.Int, fixture.packageId)
+            .input('ho_ten', sql.NVarChar(100), fixture.name)
+            .input('so_dien_thoai', sql.VarChar(20), '0900000000')
+            .input('ma_yeu_cau_chu_san', sql.Int, null)
+            .input('so_thang', sql.Int, 1)
+            .execute('sp_TaoDonDangKyGoiPayOS');
+        const firstOrder = (await createOrder(orderCode)).recordset[0];
+        const reusedOrder = (await createOrder(orderCode + 1)).recordset[0];
+
+        expect(Number(firstOrder.order_code)).toBe(orderCode);
+        expect(Number(reusedOrder.order_code)).toBe(orderCode);
+        expect(firstOrder.ma_yeu_cau_chu_san).toBe(reusedOrder.ma_yeu_cau_chu_san);
+
+        await new sql.Request(transaction!)
+            .input('order_code', sql.BigInt, orderCode)
+            .input('ma_nguoi_dung', sql.Int, fixture.buyerId)
+            .input('so_tien', sql.Decimal(12, 0), Number(firstOrder.so_tien))
+            .execute('sp_XacNhanDonDangKyGoiPayOS');
+
+        const state = await new sql.Request(transaction!)
+            .input('claim_id', sql.Int, firstOrder.ma_yeu_cau_chu_san)
+            .input('facility_id', sql.Int, facilityId)
+            .input('order_code', sql.BigInt, orderCode)
+            .query(`
+                SELECT yc.trang_thai, yc.ma_tai_khoan_chu_san, dt.ma_chu_san AS payment_owner_id,
+                       dt.ma_nguoi_dung AS buyer_id, dt.trang_thai AS payment_status,
+                       cs.ma_chu_san AS facility_owner_id, cs.da_lien_ket
+                FROM Yeu_Cau_Chu_San yc
+                JOIN Don_Thanh_Toan_Goi_Dich_Vu dt ON dt.ma_yeu_cau_chu_san = yc.id
+                JOIN Co_So cs ON cs.id = @facility_id
+                WHERE yc.id = @claim_id AND dt.order_code = @order_code;
+            `);
+
+        expect(state.recordset[0].trang_thai).toBe('CHO_DUYET');
+        expect(state.recordset[0].ma_tai_khoan_chu_san).toBeNull();
+        expect(state.recordset[0].payment_owner_id).toBeNull();
+        expect(state.recordset[0].buyer_id).toBe(fixture.buyerId);
+        expect(state.recordset[0].payment_status).toBe('DA_THANH_TOAN');
+        expect(state.recordset[0].facility_owner_id).toBeNull();
+        expect(state.recordset[0].da_lien_ket).toBe(false);
+    });
+
+    it('chỉ tạo cơ sở sau khi Admin duyệt yêu cầu cơ sở mới', async () => {
+        const fixture = await createBuyer();
+        if (!fixture) return;
+
+        const claim = await new sql.Request(transaction!)
+            .input('ma_nguoi_dung', sql.Int, fixture.buyerId)
+            .input('ho_ten', sql.NVarChar(100), fixture.name)
+            .input('so_dien_thoai', sql.VarChar(20), '0900000000')
+            .input('ten_co_so', sql.NVarChar(150), `New Facility ${fixture.suffix}`)
+            .input('dia_chi', sql.NVarChar(255), 'New facility test address')
+            .input('tinh_thanh', sql.NVarChar(100), 'Đồng Nai')
+            .input('ma_goi_dich_vu', sql.Int, fixture.packageId)
+            .input('la_dung_thu', sql.Bit, 0)
+            .execute('sp_GuiYeuCauCoSoMoi');
+        const claimId = claim.recordset[0].id as number;
+        let state = await new sql.Request(transaction!)
+            .input('claim_id', sql.Int, claimId)
+            .query('SELECT ma_co_so, trang_thai FROM Yeu_Cau_Chu_San WHERE id = @claim_id;');
+        expect(state.recordset[0].ma_co_so).toBeNull();
+        expect(state.recordset[0].trang_thai).toBe('CHO_DUYET_CO_SO');
+
+        await new sql.Request(transaction!)
+            .input('id', sql.Int, claimId)
+            .input('trang_thai', sql.VarChar(30), 'DA_DUYET')
+            .execute('sp_DuyetYeuCauCoSoMoi');
+        state = await new sql.Request(transaction!)
+            .input('claim_id', sql.Int, claimId)
+            .query(`
+                SELECT yc.ma_co_so, yc.trang_thai, cs.ma_chu_san, cs.da_lien_ket
+                FROM Yeu_Cau_Chu_San yc
+                JOIN Co_So cs ON cs.id = yc.ma_co_so
+                WHERE yc.id = @claim_id;
+            `);
+
+        expect(state.recordset[0].ma_co_so).toBeTruthy();
+        expect(state.recordset[0].trang_thai).toBe('CHO_MUA_GOI');
+        expect(state.recordset[0].ma_chu_san).toBeNull();
+        expect(state.recordset[0].da_lien_ket).toBe(false);
+    });
+
     it('tạo login chủ sân mới và cấp Gói 2 dùng thử mà không đổi tài khoản khách', async () => {
         const fixture = await createPendingClaim(true);
         if (!fixture) return;

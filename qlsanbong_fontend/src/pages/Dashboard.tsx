@@ -5618,6 +5618,29 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     }
   };
 
+  const handleApproveNewFacility = async (id: number, trang_thai: 'DA_DUYET' | 'TU_CHOI') => {
+    try {
+      const res = await fetch(`${API_BASE}/co-so/yeu-cau-chu-san/${id}/phe-duyet-co-so`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ trang_thai })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setToastMessage({ type: 'success', message: data.message || 'Đã xử lý yêu cầu cơ sở mới.' });
+        loadAllDataFromBackend(false);
+      } else {
+        setToastMessage({
+          type: 'error',
+          message: [data.message || 'Không thể xử lý yêu cầu cơ sở mới.', data.purchaseUrl].filter(Boolean).join(' ')
+        });
+        if (data.facilityApproved) loadAllDataFromBackend(false);
+      }
+    } catch (error: any) {
+      setToastMessage({ type: 'error', message: error.message || 'Lỗi kết nối máy chủ.' });
+    }
+  };
+
   const submitOwnerApproval = async () => {
     if (!ownerApprovalModal) return;
     setOwnerApprovalModal((current: any) => ({ ...current, isSaving: true }));
@@ -6445,7 +6468,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   </div>
                   <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-[#101c3d] border-amber-500/30' : 'bg-white border-slate-200 shadow-sm'}`}>
                     <span className="text-[11px] font-black uppercase text-amber-400">Yêu Cầu Chủ Sân Chờ Duyệt</span>
-                    <div className="text-2xl font-black mt-1">{adminYeuCauChuSan.filter((y) => y.trang_thai === 'CHO_DUYET').length}</div>
+                    <div className="text-2xl font-black mt-1">{adminYeuCauChuSan.filter((y) => ['CHO_DUYET', 'CHO_DUYET_CO_SO', 'CHO_MUA_GOI', 'CHO_THANH_TOAN'].includes(y.trang_thai)).length}</div>
                   </div>
                   <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-[#101c3d] border-purple-500/30' : 'bg-white border-slate-200 shadow-sm'}`}>
                     <span className="text-[11px] font-black uppercase text-purple-400">Yêu Cầu Đặt Hộ Chờ Xử Lý</span>
@@ -6458,7 +6481,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   <div className="p-4 border-b border-slate-800/40 flex items-center justify-between">
                     <h3 className="text-sm font-black flex items-center gap-2">
                       <Building2 className="w-4 h-4 text-purple-400" />
-                      Yêu Cầu Xác Nhận Chủ Sân ("Bạn là chủ sân này?")
+                      Yêu Cầu Đăng Ký Chủ Sân / Cơ Sở Mới
                     </h3>
                     <span className="text-xs font-bold text-slate-400">{adminYeuCauChuSan.length} yêu cầu</span>
                   </div>
@@ -6481,6 +6504,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         ) : adminYeuCauChuSan.map((yc) => {
                           const pkg2 = goiDichVuList.find((g: any) => g.ma_goi === 'GOI_2_TIEU_CHUAN') || goiDichVuList[1] || goiDichVuList[0];
                           const isTrialRequest = Number(yc.la_dung_thu) === 1;
+                          const isNewFacilityRequest = yc.loai_yeu_cau === 'CO_SO_MOI';
+                          const needsFacilityApproval = yc.trang_thai === 'CHO_DUYET_CO_SO';
+                          const isPurchaseRequest = Number(yc.bat_buoc_thanh_toan) === 1;
                           const defaultPkgId = Number((isTrialRequest ? pkg2?.id : yc.ma_goi_dich_vu) || pkg2?.id || 2);
                           const selectedPkg = claimSelectedPackages[yc.id] || { ma_goi_dich_vu: defaultPkgId, so_thang: isTrialRequest ? -30 : 1 };
                           const selPkg = isTrialRequest
@@ -6488,7 +6514,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             : selectedPkg;
                           return (
                           <tr key={yc.id} className="hover:bg-emerald-500/5">
-                            <td className="p-3 font-bold">{yc.ten_co_so}<div className="text-[11px] text-slate-400 font-normal">{yc.tinh_thanh}</div></td>
+                            <td className="p-3 font-bold">
+                              {yc.ten_co_so}
+                              <div className="text-[11px] text-slate-400 font-normal">{yc.dia_chi}{yc.tinh_thanh ? `, ${yc.tinh_thanh}` : ''}</div>
+                              {isNewFacilityRequest && <div className="text-[10px] text-cyan-400 font-black mt-1">CƠ SỞ MỚI</div>}
+                            </td>
                             <td className="p-3 font-bold">{yc.ho_ten}</td>
                             <td className="p-3">{yc.so_dien_thoai}<div className="text-[11px] text-slate-400">{yc.email}</div></td>
                             <td className="p-3">
@@ -6503,20 +6533,44 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               ) : (
                                 <span className="text-slate-400 text-[11px]">Chưa chọn gói</span>
                               )}
+                              {isPurchaseRequest && (
+                                <div className={`mt-1 text-[10px] font-black ${yc.da_thanh_toan ? 'text-emerald-500' : 'text-amber-500'}`}>
+                                  {yc.da_thanh_toan ? 'PayOS đã thanh toán' : 'Yêu cầu mua gói'}
+                                </div>
+                              )}
                             </td>
                             <td className="p-3 max-w-xs truncate">{yc.ghi_chu_xac_minh || '—'}</td>
                             <td className="p-3">
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
                                 yc.trang_thai === 'DA_DUYET' ? 'bg-emerald-500/20 text-emerald-400' :
-                                yc.trang_thai === 'TU_CHOI' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/20 text-amber-400'
+                                yc.trang_thai === 'TU_CHOI' ? 'bg-rose-500/20 text-rose-400' :
+                                yc.trang_thai === 'CHO_THANH_TOAN' ? 'bg-orange-500/20 text-orange-400' : 'bg-amber-500/20 text-amber-400'
                               }`}>{yc.trang_thai}</span>
                               {yc.ten_dang_nhap_chu_san && <div className="mt-1 text-[10px] text-slate-400">Tài khoản: {yc.ten_dang_nhap_chu_san}</div>}
                             </td>
                             <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
                               <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                              {needsFacilityApproval && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApproveNewFacility(yc.id, 'DA_DUYET')}
+                                    className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer"
+                                  >
+                                    Duyệt cơ sở & gửi email
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApproveNewFacility(yc.id, 'TU_CHOI')}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+                                  >
+                                    Từ chối
+                                  </button>
+                                </>
+                              )}
                               {yc.trang_thai === 'CHO_DUYET' && (
                                 <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                                  {!isTrialRequest && goiDichVuList.length > 0 && (
+                                  {!isTrialRequest && !isPurchaseRequest && goiDichVuList.length > 0 && (
                                     <select
                                       value={selPkg.ma_goi_dich_vu}
                                       onChange={(e) => setClaimSelectedPackages((p) => ({
@@ -6530,7 +6584,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                       ))}
                                     </select>
                                   )}
-                                  {!isTrialRequest && (
+                                  {!isTrialRequest && !isPurchaseRequest && (
                                     <select
                                       value={selPkg.so_thang}
                                       onChange={(e) => setClaimSelectedPackages((p) => ({
@@ -6558,12 +6612,14 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                     })}
                                     className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
                                   >
-                                    {isTrialRequest ? 'Duyệt & Cấp Gói 2 (30 ngày)' : 'Duyệt & Gán Gói'}
+                                    {isTrialRequest ? 'Duyệt & Cấp Gói 2 (30 ngày)' : 'Duyệt & Cấp Tài Khoản'}
                                   </button>
-                                  <button onClick={() => handleApproveClaimOwner(yc.id, 'TU_CHOI')} className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer">Từ chối</button>
+                                  {!(isPurchaseRequest && yc.da_thanh_toan) && (
+                                    <button onClick={() => handleApproveClaimOwner(yc.id, 'TU_CHOI')} className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer">Từ chối</button>
+                                  )}
                                 </div>
                               )}
-                              {yc.trang_thai !== 'DA_DUYET' && (
+                              {yc.trang_thai !== 'DA_DUYET' && !needsFacilityApproval && !isPurchaseRequest && (!isNewFacilityRequest || Boolean(yc.ma_co_so)) && yc.trang_thai !== 'CHO_THANH_TOAN' && yc.trang_thai !== 'CHO_MUA_GOI' && (
                                 <>
                                   <button
                                     type="button"
@@ -6577,13 +6633,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                   >
                                     <Edit2 className="w-3 h-3" /> Xem / sửa
                                   </button>
-                                  <button
+                                  {!isPurchaseRequest && <button
                                     type="button"
                                     onClick={() => deleteOwnerClaim(yc)}
                                     className="px-2 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white font-bold inline-flex items-center gap-1"
                                   >
                                     <Trash2 className="w-3 h-3" /> Xóa
-                                  </button>
+                                  </button>}
                                 </>
                               )}
                               </div>

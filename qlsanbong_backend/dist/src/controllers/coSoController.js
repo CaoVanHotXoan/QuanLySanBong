@@ -17,7 +17,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.capNhatTuDongGiaHan = exports.kiemTraQRThanhToanGoi = exports.taoQRThanhToanGoi = exports.giaHanGoiBangVi = exports.capNhatToaDoCoSo = exports.timToaDoTheoDiaChi = exports.giaiMaLinkGoogleMaps = exports.kiemTraQuyenPOS = exports.capNhatGoiDichVuCoSo = exports.layDanhSachCoSoGoiDichVu = exports.layDuLieuBanDoTongHop = exports.layThongKeSanAdmin = exports.layKhachHangTheoChuSan = exports.layDuLieuFooter = exports.xoaYeuCauChuSan = exports.capNhatYeuCauChuSan = exports.voHieuHoaChuSan = exports.capNhatChuSan = exports.layDanhSachChuSan = exports.xoaCoSo = exports.suaCoSo = exports.themCoSo = exports.duyetYeuCauChuSan = exports.layDanhSachYeuCauChuSan = exports.guiYeuCauChuSan = exports.capNhatYeuCauDatHo = exports.layDanhSachYeuCauDatHo = exports.guiYeuCauDatHo = exports.timKiemSanTheoGPS = exports.layDanhSachTinhThanh = exports.layChiTietCoSo = exports.layDanhSachCoSo = void 0;
+exports.capNhatTuDongGiaHan = exports.kiemTraQRThanhToanGoi = exports.kiemTraThanhToanDangKyGoi = exports.taoQRDangKyGoi = exports.taoQRThanhToanGoi = exports.giaHanGoiBangVi = exports.capNhatToaDoCoSo = exports.timToaDoTheoDiaChi = exports.giaiMaLinkGoogleMaps = exports.kiemTraQuyenPOS = exports.capNhatGoiDichVuCoSo = exports.layDanhSachCoSoGoiDichVu = exports.layDuLieuBanDoTongHop = exports.layThongKeSanAdmin = exports.layKhachHangTheoChuSan = exports.layDuLieuFooter = exports.xoaYeuCauChuSan = exports.capNhatYeuCauChuSan = exports.voHieuHoaChuSan = exports.capNhatChuSan = exports.layDanhSachChuSan = exports.xoaCoSo = exports.suaCoSo = exports.themCoSo = exports.duyetYeuCauChuSan = exports.layDanhSachYeuCauChuSan = exports.duyetYeuCauCoSoMoi = exports.guiYeuCauCoSoMoi = exports.guiYeuCauChuSan = exports.capNhatYeuCauDatHo = exports.layDanhSachYeuCauDatHo = exports.guiYeuCauDatHo = exports.timKiemSanTheoGPS = exports.layDanhSachTinhThanh = exports.layChiTietCoSo = exports.layDanhSachCoSo = void 0;
 const db_1 = require("../config/db");
 const payos_1 = __importDefault(require("../config/payos"));
 const authService_1 = require("../services/authService");
@@ -320,8 +320,8 @@ exports.capNhatYeuCauDatHo = capNhatYeuCauDatHo;
  */
 const guiYeuCauChuSan = async (req, res) => {
     try {
-        const { ma_co_so, ma_nguoi_dung, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, ma_goi_dich_vu, ma_goi, la_dung_thu } = req.body;
-        const loggedUserId = req.user?.id || (ma_nguoi_dung ? Number(ma_nguoi_dung) : null);
+        const { ma_co_so, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, ma_goi_dich_vu, ma_goi, la_dung_thu } = req.body;
+        const loggedUserId = req.user?.id;
         if (!loggedUserId) {
             return res.status(401).json({
                 success: false,
@@ -370,6 +370,122 @@ const guiYeuCauChuSan = async (req, res) => {
     }
 };
 exports.guiYeuCauChuSan = guiYeuCauChuSan;
+const guiYeuCauCoSoMoi = async (req, res) => {
+    try {
+        const userId = Number(req.user?.id);
+        const { ho_ten, so_dien_thoai, ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, ma_goi_dich_vu, la_dung_thu, ghi_chu_xac_minh } = req.body || {};
+        if (!Number.isInteger(userId) || userId <= 0) {
+            return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập trước khi gửi thông tin cơ sở.' });
+        }
+        if (![ho_ten, so_dien_thoai, ten_co_so, dia_chi, tinh_thanh].every((value) => typeof value === 'string' && value.trim())) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ tên cơ sở, địa chỉ, tỉnh/thành và thông tin liên hệ.' });
+        }
+        if (!Number.isInteger(Number(ma_goi_dich_vu)) || Number(ma_goi_dich_vu) <= 0) {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn gói dịch vụ hợp lệ.' });
+        }
+        if (typeof la_dung_thu !== 'boolean') {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn mua gói hoặc dùng thử.' });
+        }
+        const parseCoordinate = (value, min, max) => {
+            if (value === undefined || value === null || value === '')
+                return null;
+            const coordinate = Number(value);
+            if (!Number.isFinite(coordinate) || coordinate < min || coordinate > max) {
+                throw new Error('Tọa độ cơ sở không hợp lệ.');
+            }
+            return coordinate;
+        };
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('ma_nguoi_dung', db_1.sql.Int, userId)
+            .input('ho_ten', db_1.sql.NVarChar(100), String(ho_ten).trim())
+            .input('so_dien_thoai', db_1.sql.VarChar(20), String(so_dien_thoai).trim())
+            .input('ten_co_so', db_1.sql.NVarChar(150), String(ten_co_so).trim())
+            .input('dia_chi', db_1.sql.NVarChar(255), String(dia_chi).trim())
+            .input('quan_huyen', db_1.sql.NVarChar(100), quan_huyen ? String(quan_huyen).trim() : null)
+            .input('tinh_thanh', db_1.sql.NVarChar(100), String(tinh_thanh).trim())
+            .input('kinh_do', db_1.sql.Decimal(11, 8), parseCoordinate(kinh_do, -180, 180))
+            .input('vi_do', db_1.sql.Decimal(10, 8), parseCoordinate(vi_do, -90, 90))
+            .input('ma_goi_dich_vu', db_1.sql.Int, Number(ma_goi_dich_vu))
+            .input('la_dung_thu', db_1.sql.Bit, la_dung_thu ? 1 : 0)
+            .input('ghi_chu_xac_minh', db_1.sql.NVarChar(500), ghi_chu_xac_minh ? String(ghi_chu_xac_minh).trim() : null)
+            .execute('dbo.sp_GuiYeuCauCoSoMoi');
+        const io = req.app.get('io');
+        if (io)
+            io.emit('owner_claim_updated');
+        return res.status(201).json({
+            success: true,
+            data: result.recordset?.[0],
+            message: 'Đã gửi thông tin cơ sở mới. Admin sẽ xét duyệt và gửi email hướng dẫn bước tiếp theo.'
+        });
+    }
+    catch (error) {
+        return res.status(400).json({ success: false, message: error.message || 'Không thể gửi thông tin cơ sở mới.' });
+    }
+};
+exports.guiYeuCauCoSoMoi = guiYeuCauCoSoMoi;
+const duyetYeuCauCoSoMoi = async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const { trang_thai } = req.body || {};
+        if (!Number.isInteger(id) || id <= 0 || !['DA_DUYET', 'TU_CHOI'].includes(trang_thai)) {
+            return res.status(400).json({ success: false, message: 'Yêu cầu hoặc trạng thái xử lý không hợp lệ.' });
+        }
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('id', db_1.sql.Int, id)
+            .input('trang_thai', db_1.sql.VarChar(30), trang_thai)
+            .execute('dbo.sp_DuyetYeuCauCoSoMoi');
+        const approved = result.recordset?.[0];
+        if (!approved) {
+            return res.status(500).json({ success: false, message: 'Không nhận được kết quả duyệt cơ sở từ cơ sở dữ liệu.' });
+        }
+        const io = req.app.get('io');
+        if (io)
+            io.emit('owner_claim_updated');
+        if (trang_thai === 'TU_CHOI') {
+            return res.status(200).json({ success: true, data: approved, message: 'Đã từ chối thông tin cơ sở mới.' });
+        }
+        const isTrial = Number(approved.la_dung_thu) === 1;
+        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        let purchaseUrl = null;
+        if (!isTrial) {
+            const url = new URL('/phan-mem', frontendUrl);
+            url.searchParams.set('co_so_id', String(approved.ma_co_so));
+            url.searchParams.set('yeu_cau_id', String(approved.id));
+            url.searchParams.set('goi', String(approved.ma_goi || ''));
+            purchaseUrl = url.toString();
+        }
+        const emailSent = await (0, emailService_1.sendNewFacilityApprovalEmail)({
+            toEmail: String(approved.email || ''),
+            ownerName: String(approved.ho_ten || ''),
+            facilityName: String(approved.ten_co_so || ''),
+            purchaseUrl,
+            trialDays: isTrial ? 30 : null
+        });
+        if (!emailSent) {
+            return res.status(502).json({
+                success: false,
+                facilityApproved: true,
+                purchaseUrl,
+                data: approved,
+                message: 'Cơ sở đã được duyệt nhưng email thông báo chưa gửi được. Kiểm tra cấu hình SMTP và gửi lại đường dẫn cho khách.'
+            });
+        }
+        return res.status(200).json({
+            success: true,
+            data: approved,
+            purchaseUrl,
+            message: isTrial
+                ? 'Đã duyệt cơ sở. Yêu cầu dùng thử được chuyển sang bước Admin cấp tài khoản.'
+                : 'Đã duyệt cơ sở và gửi email để khách quay lại chọn gói, thanh toán qua PayOS.'
+        });
+    }
+    catch (error) {
+        return res.status(400).json({ success: false, message: error.message || 'Không thể duyệt cơ sở mới.' });
+    }
+};
+exports.duyetYeuCauCoSoMoi = duyetYeuCauCoSoMoi;
 /**
  * 9. Lấy danh sách Yêu cầu Chủ sân (Admin Dashboard)
  * GET /api/co-so/yeu-cau-chu-san
@@ -1284,6 +1400,177 @@ const taoQRThanhToanGoi = async (req, res) => {
     }
 };
 exports.taoQRThanhToanGoi = taoQRThanhToanGoi;
+const taoQRDangKyGoi = async (req, res) => {
+    try {
+        const userId = Number(req.user?.id);
+        const { ma_co_so, ma_yeu_cau_chu_san, ma_goi_dich_vu, so_thang, ho_ten, so_dien_thoai, ghi_chu_xac_minh } = req.body || {};
+        const facilityId = Number(ma_co_so);
+        const packageId = Number(ma_goi_dich_vu);
+        const claimId = ma_yeu_cau_chu_san === undefined || ma_yeu_cau_chu_san === null || ma_yeu_cau_chu_san === ''
+            ? null
+            : Number(ma_yeu_cau_chu_san);
+        const months = Number(so_thang || 1);
+        if (!Number.isInteger(userId) || userId <= 0) {
+            return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập trước khi mua gói.' });
+        }
+        if (!Number.isInteger(facilityId) || facilityId <= 0
+            || !Number.isInteger(packageId) || packageId <= 0
+            || !Number.isInteger(months) || months < 1 || months > 12
+            || (claimId !== null && (!Number.isInteger(claimId) || claimId <= 0))) {
+            return res.status(400).json({ success: false, message: 'Cơ sở, gói dịch vụ hoặc thời hạn đăng ký không hợp lệ.' });
+        }
+        if (typeof ho_ten !== 'string' || !ho_ten.trim()
+            || typeof so_dien_thoai !== 'string' || !so_dien_thoai.trim()) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập họ tên và số điện thoại liên hệ.' });
+        }
+        const orderCode = Number(`${Date.now().toString().slice(-7)}${Math.floor(1000 + Math.random() * 9000)}`);
+        const pool = await db_1.poolPromise;
+        const createOrder = async (requestedOrderCode) => pool.request()
+            .input('order_code', db_1.sql.BigInt, requestedOrderCode)
+            .input('ma_nguoi_dung', db_1.sql.Int, userId)
+            .input('ma_co_so', db_1.sql.Int, facilityId)
+            .input('ma_yeu_cau_chu_san', db_1.sql.Int, claimId)
+            .input('ma_goi_dich_vu', db_1.sql.Int, packageId)
+            .input('so_thang', db_1.sql.Int, months)
+            .input('ho_ten', db_1.sql.NVarChar(100), ho_ten.trim())
+            .input('so_dien_thoai', db_1.sql.VarChar(20), so_dien_thoai.trim())
+            .input('ghi_chu_xac_minh', db_1.sql.NVarChar(500), ghi_chu_xac_minh ? String(ghi_chu_xac_minh).trim() : null)
+            .execute('dbo.sp_TaoDonDangKyGoiPayOS');
+        let order = (await createOrder(orderCode)).recordset?.[0];
+        if (!order) {
+            return res.status(500).json({ success: false, message: 'Không thể khởi tạo đơn đăng ký trong cơ sở dữ liệu.' });
+        }
+        const io = req.app.get('io');
+        if (io)
+            io.emit('owner_claim_updated');
+        let actualOrderCode = Number(order.order_code || orderCode);
+        let paymentResult = actualOrderCode === orderCode ? null : await getPayOSPkgLink(actualOrderCode);
+        const externalStatus = String(paymentResult?.status || '').toUpperCase();
+        if (['CANCELLED', 'CANCELED', 'EXPIRED'].includes(externalStatus)) {
+            await pool.request()
+                .input('order_code', db_1.sql.BigInt, actualOrderCode)
+                .input('ma_nguoi_dung', db_1.sql.Int, userId)
+                .execute('dbo.sp_HuyDonDangKyGoiPayOS');
+            order = (await createOrder(orderCode)).recordset?.[0];
+            actualOrderCode = Number(order?.order_code || orderCode);
+            paymentResult = null;
+        }
+        const amount = Math.round(Number(order.so_tien));
+        const origin = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+        const description = `DANG KY CS${facilityId} G${order.ma_goi_dich_vu} ${order.so_thang}T`.slice(0, 25);
+        const alreadyPaid = String(paymentResult?.status || '').toUpperCase() === 'PAID';
+        if (alreadyPaid) {
+            await pool.request()
+                .input('order_code', db_1.sql.BigInt, actualOrderCode)
+                .input('ma_nguoi_dung', db_1.sql.Int, userId)
+                .input('so_tien', db_1.sql.Decimal(12, 0), Number(paymentResult.amountPaid ?? paymentResult.amount))
+                .execute('dbo.sp_XacNhanDonDangKyGoiPayOS');
+        }
+        paymentResult = paymentResult || await createPayOSPkgLink({
+            orderCode: actualOrderCode,
+            amount,
+            description,
+            cancelUrl: `${origin}/phan-mem?pkg_cancel=${actualOrderCode}`,
+            returnUrl: `${origin}/phan-mem?pkg_paid=${actualOrderCode}`,
+            items: [{
+                    name: `${String(order.ten_goi || 'Goi phan mem')} (${order.so_thang} thang)`.slice(0, 50),
+                    quantity: 1,
+                    price: amount
+                }]
+        });
+        if (!paymentResult?.checkoutUrl && !alreadyPaid) {
+            return res.status(502).json({ success: false, message: 'PayOS chưa trả về đường dẫn thanh toán. Vui lòng thử lại.' });
+        }
+        return res.status(201).json({
+            success: true,
+            message: 'Đã tạo đơn thanh toán PayOS. Sau khi thanh toán, Admin sẽ duyệt và gửi tài khoản qua Gmail.',
+            data: {
+                orderCode: actualOrderCode,
+                ma_yeu_cau_chu_san: Number(order.ma_yeu_cau_chu_san),
+                ma_co_so: facilityId,
+                ten_co_so: order.ten_co_so,
+                ma_goi_dich_vu: packageId,
+                ten_goi: order.ten_goi,
+                so_thang: months,
+                amount,
+                description,
+                checkoutUrl: paymentResult.checkoutUrl,
+                qrCode: paymentResult.qrCode || null,
+                bin: paymentResult.bin || null,
+                accountNumber: paymentResult.accountNumber || null,
+                accountName: paymentResult.accountName || null,
+                paymentLinkId: paymentResult.paymentLinkId || paymentResult.id || null,
+                status: alreadyPaid ? 'PAID' : paymentResult.status || 'PENDING'
+            }
+        });
+    }
+    catch (error) {
+        console.error('Lỗi taoQRDangKyGoi:', error.message);
+        return res.status(400).json({ success: false, message: error.message || 'Không thể tạo đơn PayOS đăng ký gói.' });
+    }
+};
+exports.taoQRDangKyGoi = taoQRDangKyGoi;
+const kiemTraThanhToanDangKyGoi = async (req, res) => {
+    try {
+        const userId = Number(req.user?.id);
+        const orderCode = Number(req.params.orderCode);
+        if (!Number.isInteger(userId) || userId <= 0) {
+            return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập lại để kiểm tra đơn thanh toán.' });
+        }
+        if (!Number.isSafeInteger(orderCode) || orderCode <= 0) {
+            return res.status(400).json({ success: false, message: 'Mã đơn PayOS không hợp lệ.' });
+        }
+        const pool = await db_1.poolPromise;
+        const orderResult = await pool.request()
+            .input('order_code', db_1.sql.BigInt, orderCode)
+            .input('ma_nguoi_dung', db_1.sql.Int, userId)
+            .execute('dbo.sp_LayDonDangKyGoiPayOS');
+        const order = orderResult.recordset?.[0];
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy đơn thanh toán của tài khoản này.' });
+        }
+        if (order.trang_thai === 'DA_THANH_TOAN') {
+            return res.status(200).json({
+                success: true,
+                isPaid: true,
+                status: 'PAID',
+                message: 'Đã thanh toán. Admin sẽ duyệt và gửi thông tin tài khoản qua Gmail.'
+            });
+        }
+        const paymentInfo = await getPayOSPkgLink(orderCode);
+        const isPaid = paymentInfo?.status === 'PAID';
+        if (isPaid) {
+            const amountPaid = Number(paymentInfo.amountPaid ?? paymentInfo.amount);
+            await pool.request()
+                .input('order_code', db_1.sql.BigInt, orderCode)
+                .input('ma_nguoi_dung', db_1.sql.Int, userId)
+                .input('so_tien', db_1.sql.Decimal(12, 0), amountPaid)
+                .execute('dbo.sp_XacNhanDonDangKyGoiPayOS');
+            const io = req.app.get('io');
+            if (io)
+                io.emit('owner_claim_updated');
+        }
+        else if (['CANCELLED', 'CANCELED', 'EXPIRED'].includes(String(paymentInfo?.status || '').toUpperCase())) {
+            await pool.request()
+                .input('order_code', db_1.sql.BigInt, orderCode)
+                .input('ma_nguoi_dung', db_1.sql.Int, userId)
+                .execute('dbo.sp_HuyDonDangKyGoiPayOS');
+        }
+        return res.status(200).json({
+            success: true,
+            isPaid,
+            status: paymentInfo?.status || order.trang_thai,
+            message: isPaid
+                ? 'Đã thanh toán. Yêu cầu đang chờ Admin cấp tài khoản qua Gmail.'
+                : 'PayOS chưa xác nhận thanh toán. Đơn hàng vẫn đang chờ thanh toán.'
+        });
+    }
+    catch (error) {
+        console.error('Lỗi kiemTraThanhToanDangKyGoi:', error.message);
+        return res.status(502).json({ success: false, message: error.message || 'Không kiểm tra được trạng thái đơn PayOS.' });
+    }
+};
+exports.kiemTraThanhToanDangKyGoi = kiemTraThanhToanDangKyGoi;
 /**
  * 27. Kiểm tra trạng thái đơn QR PayOS mua/gia hạn gói & tự động kích hoạt
  * GET /api/co-so/goi-dich-vu/kiem-tra-qr/:orderCode

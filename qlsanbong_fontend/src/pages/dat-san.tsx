@@ -94,6 +94,19 @@ interface DichVuItem {
   ma_chu_san?: number | null;
 }
 
+interface AvailableVoucherItem {
+  id: number;
+  ma_code: string;
+  tieu_de: string;
+  loai_giam: string;
+  gia_tri_giam: number | string;
+  giam_toi_da?: number | string | null;
+  don_toi_thieu?: number | string | null;
+  ma_co_so?: number | null;
+  ma_chu_san?: number | null;
+  ten_co_so?: string | null;
+}
+
 interface CartItem {
   id: string;
   san: SanConItem;
@@ -246,7 +259,11 @@ export default function DatSanPage() {
   const [appliedVoucher, setAppliedVoucher] = useState<any>(null);
   const [voucherMsg, setVoucherMsg] = useState<string>('');
   const [voucherStatusType, setVoucherStatusType] = useState<'success' | 'error' | ''>('');
-  const [availableVouchers, setAvailableVouchers] = useState<any[]>([]);
+  const [voucherLoadResult, setVoucherLoadResult] = useState<{
+    key: string;
+    vouchers: AvailableVoucherItem[];
+    error: string;
+  } | null>(null);
   const [isCheckingVoucher, setIsCheckingVoucher] = useState<boolean>(false);
 
   // PayOS QR, đếm ngược giữ chỗ 10 phút & Toast
@@ -255,6 +272,11 @@ export default function DatSanPage() {
   const [isCheckingPayOS, setIsCheckingPayOS] = useState<boolean>(false);
   const [holdSecondsLeft, setHoldSecondsLeft] = useState<number>(600);
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const voucherQueryKey = selectedCoSo?.id ? `${selectedCoSo.id}:${currentUser?.id || ''}` : '';
+  const currentVoucherLoadResult = voucherLoadResult?.key === voucherQueryKey ? voucherLoadResult : null;
+  const availableVouchers = currentVoucherLoadResult?.vouchers || [];
+  const voucherLoadError = currentVoucherLoadResult?.error || '';
+  const isLoadingVouchers = Boolean(selectedCoSo?.id && !currentVoucherLoadResult);
 
   const showToast = useCallback((type: 'success' | 'error' | 'info', message: string) => {
     setToast({ type, message });
@@ -490,22 +512,33 @@ export default function DatSanPage() {
 
   // Tải danh sách voucher riêng của cơ sở đang chọn
   useEffect(() => {
-    if (!selectedCoSo?.id) {
-      setAvailableVouchers([]);
-      return;
-    }
+    if (!selectedCoSo?.id) return;
+    const controller = new AbortController();
+    const queryKey = `${selectedCoSo.id}:${currentUser?.id || ''}`;
     const qs = new URLSearchParams({ ma_co_so: String(selectedCoSo.id) });
     if (currentUser?.id) qs.set('ma_nguoi_dung', String(currentUser.id));
-    fetch(`${API_BASE_URL}/khuyen-mai?${qs.toString()}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (json?.success && Array.isArray(json.data)) {
-          setAvailableVouchers(json.data);
-        } else {
-          setAvailableVouchers([]);
-        }
+    fetch(`${API_BASE_URL}/khuyen-mai?${qs.toString()}`, { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
       })
-      .catch(() => setAvailableVouchers([]));
+      .then((json) => {
+        if (!json?.success || !Array.isArray(json.data)) {
+          throw new Error(json?.message || 'Phản hồi danh sách voucher không hợp lệ.');
+        }
+        setVoucherLoadResult({ key: queryKey, vouchers: json.data, error: '' });
+      })
+      .catch((error) => {
+        if (error?.name === 'AbortError') return;
+        console.error('Lỗi tải voucher của cơ sở:', error);
+        setVoucherLoadResult({
+          key: queryKey,
+          vouchers: [],
+          error: 'Không thể tải danh sách ưu đãi của cơ sở. Vui lòng thử lại.'
+        });
+      });
+
+    return () => controller.abort();
   }, [selectedCoSo?.id, currentUser?.id, isCheckoutOpen]);
 
   // Nhận query params từ Trang chủ (?sport=...) hoặc Bản đồ (?co_so_id=...)
@@ -1987,14 +2020,23 @@ export default function DatSanPage() {
                       {voucherMsg}
                     </p>
                   )}
-                  {availableVouchers.length > 0 ? (
+                  {voucherLoadError ? (
+                    <p className="text-[11px] text-rose-500 mt-1">{voucherLoadError}</p>
+                  ) : isLoadingVouchers ? (
+                    <p className="text-[11px] text-slate-400 mt-1">Đang tải ưu đãi của cơ sở...</p>
+                  ) : availableVouchers.length > 0 ? (
                     <div className="mt-2">
                       <p className="text-[11px] text-slate-400 font-semibold mb-1.5">
-                        Ưu đãi khả dụng tại cơ sở (nhấn để áp dụng):
+                        Ưu đãi khả dụng cho cơ sở này (nhấn để áp dụng):
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {availableVouchers.map((v: any) => {
+                        {availableVouchers.map((v) => {
                           const isSelected = appliedVoucher?.ma_code === v.ma_code;
+                          const scopeLabel = v.ma_co_so
+                            ? `Cơ sở: ${v.ten_co_so || selectedCoSo?.ten_co_so || 'Cơ sở hiện tại'}`
+                            : v.ma_chu_san
+                              ? 'Các cơ sở của chủ sân'
+                              : 'Toàn hệ thống';
                           const discountText = v.loai_giam === 'PHAN_TRAM'
                             ? `Giảm ${v.gia_tri_giam}%${v.giam_toi_da ? ` (tối đa ${Number(v.giam_toi_da).toLocaleString('vi-VN')}đ)` : ''}`
                             : `Giảm ${Number(v.gia_tri_giam).toLocaleString('vi-VN')}đ`;
@@ -2003,7 +2045,7 @@ export default function DatSanPage() {
                               key={v.id}
                               type="button"
                               onClick={() => handleApplyVoucher(v.ma_code)}
-                              title={`${v.tieu_de}${Number(v.don_toi_thieu) > 0 ? ` • Đơn tối thiểu ${Number(v.don_toi_thieu).toLocaleString('vi-VN')}đ` : ''}`}
+                              title={`${v.tieu_de} • ${scopeLabel}${Number(v.don_toi_thieu) > 0 ? ` • Đơn tối thiểu ${Number(v.don_toi_thieu).toLocaleString('vi-VN')}đ` : ''}`}
                               className={`px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
                                 isSelected
                                   ? 'bg-emerald-500/15 border-emerald-500 text-emerald-600 dark:text-emerald-300'
@@ -2014,6 +2056,7 @@ export default function DatSanPage() {
                             >
                               <div className="font-mono font-black text-[11px] leading-tight">{v.ma_code}</div>
                               <div className="text-[10px] opacity-80">{discountText}</div>
+                              <div className="text-[9px] opacity-65">{scopeLabel}</div>
                             </button>
                           );
                         })}

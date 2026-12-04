@@ -863,6 +863,38 @@ export const xuLyWebhookPayOS = async (req: AuthRequest, res: Response) => {
         const orderCode = data.orderCode;
         const code = webhookData.code || data.code;
 
+        const registrationOrderCode = Number(orderCode);
+        if (!orderMeta.donDatId && !paramCoSoId && Number.isSafeInteger(registrationOrderCode) && registrationOrderCode > 0) {
+            const registrationResult = await pool.request()
+                .input('order_code', sql.BigInt, registrationOrderCode)
+                .execute('dbo.sp_LayDonDangKyGoiPayOS_TheoOrderCode');
+            const registrationOrder = registrationResult.recordset?.[0];
+            if (registrationOrder) {
+                const paymentInfo = await getPayOSLink(clientToVerify, registrationOrderCode);
+                const amountPaid = Number(paymentInfo?.amountPaid ?? paymentInfo?.amount ?? 0);
+                const isPaid = String(paymentInfo?.status || '').toUpperCase() === 'PAID'
+                    && amountPaid === Number(registrationOrder.so_tien);
+
+                if (isPaid) {
+                    await pool.request()
+                        .input('order_code', sql.BigInt, registrationOrderCode)
+                        .input('ma_nguoi_dung', sql.Int, Number(registrationOrder.ma_nguoi_dung))
+                        .input('so_tien', sql.Decimal(12, 0), amountPaid)
+                        .execute('dbo.sp_XacNhanDonDangKyGoiPayOS');
+                    const io = req.app.get('io');
+                    if (io) io.emit('owner_claim_updated');
+                }
+
+                return res.status(200).json({
+                    success: true,
+                    isPaid,
+                    message: isPaid
+                        ? 'PayOS đã xác nhận khoản thanh toán đăng ký gói.'
+                        : 'Đơn đăng ký được giữ nguyên cho đến khi PayOS xác nhận đủ số tiền.'
+                });
+            }
+        }
+
         if (code === '00' || String(code) === '00' || webhookData.success === true || data.status === 'PAID') {
             const amount = data.amount;
             const desc = data.description || '';

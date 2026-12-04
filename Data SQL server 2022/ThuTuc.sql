@@ -5,7 +5,7 @@
 --   - Chứa 100% tất cả Stored Procedures của dự án Soccer247
 --   - 100% các thủ tục đều có khối bắt lỗi TRY...CATCH
 --   - 100% các thủ tục thay đổi dữ liệu (INSERT / UPDATE / DELETE) có TRANSACTION (ACID)
---   - TUYỆT ĐỐI KHÔNG CHỨA BẤT KỲ CÂU LỆNH TẠO BẢNG DDL NÀO (Đã nằm ở QuanLySanBong.sql)
+--   - Chỉ có các bổ sung schema an toàn, có điều kiện; không xóa dữ liệu/bảng
 -- =====================================================================
 
 USE master;
@@ -22,6 +22,71 @@ GO
 
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
+GO
+
+-- Safe schema additions for package onboarding; no existing rows are removed.
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'ma_co_so') IS NOT NULL
+   AND EXISTS (
+       SELECT 1
+       FROM sys.columns
+       WHERE object_id = OBJECT_ID('dbo.Yeu_Cau_Chu_San')
+         AND name = 'ma_co_so'
+         AND is_nullable = 0
+   )
+BEGIN
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ALTER COLUMN ma_co_so INT NULL;
+END;
+GO
+
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'loai_yeu_cau') IS NULL
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD loai_yeu_cau VARCHAR(20) NOT NULL
+        CONSTRAINT DF_Yeu_Cau_Chu_San_LoaiYeuCau DEFAULT 'CO_SO_CO_SAN';
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'ten_co_so_moi') IS NULL
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD ten_co_so_moi NVARCHAR(150) NULL;
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'dia_chi_co_so_moi') IS NULL
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD dia_chi_co_so_moi NVARCHAR(255) NULL;
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'quan_huyen_moi') IS NULL
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD quan_huyen_moi NVARCHAR(100) NULL;
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'tinh_thanh_moi') IS NULL
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD tinh_thanh_moi NVARCHAR(100) NULL;
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'kinh_do_moi') IS NULL
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD kinh_do_moi DECIMAL(11,8) NULL;
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'vi_do_moi') IS NULL
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD vi_do_moi DECIMAL(10,8) NULL;
+IF COL_LENGTH('dbo.Yeu_Cau_Chu_San', 'bat_buoc_thanh_toan') IS NULL
+    ALTER TABLE dbo.Yeu_Cau_Chu_San ADD bat_buoc_thanh_toan BIT NOT NULL
+        CONSTRAINT DF_Yeu_Cau_Chu_San_BatBuocThanhToan DEFAULT 0;
+GO
+
+IF COL_LENGTH('dbo.Don_Thanh_Toan_Goi_Dich_Vu', 'ma_chu_san') IS NOT NULL
+   AND EXISTS (
+       SELECT 1
+       FROM sys.columns
+       WHERE object_id = OBJECT_ID('dbo.Don_Thanh_Toan_Goi_Dich_Vu')
+         AND name = 'ma_chu_san'
+         AND is_nullable = 0
+   )
+BEGIN
+    ALTER TABLE dbo.Don_Thanh_Toan_Goi_Dich_Vu ALTER COLUMN ma_chu_san INT NULL;
+END;
+IF COL_LENGTH('dbo.Don_Thanh_Toan_Goi_Dich_Vu', 'ma_nguoi_dung') IS NULL
+    ALTER TABLE dbo.Don_Thanh_Toan_Goi_Dich_Vu ADD ma_nguoi_dung INT NULL;
+IF COL_LENGTH('dbo.Don_Thanh_Toan_Goi_Dich_Vu', 'ma_yeu_cau_chu_san') IS NULL
+    ALTER TABLE dbo.Don_Thanh_Toan_Goi_Dich_Vu ADD ma_yeu_cau_chu_san INT NULL;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Don_Thanh_Toan_Goi_NguoiDung')
+BEGIN
+    ALTER TABLE dbo.Don_Thanh_Toan_Goi_Dich_Vu
+    ADD CONSTRAINT FK_Don_Thanh_Toan_Goi_NguoiDung
+        FOREIGN KEY (ma_nguoi_dung) REFERENCES dbo.Nguoi_Dung(id);
+END;
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Don_Thanh_Toan_Goi_YeuCauChuSan')
+BEGIN
+    ALTER TABLE dbo.Don_Thanh_Toan_Goi_Dich_Vu
+    ADD CONSTRAINT FK_Don_Thanh_Toan_Goi_YeuCauChuSan
+        FOREIGN KEY (ma_yeu_cau_chu_san) REFERENCES dbo.Yeu_Cau_Chu_San(id);
+END;
 GO
 
 -- =====================================================================
@@ -7048,6 +7113,34 @@ BEGIN
             ;THROW 50056, N'Sân mới không tồn tại hoặc đang bảo trì!', 1;
         END;
 
+        DECLARE @ma_co_so_cu INT, @ma_co_so_moi INT;
+        SELECT @ma_co_so_cu = ma_co_so FROM San WHERE id = @ma_san_cu;
+        IF @ma_co_so_cu IS NULL
+        BEGIN
+            SELECT @ma_co_so_cu = MIN(sb.ma_co_so)
+            FROM Chi_Tiet_Don_Dat ct
+            INNER JOIN San sb ON ct.ma_san = sb.id
+            WHERE ct.ma_don_dat = @ma_don_dat;
+        END;
+        SELECT @ma_co_so_moi = ma_co_so FROM San WHERE id = @ma_san_moi;
+
+        IF @ma_co_so_cu IS NULL OR @ma_co_so_moi IS NULL
+        BEGIN
+            ;THROW 50061, N'Không xác định được cơ sở của đơn đặt sân hoặc sân mới.', 1;
+        END;
+
+        IF @ma_co_so_cu <> @ma_co_so_moi
+           OR EXISTS (
+               SELECT 1
+               FROM Chi_Tiet_Don_Dat ct
+               INNER JOIN San sb ON ct.ma_san = sb.id
+               WHERE ct.ma_don_dat = @ma_don_dat
+                 AND ISNULL(sb.ma_co_so, -1) <> @ma_co_so_cu
+           )
+        BEGIN
+            ;THROW 50062, N'Chỉ được đổi sang sân thuộc cùng cơ sở với đơn đặt sân.', 1;
+        END;
+
         -- 5. Kiểm tra trùng lịch sân mới (trừ chính đơn này nếu chỉ đổi giờ trên cùng sân)
         IF EXISTS (
             SELECT 1 FROM Don_Dat_San
@@ -7289,6 +7382,34 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM San_Bong WHERE id = @ma_san_moi AND trang_thai = 'SAN_SANG')
         BEGIN
             ;THROW 50056, N'Sân mới không tồn tại hoặc đang bảo trì!', 1;
+        END;
+
+        DECLARE @ma_co_so_cu INT, @ma_co_so_moi INT;
+        SELECT @ma_co_so_cu = ma_co_so FROM San WHERE id = @ma_san_cu;
+        IF @ma_co_so_cu IS NULL
+        BEGIN
+            SELECT @ma_co_so_cu = MIN(sb.ma_co_so)
+            FROM Chi_Tiet_Don_Dat ct
+            INNER JOIN San sb ON ct.ma_san = sb.id
+            WHERE ct.ma_don_dat = @ma_don_dat;
+        END;
+        SELECT @ma_co_so_moi = ma_co_so FROM San WHERE id = @ma_san_moi;
+
+        IF @ma_co_so_cu IS NULL OR @ma_co_so_moi IS NULL
+        BEGIN
+            ;THROW 50061, N'Không xác định được cơ sở của đơn đặt sân hoặc sân mới.', 1;
+        END;
+
+        IF @ma_co_so_cu <> @ma_co_so_moi
+           OR EXISTS (
+               SELECT 1
+               FROM Chi_Tiet_Don_Dat ct
+               INNER JOIN San sb ON ct.ma_san = sb.id
+               WHERE ct.ma_don_dat = @ma_don_dat
+                 AND ISNULL(sb.ma_co_so, -1) <> @ma_co_so_cu
+           )
+        BEGIN
+            ;THROW 50062, N'Chỉ được đổi sang sân thuộc cùng cơ sở với đơn đặt sân.', 1;
         END;
 
         -- 5. Kiểm tra trùng lịch sân mới (trừ chính đơn này nếu chỉ đổi giờ trên cùng sân)
@@ -9336,15 +9457,21 @@ CREATE OR ALTER PROCEDURE dbo.sp_GuiYeuCauChuSan
     @ghi_chu_xac_minh NVARCHAR(500) = NULL,
     @ma_goi_dich_vu INT = NULL,
     @ma_goi VARCHAR(30) = NULL,
-    @la_dung_thu BIT = 1
+    @la_dung_thu BIT = 1,
+    @trang_thai VARCHAR(30) = 'CHO_DUYET',
+    @bat_buoc_thanh_toan BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
-            IF NOT EXISTS (SELECT 1 FROM Co_So WHERE id = @ma_co_so)
+            IF NOT EXISTS (
+                SELECT 1 FROM Co_So
+                WHERE id = @ma_co_so AND ISNULL(trang_thai, 1) = 1
+                  AND ma_chu_san IS NULL AND ISNULL(da_lien_ket, 0) = 0
+            )
             BEGIN
-                ;THROW 50071, N'Cơ sở sân bóng không tồn tại.', 1;
+                ;THROW 50071, N'Cơ sở không tồn tại, đang bị khóa hoặc đã được gắn với chủ sân khác.', 1;
             END;
 
             IF @ma_nguoi_dung IS NULL OR NOT EXISTS (SELECT 1 FROM Nguoi_Dung WHERE id = @ma_nguoi_dung)
@@ -9379,14 +9506,19 @@ BEGIN
                 END;
             END;
 
+            IF @trang_thai NOT IN ('CHO_DUYET', 'CHO_THANH_TOAN')
+            BEGIN
+                ;THROW 50074, N'Trạng thái yêu cầu không hợp lệ.', 1;
+            END;
+
             IF EXISTS (
                 SELECT 1 FROM Yeu_Cau_Chu_San
                 WHERE ma_co_so = @ma_co_so
                   AND ma_nguoi_dung = @ma_nguoi_dung
-                  AND trang_thai = 'CHO_DUYET'
+                  AND trang_thai IN ('CHO_DUYET', 'CHO_THANH_TOAN', 'CHO_MUA_GOI', 'CHO_DUYET_CO_SO')
             )
             BEGIN
-                ;THROW 50074, N'Bạn đã gửi yêu cầu xác minh cho cơ sở này và đang chờ Admin duyệt.', 1;
+                ;THROW 50074, N'Bạn đã có yêu cầu đang xử lý cho cơ sở này.', 1;
             END;
 
             IF EXISTS (
@@ -9399,10 +9531,195 @@ BEGIN
                 ;THROW 50081, N'Yêu cầu cho cơ sở này đã được duyệt và cấp tài khoản chủ sân.', 1;
             END;
 
-            INSERT INTO Yeu_Cau_Chu_San (ma_co_so, ma_nguoi_dung, ma_goi_dich_vu, ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, la_dung_thu, trang_thai)
-            VALUES (@ma_co_so, @ma_nguoi_dung, @resolved_goi_id, @ho_ten, @so_dien_thoai, @canonical_email, @ghi_chu_xac_minh, ISNULL(@la_dung_thu, 1), 'CHO_DUYET');
+            INSERT INTO Yeu_Cau_Chu_San (
+                ma_co_so, ma_nguoi_dung, ma_goi_dich_vu, ho_ten, so_dien_thoai, email,
+                ghi_chu_xac_minh, la_dung_thu, trang_thai, bat_buoc_thanh_toan
+            )
+            VALUES (
+                @ma_co_so, @ma_nguoi_dung, @resolved_goi_id, @ho_ten, @so_dien_thoai, @canonical_email,
+                @ghi_chu_xac_minh, ISNULL(@la_dung_thu, 1), @trang_thai, ISNULL(@bat_buoc_thanh_toan, 0)
+            );
 
             SELECT SCOPE_IDENTITY() AS id, @canonical_email AS email, @resolved_goi_id AS ma_goi_dich_vu, N'Đã gửi yêu cầu xác nhận quyền Chủ sân thành công!' AS message;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_GuiYeuCauCoSoMoi
+    @ma_nguoi_dung INT,
+    @ho_ten NVARCHAR(100),
+    @so_dien_thoai VARCHAR(20),
+    @ten_co_so NVARCHAR(150),
+    @dia_chi NVARCHAR(255),
+    @quan_huyen NVARCHAR(100) = NULL,
+    @tinh_thanh NVARCHAR(100),
+    @kinh_do DECIMAL(11,8) = NULL,
+    @vi_do DECIMAL(10,8) = NULL,
+    @ma_goi_dich_vu INT,
+    @la_dung_thu BIT,
+    @ghi_chu_xac_minh NVARCHAR(500) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+            IF NOT EXISTS (SELECT 1 FROM Nguoi_Dung WHERE id = @ma_nguoi_dung)
+            BEGIN
+                ;THROW 50073, N'Vui lòng đăng nhập trước khi gửi thông tin cơ sở mới.', 1;
+            END;
+            IF NULLIF(LTRIM(RTRIM(@ho_ten)), '') IS NULL
+               OR NULLIF(LTRIM(RTRIM(@so_dien_thoai)), '') IS NULL
+               OR NULLIF(LTRIM(RTRIM(@ten_co_so)), '') IS NULL
+               OR NULLIF(LTRIM(RTRIM(@dia_chi)), '') IS NULL
+               OR NULLIF(LTRIM(RTRIM(@tinh_thanh)), '') IS NULL
+            BEGIN
+                ;THROW 50082, N'Vui lòng nhập đầy đủ họ tên, số điện thoại và thông tin cơ sở.', 1;
+            END;
+            IF NOT EXISTS (SELECT 1 FROM Goi_Dich_Vu WHERE id = @ma_goi_dich_vu)
+            BEGIN
+                ;THROW 50075, N'Gói dịch vụ đã chọn không tồn tại.', 1;
+            END;
+            IF @la_dung_thu = 1 AND NOT EXISTS (
+                SELECT 1 FROM Goi_Dich_Vu
+                WHERE id = @ma_goi_dich_vu AND ma_goi = 'GOI_2_TIEU_CHUAN'
+            )
+            BEGIN
+                ;THROW 50083, N'Chỉ Gói 2 mới áp dụng dùng thử 30 ngày.', 1;
+            END;
+
+            IF EXISTS (
+                SELECT 1
+                FROM Yeu_Cau_Chu_San WITH (UPDLOCK, HOLDLOCK)
+                WHERE ma_nguoi_dung = @ma_nguoi_dung
+                  AND loai_yeu_cau = 'CO_SO_MOI'
+                  AND LOWER(LTRIM(RTRIM(ten_co_so_moi))) = LOWER(LTRIM(RTRIM(@ten_co_so)))
+                  AND LOWER(LTRIM(RTRIM(dia_chi_co_so_moi))) = LOWER(LTRIM(RTRIM(@dia_chi)))
+                  AND trang_thai IN ('CHO_DUYET_CO_SO', 'CHO_MUA_GOI', 'CHO_THANH_TOAN', 'CHO_DUYET', 'DA_DUYET')
+            )
+            BEGIN
+                ;THROW 50095, N'Bạn đã gửi yêu cầu cho cơ sở này và yêu cầu vẫn đang được xử lý.', 1;
+            END;
+
+            DECLARE @email VARCHAR(255);
+            SELECT @email = email FROM Nguoi_Dung WHERE id = @ma_nguoi_dung;
+            IF NULLIF(LTRIM(RTRIM(@email)), '') IS NULL
+            BEGIN
+                ;THROW 50077, N'Tài khoản cần có Gmail hợp lệ để nhận thông báo duyệt.', 1;
+            END;
+
+            INSERT INTO Yeu_Cau_Chu_San (
+                ma_co_so, ma_nguoi_dung, ma_goi_dich_vu, loai_yeu_cau,
+                ten_co_so_moi, dia_chi_co_so_moi, quan_huyen_moi, tinh_thanh_moi,
+                kinh_do_moi, vi_do_moi, bat_buoc_thanh_toan, ho_ten, so_dien_thoai,
+                email, ghi_chu_xac_minh, la_dung_thu, trang_thai
+            )
+            VALUES (
+                NULL, @ma_nguoi_dung, @ma_goi_dich_vu, 'CO_SO_MOI',
+                LTRIM(RTRIM(@ten_co_so)), LTRIM(RTRIM(@dia_chi)), NULLIF(LTRIM(RTRIM(@quan_huyen)), ''),
+                LTRIM(RTRIM(@tinh_thanh)), @kinh_do, @vi_do, CASE WHEN @la_dung_thu = 1 THEN 0 ELSE 1 END,
+                LTRIM(RTRIM(@ho_ten)), LTRIM(RTRIM(@so_dien_thoai)), @email,
+                @ghi_chu_xac_minh, @la_dung_thu, 'CHO_DUYET_CO_SO'
+            );
+
+            SELECT SCOPE_IDENTITY() AS id, @email AS email, @ma_goi_dich_vu AS ma_goi_dich_vu,
+                   'CHO_DUYET_CO_SO' AS trang_thai;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_DuyetYeuCauCoSoMoi
+    @id INT,
+    @trang_thai VARCHAR(30)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+            DECLARE
+                @ten_co_so NVARCHAR(150),
+                @dia_chi NVARCHAR(255),
+                @quan_huyen NVARCHAR(100),
+                @tinh_thanh NVARCHAR(100),
+                @kinh_do DECIMAL(11,8),
+                @vi_do DECIMAL(10,8),
+                @so_dien_thoai VARCHAR(20),
+                @ghi_chu NVARCHAR(500),
+                @la_dung_thu BIT,
+                @trang_thai_hien_tai VARCHAR(30),
+                @ma_co_so INT;
+
+            SELECT
+                @ten_co_so = ten_co_so_moi,
+                @dia_chi = dia_chi_co_so_moi,
+                @quan_huyen = quan_huyen_moi,
+                @tinh_thanh = tinh_thanh_moi,
+                @kinh_do = kinh_do_moi,
+                @vi_do = vi_do_moi,
+                @so_dien_thoai = so_dien_thoai,
+                @ghi_chu = ghi_chu_xac_minh,
+                @la_dung_thu = la_dung_thu,
+                @trang_thai_hien_tai = trang_thai
+            FROM Yeu_Cau_Chu_San WITH (UPDLOCK, HOLDLOCK)
+            WHERE id = @id AND loai_yeu_cau = 'CO_SO_MOI';
+
+            IF @trang_thai_hien_tai IS NULL OR @trang_thai_hien_tai <> 'CHO_DUYET_CO_SO'
+            BEGIN
+                ;THROW 50076, N'Yêu cầu cơ sở mới không tồn tại hoặc đã được xử lý.', 1;
+            END;
+
+            IF @trang_thai = 'TU_CHOI'
+            BEGIN
+                UPDATE Yeu_Cau_Chu_San SET trang_thai = 'TU_CHOI' WHERE id = @id;
+            END
+            ELSE IF @trang_thai = 'DA_DUYET'
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM Co_So
+                    WHERE LOWER(LTRIM(RTRIM(ten_co_so))) = LOWER(LTRIM(RTRIM(@ten_co_so)))
+                      AND LOWER(LTRIM(RTRIM(dia_chi))) = LOWER(LTRIM(RTRIM(@dia_chi)))
+                )
+                BEGIN
+                    ;THROW 50084, N'Cơ sở cùng tên và địa chỉ đã tồn tại; hãy xử lý yêu cầu như cơ sở hiện có.', 1;
+                END;
+
+                INSERT INTO Co_So (
+                    ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do,
+                    so_dien_thoai, mo_ta, ma_chu_san, da_lien_ket, trang_thai
+                )
+                VALUES (
+                    @ten_co_so, @dia_chi, @quan_huyen, @tinh_thanh, @kinh_do, @vi_do,
+                    @so_dien_thoai, @ghi_chu, NULL, 0, 1
+                );
+                SET @ma_co_so = SCOPE_IDENTITY();
+
+                UPDATE Yeu_Cau_Chu_San
+                SET ma_co_so = @ma_co_so,
+                    trang_thai = CASE WHEN ISNULL(@la_dung_thu, 0) = 1 THEN 'CHO_DUYET' ELSE 'CHO_MUA_GOI' END
+                WHERE id = @id;
+            END
+            ELSE
+            BEGIN
+                ;THROW 50074, N'Trạng thái xử lý cơ sở không hợp lệ.', 1;
+            END;
+
+            SELECT
+                yc.id, yc.ma_co_so, yc.ma_nguoi_dung, yc.email, yc.ho_ten,
+                yc.ten_co_so_moi AS ten_co_so, yc.dia_chi_co_so_moi AS dia_chi,
+                yc.tinh_thanh_moi AS tinh_thanh, yc.ma_goi_dich_vu, gdv.ma_goi,
+                gdv.ten_goi, yc.la_dung_thu, yc.trang_thai
+            FROM Yeu_Cau_Chu_San yc
+            LEFT JOIN Goi_Dich_Vu gdv ON gdv.id = yc.ma_goi_dich_vu
+            WHERE yc.id = @id;
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
@@ -9424,9 +9741,15 @@ BEGIN
         SELECT 
             yc.id,
             yc.ma_co_so,
-            cs.ten_co_so,
-            cs.dia_chi,
-            cs.tinh_thanh,
+            COALESCE(cs.ten_co_so, yc.ten_co_so_moi) AS ten_co_so,
+            COALESCE(cs.dia_chi, yc.dia_chi_co_so_moi) AS dia_chi,
+            COALESCE(cs.tinh_thanh, yc.tinh_thanh_moi) AS tinh_thanh,
+            yc.loai_yeu_cau,
+            yc.bat_buoc_thanh_toan,
+            CONVERT(BIT, CASE WHEN EXISTS (
+                SELECT 1 FROM Don_Thanh_Toan_Goi_Dich_Vu dt
+                WHERE dt.ma_yeu_cau_chu_san = yc.id AND dt.trang_thai = 'DA_THANH_TOAN'
+            ) THEN 1 ELSE 0 END) AS da_thanh_toan,
             yc.ma_nguoi_dung,
             yc.ma_tai_khoan_chu_san,
             nd_chu_san.ten_dang_nhap AS ten_dang_nhap_chu_san,
@@ -9442,7 +9765,7 @@ BEGIN
             yc.trang_thai,
             yc.ngay_tao
         FROM Yeu_Cau_Chu_San yc
-        INNER JOIN Co_So cs ON yc.ma_co_so = cs.id
+        LEFT JOIN Co_So cs ON yc.ma_co_so = cs.id
         LEFT JOIN Goi_Dich_Vu gdv ON yc.ma_goi_dich_vu = gdv.id
         LEFT JOIN Nguoi_Dung nd_chu_san ON yc.ma_tai_khoan_chu_san = nd_chu_san.id
         WHERE (@trang_thai IS NULL OR @trang_thai = 'ALL' OR yc.trang_thai = @trang_thai)
@@ -9477,6 +9800,7 @@ BEGIN
                 @email_yc VARCHAR(255),
                 @goi_yc INT,
                 @la_dung_thu_yc BIT,
+                @bat_buoc_thanh_toan BIT,
                 @trang_thai_hien_tai VARCHAR(30);
 
             SELECT
@@ -9486,6 +9810,7 @@ BEGIN
                 @email_yc = email,
                 @goi_yc = ma_goi_dich_vu,
                 @la_dung_thu_yc = ISNULL(la_dung_thu, 1),
+                @bat_buoc_thanh_toan = ISNULL(bat_buoc_thanh_toan, 0),
                 @trang_thai_hien_tai = trang_thai
             FROM Yeu_Cau_Chu_San WITH (UPDLOCK, HOLDLOCK)
             WHERE id = @id;
@@ -9507,6 +9832,14 @@ BEGIN
 
             IF @trang_thai = 'TU_CHOI'
             BEGIN
+                IF @bat_buoc_thanh_toan = 1 AND EXISTS (
+                    SELECT 1 FROM Don_Thanh_Toan_Goi_Dich_Vu
+                    WHERE ma_yeu_cau_chu_san = @id AND trang_thai = 'DA_THANH_TOAN'
+                )
+                BEGIN
+                    ;THROW 50086, N'Yêu cầu đã thanh toán; không thể từ chối tự động. Cần xử lý hoàn tiền trước.', 1;
+                END;
+
                 UPDATE Yeu_Cau_Chu_San
                 SET trang_thai = 'TU_CHOI'
                 WHERE id = @id;
@@ -9552,6 +9885,9 @@ BEGIN
                 DECLARE @gia_goi DECIMAL(12, 0) = 0;
                 DECLARE @chu_san_role_id INT;
                 DECLARE @ma_chu_san_hien_tai INT;
+                DECLARE @goi_thanh_toan INT;
+                DECLARE @thang_thanh_toan INT;
+                DECLARE @tien_thanh_toan DECIMAL(12, 0);
 
                 IF @is_trial = 1
                 BEGIN
@@ -9576,13 +9912,36 @@ BEGIN
                     END;
                 END;
 
+                IF @bat_buoc_thanh_toan = 1
+                BEGIN
+                    SELECT TOP 1
+                        @goi_thanh_toan = ma_goi_dich_vu,
+                        @thang_thanh_toan = so_thang,
+                        @tien_thanh_toan = so_tien
+                    FROM Don_Thanh_Toan_Goi_Dich_Vu WITH (UPDLOCK, HOLDLOCK)
+                    WHERE ma_yeu_cau_chu_san = @id
+                      AND trang_thai = 'DA_THANH_TOAN'
+                    ORDER BY ngay_thanh_toan DESC, id DESC;
+
+                    IF @goi_thanh_toan IS NULL OR @thang_thanh_toan IS NULL
+                    BEGIN
+                        ;THROW 50085, N'Chưa xác nhận được thanh toán PayOS cho yêu cầu này.', 1;
+                    END;
+
+                    SET @target_goi_id = @goi_thanh_toan;
+                    SET @months = @thang_thanh_toan;
+                    SET @exp_date = DATEADD(MONTH, @months, GETDATE());
+                END;
+
                 IF NOT EXISTS (SELECT 1 FROM Goi_Dich_Vu WHERE id = @target_goi_id)
                 BEGIN
                     ;THROW 50075, N'Không tìm thấy gói dịch vụ cần cấp cho yêu cầu.', 1;
                 END;
 
                 SELECT
-                    @gia_goi = CASE WHEN @is_trial = 1 THEN 0 ELSE ISNULL(gia_thang, 0) * CASE WHEN @months = 0 THEN 1 ELSE @months END END
+                    @gia_goi = CASE WHEN @is_trial = 1 THEN 0
+                                    WHEN @tien_thanh_toan IS NOT NULL THEN @tien_thanh_toan
+                                    ELSE ISNULL(gia_thang, 0) * CASE WHEN @months = 0 THEN 1 ELSE @months END END
                 FROM Goi_Dich_Vu
                 WHERE id = @target_goi_id;
 
@@ -11045,11 +11404,12 @@ BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
-            DECLARE @don_id INT, @cs_id INT, @owner_id INT, @goi_id INT, @months INT, @don_tien DECIMAL(12, 0), @tt VARCHAR(30);
+            DECLARE @don_id INT, @cs_id INT, @owner_id INT, @goi_id INT, @months INT, @don_tien DECIMAL(12, 0), @tt VARCHAR(30), @claim_id INT;
             SELECT
                 @don_id = id,
                 @cs_id = ma_co_so,
                 @owner_id = ma_chu_san,
+                @claim_id = ma_yeu_cau_chu_san,
                 @goi_id = ma_goi_dich_vu,
                 @months = so_thang,
                 @don_tien = so_tien,
@@ -11062,6 +11422,11 @@ BEGIN
                 SELECT CAST(0 AS BIT) AS found, CAST(0 AS BIT) AS already_paid;
                 COMMIT TRANSACTION;
                 RETURN;
+            END;
+
+            IF @claim_id IS NOT NULL
+            BEGIN
+                ;THROW 50086, N'Đơn đăng ký mới phải được xác nhận bằng quy trình cấp tài khoản, không tự kích hoạt tại đây.', 1;
             END;
 
             IF @tt = 'DA_THANH_TOAN'
@@ -11155,6 +11520,289 @@ BEGIN
         WHERE id = @id;
     END TRY
     BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_TaoDonDangKyGoiPayOS
+    @order_code BIGINT,
+    @ma_nguoi_dung INT,
+    @ma_co_so INT,
+    @ma_goi_dich_vu INT,
+    @ho_ten NVARCHAR(100),
+    @so_dien_thoai VARCHAR(20),
+    @ma_yeu_cau_chu_san INT = NULL,
+    @so_thang INT = 1,
+    @ghi_chu_xac_minh NVARCHAR(500) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+            DECLARE @email VARCHAR(255), @ten_cs NVARCHAR(150), @ten_goi NVARCHAR(120),
+                    @gia_thang DECIMAL(12,0), @request_id INT, @months INT;
+
+            IF @ma_nguoi_dung IS NULL OR NOT EXISTS (SELECT 1 FROM Nguoi_Dung WHERE id = @ma_nguoi_dung)
+            BEGIN
+                ;THROW 50073, N'Vui lòng đăng nhập trước khi mua gói.', 1;
+            END;
+            IF @ma_goi_dich_vu IS NULL OR NOT EXISTS (
+                SELECT 1 FROM Goi_Dich_Vu WHERE id = @ma_goi_dich_vu AND ISNULL(trang_thai, 1) = 1
+            )
+            BEGIN
+                ;THROW 50086, N'Gói dịch vụ không tồn tại hoặc đã ngừng kinh doanh.', 1;
+            END;
+            IF @so_thang IS NULL OR @so_thang < 1 OR @so_thang > 12
+            BEGIN
+                ;THROW 50087, N'Thời hạn đăng ký phải từ 1 đến 12 tháng.', 1;
+            END;
+            SET @months = @so_thang;
+
+            SELECT @email = email FROM Nguoi_Dung WHERE id = @ma_nguoi_dung;
+            IF NULLIF(LTRIM(RTRIM(@email)), '') IS NULL
+            BEGIN
+                ;THROW 50077, N'Tài khoản cần có Gmail hợp lệ để gửi thông tin đăng ký.', 1;
+            END;
+
+            SELECT @ten_cs = ten_co_so
+            FROM Co_So WITH (UPDLOCK, HOLDLOCK)
+            WHERE id = @ma_co_so AND ISNULL(trang_thai, 1) = 1
+              AND ma_chu_san IS NULL AND ISNULL(da_lien_ket, 0) = 0;
+            IF @ten_cs IS NULL
+            BEGIN
+                ;THROW 50088, N'Cơ sở không tồn tại, đang bị khóa hoặc đã được gắn với chủ sân khác.', 1;
+            END;
+
+            SELECT @ten_goi = ten_goi, @gia_thang = gia_thang
+            FROM Goi_Dich_Vu
+            WHERE id = @ma_goi_dich_vu AND ISNULL(trang_thai, 1) = 1;
+            IF @ten_goi IS NULL OR ISNULL(@gia_thang, 0) <= 0
+            BEGIN
+                ;THROW 50089, N'Giá gói không hợp lệ để tạo đơn PayOS.', 1;
+            END;
+
+            IF @ma_yeu_cau_chu_san IS NULL
+            BEGIN
+                SELECT TOP 1 @request_id = id
+                FROM Yeu_Cau_Chu_San WITH (UPDLOCK, HOLDLOCK)
+                WHERE ma_co_so = @ma_co_so AND ma_nguoi_dung = @ma_nguoi_dung
+                  AND loai_yeu_cau = 'CO_SO_CO_SAN'
+                  AND bat_buoc_thanh_toan = 1
+                  AND trang_thai = 'CHO_THANH_TOAN'
+                ORDER BY id DESC;
+
+                IF @request_id IS NULL AND EXISTS (
+                    SELECT 1 FROM Yeu_Cau_Chu_San
+                    WHERE ma_co_so = @ma_co_so AND ma_nguoi_dung = @ma_nguoi_dung
+                      AND trang_thai IN ('CHO_DUYET', 'CHO_MUA_GOI', 'CHO_DUYET_CO_SO', 'DA_DUYET')
+                )
+                BEGIN
+                    ;THROW 50074, N'Bạn đã có yêu cầu đang xử lý hoặc đã được cấp tài khoản cho cơ sở này.', 1;
+                END;
+
+                IF @request_id IS NULL
+                BEGIN
+                    INSERT INTO Yeu_Cau_Chu_San (
+                        ma_co_so, ma_nguoi_dung, ma_goi_dich_vu, loai_yeu_cau, bat_buoc_thanh_toan,
+                        ho_ten, so_dien_thoai, email, ghi_chu_xac_minh, la_dung_thu, trang_thai
+                    )
+                    VALUES (
+                        @ma_co_so, @ma_nguoi_dung, @ma_goi_dich_vu, 'CO_SO_CO_SAN', 1,
+                        LTRIM(RTRIM(@ho_ten)), LTRIM(RTRIM(@so_dien_thoai)), @email,
+                        @ghi_chu_xac_minh, 0, 'CHO_THANH_TOAN'
+                    );
+                    SET @request_id = SCOPE_IDENTITY();
+                END
+                ELSE
+                BEGIN
+                    UPDATE Yeu_Cau_Chu_San
+                    SET ma_goi_dich_vu = @ma_goi_dich_vu,
+                        ho_ten = LTRIM(RTRIM(@ho_ten)),
+                        so_dien_thoai = LTRIM(RTRIM(@so_dien_thoai)),
+                        ghi_chu_xac_minh = @ghi_chu_xac_minh
+                    WHERE id = @request_id;
+                END;
+            END
+            ELSE
+            BEGIN
+                SELECT @request_id = id
+                FROM Yeu_Cau_Chu_San WITH (UPDLOCK, HOLDLOCK)
+                WHERE id = @ma_yeu_cau_chu_san
+                  AND ma_nguoi_dung = @ma_nguoi_dung
+                  AND ma_co_so = @ma_co_so
+                  AND loai_yeu_cau = 'CO_SO_MOI'
+                  AND la_dung_thu = 0
+                  AND trang_thai = 'CHO_MUA_GOI';
+
+                IF @request_id IS NULL
+                BEGIN
+                    ;THROW 50090, N'Yêu cầu cơ sở mới chưa được Admin duyệt hoặc không thuộc tài khoản của bạn.', 1;
+                END;
+
+                UPDATE Yeu_Cau_Chu_San
+                SET ma_goi_dich_vu = @ma_goi_dich_vu,
+                    bat_buoc_thanh_toan = 1,
+                    trang_thai = 'CHO_THANH_TOAN'
+                WHERE id = @request_id;
+            END;
+
+            DECLARE @existing_order_code BIGINT;
+            SELECT TOP 1 @existing_order_code = order_code
+            FROM Don_Thanh_Toan_Goi_Dich_Vu WITH (UPDLOCK, HOLDLOCK)
+            WHERE ma_yeu_cau_chu_san = @request_id
+              AND trang_thai = 'CHO_THANH_TOAN'
+              AND phuong_thuc = 'PAYOS_QR'
+            ORDER BY id DESC;
+
+            IF @existing_order_code IS NOT NULL
+            BEGIN
+                SELECT TOP 1
+                    dt.ma_yeu_cau_chu_san, dt.order_code, dt.ma_co_so, cs.ten_co_so,
+                    dt.ma_goi_dich_vu, gdv.ten_goi, dt.so_thang, dt.so_tien, @email AS email
+                FROM Don_Thanh_Toan_Goi_Dich_Vu dt
+                INNER JOIN Co_So cs ON cs.id = dt.ma_co_so
+                INNER JOIN Goi_Dich_Vu gdv ON gdv.id = dt.ma_goi_dich_vu
+                WHERE dt.order_code = @existing_order_code;
+                COMMIT TRANSACTION;
+                RETURN;
+            END;
+
+            DECLARE @amount DECIMAL(12,0) = @gia_thang * @months;
+            INSERT INTO Don_Thanh_Toan_Goi_Dich_Vu (
+                order_code, ma_co_so, ma_chu_san, ma_nguoi_dung, ma_yeu_cau_chu_san,
+                ma_goi_dich_vu, so_thang, so_tien, phuong_thuc, trang_thai, ghi_chu
+            )
+            VALUES (
+                @order_code, @ma_co_so, NULL, @ma_nguoi_dung, @request_id,
+                @ma_goi_dich_vu, @months, @amount, 'PAYOS_QR', 'CHO_THANH_TOAN',
+                N'Đăng ký ' + @ten_goi + N' (' + CAST(@months AS NVARCHAR(10)) + N' tháng)'
+            );
+
+            SELECT @request_id AS ma_yeu_cau_chu_san, @order_code AS order_code,
+                   @ma_co_so AS ma_co_so, @ten_cs AS ten_co_so,
+                   @ma_goi_dich_vu AS ma_goi_dich_vu, @ten_goi AS ten_goi,
+                   @months AS so_thang, @amount AS so_tien, @email AS email;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_HuyDonDangKyGoiPayOS
+    @order_code BIGINT,
+    @ma_nguoi_dung INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE Don_Thanh_Toan_Goi_Dich_Vu
+    SET trang_thai = 'DA_HUY'
+    WHERE order_code = @order_code
+      AND ma_nguoi_dung = @ma_nguoi_dung
+      AND ma_yeu_cau_chu_san IS NOT NULL
+      AND phuong_thuc = 'PAYOS_QR'
+      AND trang_thai = 'CHO_THANH_TOAN';
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_LayDonDangKyGoiPayOS
+    @order_code BIGINT,
+    @ma_nguoi_dung INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP 1
+        id, order_code, ma_co_so, ma_nguoi_dung, ma_yeu_cau_chu_san,
+        ma_goi_dich_vu, so_thang, so_tien, trang_thai
+    FROM Don_Thanh_Toan_Goi_Dich_Vu
+    WHERE order_code = @order_code
+      AND ma_nguoi_dung = @ma_nguoi_dung
+      AND ma_yeu_cau_chu_san IS NOT NULL
+      AND phuong_thuc = 'PAYOS_QR';
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_LayDonDangKyGoiPayOS_TheoOrderCode
+    @order_code BIGINT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP 1
+        id, order_code, ma_nguoi_dung, ma_yeu_cau_chu_san, ma_co_so,
+        ma_goi_dich_vu, so_thang, so_tien, trang_thai
+    FROM Don_Thanh_Toan_Goi_Dich_Vu
+    WHERE order_code = @order_code
+      AND ma_yeu_cau_chu_san IS NOT NULL
+      AND phuong_thuc = 'PAYOS_QR';
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_XacNhanDonDangKyGoiPayOS
+    @order_code BIGINT,
+    @ma_nguoi_dung INT,
+    @so_tien DECIMAL(12,0)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+            DECLARE @don_id INT, @request_id INT, @amount DECIMAL(12,0), @status VARCHAR(30);
+            SELECT
+                @don_id = id, @request_id = ma_yeu_cau_chu_san,
+                @amount = so_tien, @status = trang_thai
+            FROM Don_Thanh_Toan_Goi_Dich_Vu WITH (UPDLOCK, HOLDLOCK)
+            WHERE order_code = @order_code
+              AND ma_nguoi_dung = @ma_nguoi_dung
+              AND ma_yeu_cau_chu_san IS NOT NULL
+              AND phuong_thuc = 'PAYOS_QR';
+            IF @don_id IS NULL
+            BEGIN
+                ;THROW 50091, N'Không tìm thấy đơn thanh toán thuộc tài khoản này.', 1;
+            END;
+            IF @status = 'DA_THANH_TOAN'
+            BEGIN
+                SELECT CAST(1 AS BIT) AS is_paid, @request_id AS ma_yeu_cau_chu_san;
+                COMMIT TRANSACTION;
+                RETURN;
+            END;
+            IF @status <> 'CHO_THANH_TOAN'
+            BEGIN
+                ;THROW 50092, N'Đơn thanh toán không còn ở trạng thái chờ thanh toán.', 1;
+            END;
+            IF @so_tien IS NULL OR @so_tien <> @amount
+            BEGIN
+                ;THROW 50093, N'Số tiền PayOS không khớp với giá trị đơn hàng.', 1;
+            END;
+
+            UPDATE Don_Thanh_Toan_Goi_Dich_Vu
+            SET trang_thai = 'DA_THANH_TOAN', ngay_thanh_toan = GETDATE()
+            WHERE id = @don_id;
+
+            UPDATE Don_Thanh_Toan_Goi_Dich_Vu
+            SET trang_thai = 'DA_HUY'
+            WHERE ma_yeu_cau_chu_san = @request_id
+              AND id <> @don_id
+              AND trang_thai = 'CHO_THANH_TOAN';
+
+            UPDATE Yeu_Cau_Chu_San
+            SET trang_thai = 'CHO_DUYET'
+            WHERE id = @request_id
+              AND trang_thai = 'CHO_THANH_TOAN'
+              AND bat_buoc_thanh_toan = 1;
+
+            IF @@ROWCOUNT <> 1
+            BEGIN
+                ;THROW 50094, N'Yêu cầu đăng ký không còn chờ thanh toán.', 1;
+            END;
+
+            SELECT CAST(1 AS BIT) AS is_paid, @request_id AS ma_yeu_cau_chu_san;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
         ;THROW;
     END CATCH;
 END;

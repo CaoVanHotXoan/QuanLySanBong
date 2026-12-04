@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
@@ -29,8 +30,11 @@ import {
   Lock,
   KeyRound,
   AlertCircle,
-  Gift
+  Gift,
+  Download,
+  RefreshCw
 } from 'lucide-react';
+import { VietQR } from 'vietqr';
 import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -52,73 +56,29 @@ interface GoiDichVuItem {
   noi_bat?: boolean | number;
 }
 
-const DEFAULT_PACKAGES: GoiDichVuItem[] = [
-  {
-    id: 1,
-    ma_goi: 'GOI_1_CO_BAN',
-    ten_goi: 'Gói 1 - Cơ Bản',
-    mo_ta_ngan: 'Phù hợp cho chủ sân quy mô nhỏ từ 1 đến 2 sân cần quản lý lịch và theo dõi doanh thu.',
-    gia_thang: 199000,
-    so_san_toi_da: 2,
-    co_dashboard_chu_san: 1,
-    co_bao_cao_doanh_thu: 1,
-    co_man_hinh_quay_pos: 0,
-    co_voucher: 0,
-    tinh_nang_list: [
-      'Dashboard Chủ Sân riêng biệt',
-      'Quản lý tối đa 1 đến 2 sân con',
-      'Báo cáo doanh thu theo ngày / tuần / tháng',
-      'Nhận đặt sân Online & thanh toán VietQR tự động',
-      'Hiển thị trên Bản đồ 63 tỉnh Sport247'
-    ],
-    noi_bat: 0
-  },
-  {
-    id: 2,
-    ma_goi: 'GOI_2_TIEU_CHUAN',
-    ten_goi: 'Gói 2 - Tiêu Chuẩn',
-    mo_ta_ngan: 'Lựa chọn tối ưu cho cụm sân 1 đến 6 sân kết hợp vận hành nhân viên tại quầy POS.',
-    gia_thang: 399000,
-    so_san_toi_da: 6,
-    co_dashboard_chu_san: 1,
-    co_bao_cao_doanh_thu: 1,
-    co_man_hinh_quay_pos: 1,
-    co_voucher: 0,
-    tinh_nang_list: [
-      'Dashboard Chủ Sân toàn diện',
-      'Quản lý từ 1 đến 6 sân con',
-      'Báo cáo doanh thu & đối soát thu hộ chi tiết',
-      'Có Màn hình quầy POS cho nhân viên (Check-in, bán nước)',
-      'Quản lý nhân viên ca trực & kho dịch vụ'
-    ],
-    noi_bat: 1
-  },
-  {
-    id: 3,
-    ma_goi: 'GOI_3_TOAN_DIEN',
-    ten_goi: 'Gói 3 - Toàn Diện',
-    mo_ta_ngan: 'Giải pháp cao cấp không giới hạn số sân, đầy đủ quầy POS và công cụ Voucher giữ chân khách.',
-    gia_thang: 699000,
-    so_san_toi_da: null,
-    co_dashboard_chu_san: 1,
-    co_bao_cao_doanh_thu: 1,
-    co_man_hinh_quay_pos: 1,
-    co_voucher: 1,
-    tinh_nang_list: [
-      'Dashboard Chủ Sân & hỗ trợ đa cơ sở',
-      'Quản lý KHÔNG GIỚI HẠN số lượng sân',
-      'Báo cáo doanh thu chuyên sâu & hợp đồng lịch cố định',
-      'Có Màn hình quầy POS cho nhân viên',
-      'Thêm tính năng Voucher & mã khuyến mãi riêng theo cơ sở'
-    ],
-    noi_bat: 0
-  }
-];
+interface PackagePaymentData {
+  orderCode: number;
+  ma_yeu_cau_chu_san: number;
+  ma_co_so: number;
+  ten_co_so: string;
+  ma_goi_dich_vu: number;
+  ten_goi: string;
+  so_thang: number;
+  amount: number;
+  description: string;
+  checkoutUrl: string | null;
+  bin: string | null;
+  accountNumber: string | null;
+  accountName: string | null;
+  status: string;
+}
 
 export default function PhanMemPage() {
   const router = useRouter();
   const { isDarkMode } = useAppTheme(true);
-  const [packages, setPackages] = useState<GoiDichVuItem[]>(DEFAULT_PACKAGES);
+  const [packages, setPackages] = useState<GoiDichVuItem[]>([]);
+  const [isLoadingPackages, setIsLoadingPackages] = useState(true);
+  const [packagesError, setPackagesError] = useState('');
 
   // State đăng ký dùng thử 30 ngày Gói 2 cho Chủ sân
   const [loggedInUser, setLoggedInUser] = useState<any>(null);
@@ -130,6 +90,21 @@ export default function PhanMemPage() {
   const facilityPickerRef = useRef<HTMLDivElement>(null);
   const trialSectionRef = useRef<HTMLElement>(null);
   const [selectedGoiCode, setSelectedGoiCode] = useState<string>('GOI_2_TIEU_CHUAN');
+  const [selectedAction, setSelectedAction] = useState<'PURCHASE' | 'TRIAL'>('PURCHASE');
+  const [facilityMode, setFacilityMode] = useState<'EXISTING' | 'NEW'>('EXISTING');
+  const [paymentData, setPaymentData] = useState<PackagePaymentData | null>(null);
+  const [paymentPaid, setPaymentPaid] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+  const [paymentQrDataUrl, setPaymentQrDataUrl] = useState('');
+  const [paymentQrError, setPaymentQrError] = useState('');
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isCheckingPayment, setIsCheckingPayment] = useState(false);
+  const [newFacility, setNewFacility] = useState({
+    ten_co_so: '',
+    dia_chi: '',
+    quan_huyen: '',
+    tinh_thanh: ''
+  });
   const [form, setForm] = useState({
     ma_co_so: '',
     ho_ten: '',
@@ -142,13 +117,15 @@ export default function PhanMemPage() {
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/goi-dich-vu`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
-          setPackages(json.data);
+      .then(async (response) => {
+        const json = await response.json();
+        if (!response.ok || !json?.success || !Array.isArray(json.data)) {
+          throw new Error(json?.message || 'Không thể tải bảng giá từ máy chủ.');
         }
+        setPackages(json.data);
       })
-      .catch(() => {});
+      .catch((error: Error) => setPackagesError(error.message))
+      .finally(() => setIsLoadingPackages(false));
   }, []);
 
   // Đồng bộ tài khoản đang đăng nhập
@@ -222,16 +199,16 @@ export default function PhanMemPage() {
     const tenCoSo = router.query.ten_co_so ? String(router.query.ten_co_so) : '';
     const diaChi = router.query.dia_chi ? String(router.query.dia_chi) : '';
     const goiParam = router.query.goi ? String(router.query.goi) : '';
-
     if (goiParam) {
       setSelectedGoiCode(goiParam);
     }
 
     if (coSoId) {
+      setFacilityMode('EXISTING');
       setForm((prev) => ({
         ...prev,
         ma_co_so: coSoId,
-        ghi_chu_xac_minh: prev.ghi_chu_xac_minh || 'Đăng ký xác minh chủ sân & dùng thử 30 ngày Gói 2 - Tiêu Chuẩn'
+        ghi_chu_xac_minh: prev.ghi_chu_xac_minh || ''
       }));
       if (tenCoSo) {
         setSelectedCoSo({ id: Number(coSoId), ten_co_so: tenCoSo, dia_chi: diaChi });
@@ -258,55 +235,201 @@ export default function PhanMemPage() {
         }
       })
       .catch(() => {});
-  }, [router.isReady, router.query.co_so_id, router.query.ten_co_so, router.query.dia_chi, router.query.goi]);
+  }, [router.isReady, router.query.co_so_id, router.query.ten_co_so, router.query.dia_chi, router.query.goi, router.query.yeu_cau_id]);
 
-  const handleSubmitTrial = async (e: React.FormEvent) => {
+  const handleSubmitRegistration = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitStatus(null);
     if (!loggedInUser?.id || !authToken) {
-      setSubmitStatus({ type: 'error', message: 'Vui lòng đăng nhập tài khoản trước khi đăng ký dùng thử phần mềm Chủ sân!' });
+      setSubmitStatus({ type: 'error', message: 'Vui lòng đăng nhập tài khoản trước khi đăng ký phần mềm Chủ sân.' });
       return;
     }
-    if (!form.ma_co_so) {
-      setSubmitStatus({ type: 'error', message: 'Vui lòng chọn cơ sở sân thể thao bạn sở hữu.' });
+    const selectedPackage = packages.find((pkg) => pkg.ma_goi === selectedGoiCode);
+    if (!selectedPackage) {
+      setSubmitStatus({ type: 'error', message: 'Không tìm thấy gói dịch vụ trên dữ liệu máy chủ. Vui lòng tải lại trang.' });
+      return;
+    }
+    if (selectedAction === 'TRIAL' && selectedPackage.ma_goi !== 'GOI_2_TIEU_CHUAN') {
+      setSubmitStatus({ type: 'error', message: 'Chỉ Gói 2 mới có chương trình dùng thử 30 ngày.' });
+      return;
+    }
+    if (facilityMode === 'EXISTING' && !form.ma_co_so) {
+      setSubmitStatus({ type: 'error', message: 'Vui lòng chọn cơ sở đã có trên hệ thống hoặc chuyển sang gửi thông tin cơ sở mới.' });
+      return;
+    }
+    if (facilityMode === 'NEW' && (!newFacility.ten_co_so.trim() || !newFacility.dia_chi.trim() || !newFacility.tinh_thanh.trim())) {
+      setSubmitStatus({ type: 'error', message: 'Vui lòng nhập tên cơ sở, địa chỉ và tỉnh/thành.' });
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const isTrialPackage = selectedGoiCode === 'GOI_2_TIEU_CHUAN';
-      const res = await fetch(`${API_BASE_URL}/co-so/yeu-cau-chu-san`, {
+      const isTrial = selectedAction === 'TRIAL';
+      const endpoint = facilityMode === 'NEW'
+        ? `${API_BASE_URL}/co-so/yeu-cau-co-so-moi`
+        : isTrial
+          ? `${API_BASE_URL}/co-so/yeu-cau-chu-san`
+          : `${API_BASE_URL}/co-so/dang-ky-goi/tao-qr`;
+      const body = facilityMode === 'NEW'
+        ? {
+          ...newFacility,
+          ho_ten: form.ho_ten,
+          so_dien_thoai: form.so_dien_thoai,
+          ma_goi_dich_vu: selectedPackage.id,
+          la_dung_thu: isTrial,
+          ghi_chu_xac_minh: form.ghi_chu_xac_minh
+        }
+        : isTrial
+          ? {
+            ma_co_so: Number(form.ma_co_so),
+            ho_ten: form.ho_ten,
+            so_dien_thoai: form.so_dien_thoai,
+            email: loggedInUser.email || form.email,
+            ghi_chu_xac_minh: form.ghi_chu_xac_minh,
+            ma_goi_dich_vu: selectedPackage.id,
+            la_dung_thu: true
+          }
+          : {
+            ma_co_so: Number(form.ma_co_so),
+            ma_yeu_cau_chu_san: router.query.yeu_cau_id ? Number(router.query.yeu_cau_id) : undefined,
+            ma_goi_dich_vu: selectedPackage.id,
+            so_thang: 1,
+            ho_ten: form.ho_ten,
+            so_dien_thoai: form.so_dien_thoai,
+            ghi_chu_xac_minh: form.ghi_chu_xac_minh
+          };
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${authToken}`
         },
-        body: JSON.stringify({
-          ma_co_so: Number(form.ma_co_so),
-          ma_nguoi_dung: loggedInUser.id,
-          ho_ten: form.ho_ten,
-          so_dien_thoai: form.so_dien_thoai,
-          email: loggedInUser.email || form.email,
-          ghi_chu_xac_minh: form.ghi_chu_xac_minh || 'Đăng ký dùng thử 30 ngày Gói 2 - Tiêu Chuẩn',
-          ma_goi: isTrialPackage ? 'GOI_2_TIEU_CHUAN' : selectedGoiCode,
-          la_dung_thu: isTrialPackage
-        })
+        body: JSON.stringify(body)
       });
       const json = await res.json();
-      if (json.success) {
+      if (!res.ok || !json.success) {
+        throw new Error(json.message || 'Không thể gửi thông tin đăng ký.');
+      }
+      if (facilityMode === 'EXISTING' && !isTrial) {
+        setPaymentQrDataUrl('');
+        setPaymentQrError('');
+        setPaymentData(json.data);
+        setPaymentPaid(String(json.data.status || '').toUpperCase() === 'PAID');
+        setPaymentError('');
+        setIsPaymentModalOpen(true);
         setSubmitStatus({
           type: 'success',
-          message: isTrialPackage
-            ? 'Đã gửi yêu cầu thành công! Nếu Admin duyệt, hệ thống sẽ tạo tài khoản chủ sân riêng, cấp Gói 2 dùng thử 30 ngày và gửi thông tin đăng nhập đến Gmail của bạn.'
-            : 'Đã gửi yêu cầu thành công! Nếu Admin duyệt, hệ thống sẽ tạo tài khoản chủ sân riêng và gửi thông tin đăng nhập đến Gmail của bạn.'
+          message: 'Đã tạo đơn thanh toán. Thanh toán qua PayOS; sau đó Admin sẽ duyệt và gửi tài khoản qua Gmail.'
         });
       } else {
-        setSubmitStatus({ type: 'error', message: json.message || 'Không thể gửi yêu cầu.' });
+        setSubmitStatus({
+          type: 'success',
+          message: facilityMode === 'NEW'
+            ? (isTrial
+              ? 'Đã gửi thông tin cơ sở mới để Admin duyệt. Sau khi duyệt, yêu cầu dùng thử Gói 2 sẽ chuyển sang bước cấp tài khoản.'
+              : 'Đã gửi thông tin cơ sở mới để Admin duyệt. Khi được duyệt, bạn sẽ nhận email để quay lại chọn gói và thanh toán.')
+            : 'Đã gửi yêu cầu dùng thử Gói 2. Sau khi Admin duyệt, tài khoản sẽ được gửi đến Gmail của bạn.'
+        });
       }
-    } catch (err: any) {
-      setSubmitStatus({ type: 'error', message: err.message || 'Lỗi kết nối máy chủ.' });
+    } catch (error: unknown) {
+      setSubmitStatus({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Lỗi kết nối máy chủ.'
+      });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!authToken || !router.isReady || paymentPaid) return;
+    const orderCode = paymentData?.orderCode || (router.query.pkg_paid ? Number(router.query.pkg_paid) : null);
+    if (!orderCode) return;
+
+    let active = true;
+    const checkPayment = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/co-so/dang-ky-goi/kiem-tra/${orderCode}`, {
+          headers: { Authorization: `Bearer ${authToken}` }
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể kiểm tra trạng thái thanh toán.');
+        }
+        if (active && result.isPaid) {
+          setPaymentPaid(true);
+          setPaymentError('');
+          setSubmitStatus({
+            type: 'success',
+            message: 'Đã xác nhận thanh toán PayOS. Yêu cầu đang chờ Admin cấp tài khoản qua Gmail.'
+          });
+        }
+      } catch (error: unknown) {
+        if (active) setPaymentError(error instanceof Error ? error.message : 'Không thể kiểm tra trạng thái thanh toán.');
+      }
+    };
+
+    checkPayment();
+    const timer = window.setInterval(checkPayment, 4000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [authToken, paymentData?.orderCode, paymentPaid, router.isReady, router.query.pkg_paid]);
+
+  useEffect(() => {
+    if (!paymentData?.bin || !paymentData.accountNumber) return;
+
+    let active = true;
+    new VietQR().genQRCodeBase64({
+      bank: paymentData.bin,
+      accountNumber: paymentData.accountNumber,
+      accountName: paymentData.accountName || '',
+      amount: String(Math.round(paymentData.amount)),
+      memo: paymentData.description,
+      media: 'png'
+    }).then((result) => {
+      const image = result?.data?.data?.qrDataURL;
+      if (result?.data?.code !== '00' || !image) {
+        throw new Error(result?.data?.desc || 'Không thể tạo ảnh mã QR thanh toán.');
+      }
+      if (active) setPaymentQrDataUrl(image);
+    }).catch((error: unknown) => {
+      if (active) {
+        setPaymentQrError(error instanceof Error ? error.message : 'Không thể tạo ảnh mã QR thanh toán.');
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [paymentData?.accountName, paymentData?.accountNumber, paymentData?.amount, paymentData?.bin, paymentData?.description]);
+
+  const handleManualCheckPackagePayment = async () => {
+    if (!paymentData?.orderCode || !authToken) return;
+    setIsCheckingPayment(true);
+    setPaymentError('');
+    try {
+      const response = await fetch(`${API_BASE_URL}/co-so/dang-ky-goi/kiem-tra/${paymentData.orderCode}`, {
+        headers: { Authorization: `Bearer ${authToken}` }
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể kiểm tra trạng thái thanh toán.');
+      }
+      if (result.isPaid) {
+        setPaymentPaid(true);
+        setSubmitStatus({
+          type: 'success',
+          message: 'Đã xác nhận thanh toán PayOS. Yêu cầu đang chờ Admin cấp tài khoản qua Gmail.'
+        });
+      } else {
+        setPaymentError('PayOS chưa ghi nhận khoản tiền này. Vui lòng chuyển khoản đúng số tiền và thử kiểm tra lại.');
+      }
+    } catch (error: unknown) {
+      setPaymentError(error instanceof Error ? error.message : 'Không thể kiểm tra trạng thái thanh toán.');
+    } finally {
+      setIsCheckingPayment(false);
     }
   };
 
@@ -315,6 +438,10 @@ export default function PhanMemPage() {
     (loggedInUser?.vai_tro || '').toUpperCase() === 'ADMIN' ||
     loggedInUser?.MaVaiTro === 4 ||
     loggedInUser?.MaVaiTro === 1;
+  const selectedPackage = packages.find((pkg) => pkg.ma_goi === selectedGoiCode);
+  const selectedPackageNumber = selectedPackage?.ma_goi.match(/^GOI_(\d+)_/)?.[1];
+  const isTrialAction = selectedAction === 'TRIAL';
+  const scrollToRegistration = () => trialSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   const coreFeatures = [
     {
@@ -423,8 +550,13 @@ export default function PhanMemPage() {
                   <span>Xem Bảng Giá 3 Gói</span>
                   <ArrowRight className="w-4 h-4" />
                 </a>
-                <a
-                  href="#dang-ky-dung-thu"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedGoiCode('GOI_2_TIEU_CHUAN');
+                    setSelectedAction('TRIAL');
+                    scrollToRegistration();
+                  }}
                   className={`px-6 py-3 rounded-2xl border text-sm font-black inline-flex items-center gap-2 transition-all ${
                     isDarkMode
                       ? 'bg-slate-900/90 border-slate-700 hover:border-emerald-500 text-white'
@@ -433,7 +565,7 @@ export default function PhanMemPage() {
                 >
                   <Gift className="w-4 h-4 text-emerald-500" />
                   <span>Đăng Ký Dùng Thử 30 Ngày (Gói 2)</span>
-                </a>
+                </button>
               </div>
             </div>
 
@@ -542,6 +674,16 @@ export default function PhanMemPage() {
             </p>
           </div>
 
+          {isLoadingPackages && <p className="text-center text-sm text-slate-400">Đang tải bảng giá từ hệ thống...</p>}
+          {packagesError && (
+            <p className="text-center text-sm text-rose-500" role="alert">
+              Không thể hiển thị giá gói từ máy chủ: {packagesError}
+            </p>
+          )}
+          {!isLoadingPackages && !packagesError && packages.length === 0 && (
+            <p className="text-center text-sm text-slate-400">Hiện chưa có gói dịch vụ nào được mở bán.</p>
+          )}
+          {!isLoadingPackages && !packagesError && packages.length > 0 && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
             {packages.map((pkg, index) => {
               const isPopular = Boolean(pkg.noi_bat);
@@ -635,28 +777,46 @@ export default function PhanMemPage() {
                   </div>
 
                   <div className="mt-7 pt-4">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedGoiCode(pkg.ma_goi);
-                        trialSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }}
-                      className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        isPopular
-                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25'
-                          : isDarkMode
-                            ? 'bg-slate-800 hover:bg-emerald-600 text-white'
-                            : 'bg-slate-900 hover:bg-emerald-600 text-white'
-                      }`}
-                    >
-                      <span>{pkg.ma_goi === 'GOI_2_TIEU_CHUAN' ? 'Dùng Thử 30 Ngày (Miễn Phí)' : `Đăng Ký ${pkg.ten_goi}`}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
+                    <div className={pkg.ma_goi === 'GOI_2_TIEU_CHUAN' ? 'grid grid-cols-1 gap-2' : ''}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedGoiCode(pkg.ma_goi);
+                          setSelectedAction('PURCHASE');
+                          scrollToRegistration();
+                        }}
+                        className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                          isPopular
+                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25'
+                            : isDarkMode
+                              ? 'bg-slate-800 hover:bg-emerald-600 text-white'
+                              : 'bg-slate-900 hover:bg-emerald-600 text-white'
+                        }`}
+                      >
+                        <span>Mua {pkg.ten_goi}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                      {pkg.ma_goi === 'GOI_2_TIEU_CHUAN' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedGoiCode(pkg.ma_goi);
+                            setSelectedAction('TRIAL');
+                            scrollToRegistration();
+                          }}
+                          className="w-full py-3 rounded-2xl border border-emerald-500/50 text-emerald-500 hover:bg-emerald-500/10 font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                        >
+                          <Gift className="w-4 h-4" />
+                          <span>Dùng thử 30 ngày</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
+          )}
 
           {/* Bảng đối chiếu nhanh 3 gói */}
           <div className={`rounded-3xl border overflow-hidden shadow-xl ${
@@ -724,7 +884,7 @@ export default function PhanMemPage() {
           </div>
         </section>
 
-        {/* 5. FORM ĐĂNG KÝ CHỦ SÂN & DÙNG THỬ 30 NGÀY GÓI 2 */}
+        {/* 5. FORM MUA GÓI / ĐĂNG KÝ DÙNG THỬ CHỦ SÂN */}
         <section id="dang-ky-dung-thu" ref={trialSectionRef} className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-28">
           <div className={`rounded-3xl border p-6 sm:p-8 shadow-2xl ${
             isDarkMode ? 'bg-slate-900/95 border-emerald-500/40' : 'bg-white border-emerald-200'
@@ -734,7 +894,7 @@ export default function PhanMemPage() {
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/15 text-purple-400 text-[11px] font-black">
                   <Building2 className="w-3.5 h-3.5" /> DÀNH CHO CHỦ SÂN / ĐỐI TÁC
                 </span>
-                {selectedGoiCode === 'GOI_2_TIEU_CHUAN' ? (
+                {isTrialAction ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-black">
                     <Gift className="w-3.5 h-3.5" /> TẶNG DÙNG THỬ 30 NGÀY GÓI 2 - TIÊU CHUẨN
                   </span>
@@ -745,21 +905,20 @@ export default function PhanMemPage() {
                 )}
               </div>
               <h2 className="text-xl sm:text-2xl font-black">
-                {selectedGoiCode === 'GOI_2_TIEU_CHUAN'
-                  ? 'Nhập Thông Tin Chủ Sân & Kích Hoạt Dùng Thử 30 Ngày'
-                  : 'Nhập Thông Tin Chủ Sân & Gửi Yêu Cầu Đăng Ký'}
+                {isTrialAction
+                  ? 'Đăng Ký Dùng Thử Gói 2 Trong 30 Ngày'
+                  : 'Chọn gói và thanh toán PayOS'}
               </h2>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Sau khi gửi thông tin, Admin sẽ duyệt yêu cầu. Nếu được chấp thuận, hệ thống tạo tài khoản chủ sân riêng và gửi thông tin đăng nhập đến Gmail của bạn.
-                {selectedGoiCode === 'GOI_2_TIEU_CHUAN' ? (
-                  <> Gói áp dụng là <strong className="text-emerald-400">Gói 2 - Tiêu Chuẩn (miễn phí 30 ngày)</strong>. Sau 30 ngày nếu không gia hạn, gói sẽ tự động thu hồi.</>
+                {isTrialAction ? (
+                  <>Sau khi Admin duyệt yêu cầu, hệ thống sẽ tạo tài khoản Chủ sân và gửi thông tin đăng nhập đến Gmail. Gói dùng thử là <strong className="text-emerald-400">Gói 2 - Tiêu Chuẩn, miễn phí 30 ngày</strong>.</>
                 ) : (
-                  <> Gói đăng ký: <strong className="text-emerald-400">{packages.find((pkg) => pkg.ma_goi === selectedGoiCode)?.ten_goi || 'Gói dịch vụ'}</strong>.</>
+                  <>Đơn thanh toán được tạo theo giá hiện hành từ máy chủ. Sau khi PayOS xác nhận, Admin sẽ duyệt và gửi tài khoản đến Gmail. Gói đã chọn: <strong className="text-emerald-400">{selectedPackage?.ten_goi || '—'}</strong> ({Number(selectedPackage?.gia_thang || 0).toLocaleString('vi-VN')} đ/tháng).</>
                 )}
               </p>
             </div>
 
-            {selectedCoSo && (
+            {selectedCoSo && facilityMode === 'EXISTING' && (
               <div className={`p-3.5 rounded-2xl border mb-5 flex items-start justify-between gap-2 ${
                 isDarkMode ? 'bg-slate-950/80 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
               }`}>
@@ -801,6 +960,32 @@ export default function PhanMemPage() {
               </div>
             )}
 
+            {paymentData && (
+              <div className={`p-4 rounded-2xl border mb-5 text-xs ${
+                isDarkMode ? 'bg-slate-950 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'
+              }`}>
+                <div className="font-black text-emerald-500">
+                  {paymentPaid ? 'Đã xác nhận thanh toán PayOS' : 'Đơn thanh toán PayOS đang chờ'}
+                </div>
+                <div className="mt-1">Mã đơn: <strong>{paymentData.orderCode}</strong></div>
+                <div>Số tiền: <strong>{Number(paymentData.amount || 0).toLocaleString('vi-VN')} đ</strong></div>
+                <p className="mt-2 text-slate-400">
+                  {paymentPaid
+                    ? 'Yêu cầu đang chờ Admin duyệt và gửi tài khoản qua Gmail.'
+                    : 'Hệ thống tự kiểm tra giao dịch PayOS. Bạn có thể mở lại mã QR bất cứ lúc nào.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsPaymentModalOpen(true)}
+                  className="mt-3 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 font-black text-white hover:bg-emerald-500"
+                >
+                  {paymentPaid ? <CheckCircle2 className="w-4 h-4" /> : <QrCode className="w-4 h-4" />}
+                  {paymentPaid ? 'Xem trạng thái đơn' : 'Mở mã QR thanh toán'}
+                </button>
+                {paymentError && <p className="mt-2 text-rose-500" role="alert">{paymentError}</p>}
+              </div>
+            )}
+
             {!loggedInUser?.id || !authToken ? (
               <div className="space-y-4">
                 <div className={`p-5 rounded-2xl border text-xs leading-relaxed ${
@@ -810,7 +995,7 @@ export default function PhanMemPage() {
                     <Lock className="w-4 h-4" /> Yêu Cầu Đăng Nhập Tài Khoản
                   </p>
                   <p>
-                    Vui lòng đăng nhập tài khoản để gửi thông tin xác minh chủ sân và nhận gói dùng thử 30 ngày.
+                    Vui lòng đăng nhập tài khoản để đăng ký gói hoặc gửi thông tin cơ sở mới.
                   </p>
                 </div>
                 <Link
@@ -821,8 +1006,39 @@ export default function PhanMemPage() {
                 </Link>
               </div>
             ) : (
-              <form onSubmit={handleSubmitTrial} className="space-y-4 text-xs">
-                {!router.query.co_so_id && (
+              <form onSubmit={handleSubmitRegistration} className="space-y-4 text-xs">
+                {!router.query.yeu_cau_id && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFacilityMode('EXISTING')}
+                      className={`rounded-xl border px-3 py-2.5 font-black ${
+                        facilityMode === 'EXISTING'
+                          ? 'border-emerald-500 bg-emerald-500/10 text-emerald-500'
+                          : isDarkMode ? 'border-slate-700 text-slate-300' : 'border-slate-300 text-slate-600'
+                      }`}
+                    >
+                      Cơ sở đã có
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFacilityMode('NEW');
+                        setForm((prev) => ({ ...prev, ma_co_so: '' }));
+                        setSelectedCoSo(null);
+                      }}
+                      className={`rounded-xl border px-3 py-2.5 font-black ${
+                        facilityMode === 'NEW'
+                          ? 'border-cyan-500 bg-cyan-500/10 text-cyan-500'
+                          : isDarkMode ? 'border-slate-700 text-slate-300' : 'border-slate-300 text-slate-600'
+                      }`}
+                    >
+                      Cơ sở chưa có
+                    </button>
+                  </div>
+                )}
+
+                {facilityMode === 'EXISTING' && !router.query.co_so_id && (
                   <div ref={facilityPickerRef} className="relative">
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="font-bold">Chọn cơ sở sân thể thao *</label>
@@ -887,7 +1103,7 @@ export default function PhanMemPage() {
                       >
                         {filteredFacilities.length === 0 ? (
                           <div className="p-4 text-center text-slate-400 text-xs">
-                            Không tìm thấy sân phù hợp.
+                            Không tìm thấy cơ sở phù hợp. Hãy chọn “Cơ sở chưa có” để gửi thông tin cho Admin.
                           </div>
                         ) : (
                           filteredFacilities.map((cs) => {
@@ -930,6 +1146,53 @@ export default function PhanMemPage() {
                         )}
                       </div>
                     )}
+                  </div>
+                )}
+
+                {facilityMode === 'NEW' && (
+                  <div className="space-y-3 rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-4">
+                    <p className="font-black text-cyan-500">Thông tin cơ sở cần Admin duyệt</p>
+                    <div>
+                      <label className="block font-bold mb-1">Tên cơ sở *</label>
+                      <input
+                        required
+                        value={newFacility.ten_co_so}
+                        onChange={(e) => setNewFacility((prev) => ({ ...prev, ten_co_so: e.target.value }))}
+                        placeholder="Tên sân / trung tâm thể thao"
+                        className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold mb-1">Địa chỉ *</label>
+                      <input
+                        required
+                        value={newFacility.dia_chi}
+                        onChange={(e) => setNewFacility((prev) => ({ ...prev, dia_chi: e.target.value }))}
+                        placeholder="Số nhà, đường, phường/xã"
+                        className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold mb-1">Quận/huyện</label>
+                        <input
+                          value={newFacility.quan_huyen}
+                          onChange={(e) => setNewFacility((prev) => ({ ...prev, quan_huyen: e.target.value }))}
+                          className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1">Tỉnh/thành *</label>
+                        <input
+                          required
+                          value={newFacility.tinh_thanh}
+                          onChange={(e) => setNewFacility((prev) => ({ ...prev, tinh_thanh: e.target.value }))}
+                          placeholder="Ví dụ: Đồng Nai"
+                          className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-400">Sau khi Admin duyệt, bạn sẽ nhận email hướng dẫn mua gói hoặc tiếp tục xét duyệt dùng thử.</p>
                   </div>
                 )}
 
@@ -976,12 +1239,12 @@ export default function PhanMemPage() {
                 </div>
 
                 <div>
-                  <label className="block font-bold mb-1">Thông tin xác minh (Giấy phép / Mô tả sân)</label>
+                  <label className="block font-bold mb-1">Thông tin thêm (không bắt buộc)</label>
                   <textarea
                     rows={3}
                     value={form.ghi_chu_xac_minh}
                     onChange={(e) => setForm({ ...form, ghi_chu_xac_minh: e.target.value })}
-                    placeholder="Tôi là chủ sân, muốn đăng ký dùng thử 30 ngày Gói 2 quản lý cơ sở & POS..."
+                    placeholder="Thông tin giúp Admin xác minh cơ sở..."
                     className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${
                       isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'
                     }`}
@@ -993,8 +1256,16 @@ export default function PhanMemPage() {
                   disabled={isSubmitting}
                   className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer shadow-lg transition-all flex items-center justify-center gap-2"
                 >
-                  <Gift className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Đang gửi thông tin...' : 'Gửi Thông Tin & Đăng Ký Dùng Thử 30 Ngày (Gói 2)'}</span>
+                  {isTrialAction ? <Gift className="w-4 h-4" /> : <QrCode className="w-4 h-4" />}
+                  <span>
+                    {isSubmitting
+                      ? 'Đang xử lý...'
+                      : facilityMode === 'NEW'
+                        ? 'Gửi thông tin cơ sở mới cho Admin'
+                        : isTrialAction
+                          ? 'Gửi yêu cầu dùng thử Gói 2'
+                          : `Thanh Toán ${selectedPackageNumber ? `Gói ${selectedPackageNumber}` : selectedPackage?.ten_goi || 'Gói dịch vụ'}`}
+                  </span>
                 </button>
               </form>
             )}
@@ -1035,6 +1306,176 @@ export default function PhanMemPage() {
           </div>
         </section>
       </main>
+
+      {paymentData && isPaymentModalOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setIsPaymentModalOpen(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="package-payment-title"
+            className={`relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border p-5 shadow-2xl sm:p-7 ${
+              isDarkMode ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-200 bg-white text-slate-900'
+            }`}
+          >
+            <button
+              type="button"
+              aria-label="Đóng cửa sổ thanh toán"
+              onClick={() => setIsPaymentModalOpen(false)}
+              className={`absolute right-4 top-4 rounded-xl p-2 ${
+                isDarkMode ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-100'
+              }`}
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="mb-5 pr-10">
+              <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-black text-emerald-500">
+                <QrCode className="h-3.5 w-3.5" /> PAYOS VIETQR
+              </div>
+              <h2 id="package-payment-title" className="text-xl font-black sm:text-2xl">
+                {paymentPaid ? 'Đã nhận thanh toán' : 'Thanh toán gói phần mềm'}
+              </h2>
+              <p className="mt-1 text-xs text-slate-400">
+                {paymentPaid
+                  ? 'PayOS đã xác nhận khoản tiền. Yêu cầu của bạn đang chờ Admin cấp tài khoản.'
+                  : 'Quét mã QR để thanh toán. Hệ thống sẽ tự kiểm tra và cập nhật khi PayOS xác nhận tiền.'}
+              </p>
+            </div>
+
+            {paymentPaid ? (
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-8 text-center">
+                <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
+                <p className="mt-3 font-black text-emerald-500">Thanh toán thành công</p>
+                <p className="mt-1 text-sm text-slate-400">Admin sẽ duyệt yêu cầu và gửi thông tin tài khoản đến Gmail.</p>
+              </div>
+            ) : (
+              <div className="grid gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                <div className={`flex flex-col items-center rounded-2xl border p-4 ${
+                  isDarkMode ? 'border-slate-700 bg-slate-950/70' : 'border-slate-200 bg-slate-50'
+                }`}>
+                  {paymentQrDataUrl ? (
+                    <>
+                      <div className="rounded-2xl bg-white p-2 shadow-lg">
+                        <Image
+                          src={paymentQrDataUrl}
+                          alt={`Mã QR thanh toán ${paymentData.ten_goi}`}
+                          width={224}
+                          height={224}
+                          unoptimized
+                          className="h-auto w-56 max-w-full"
+                        />
+                      </div>
+                      <a
+                        href={paymentQrDataUrl}
+                        download={`Sport247_PayOS_${paymentData.orderCode}.png`}
+                        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/30 px-4 py-2.5 text-sm font-bold text-emerald-500 hover:bg-emerald-500/10"
+                      >
+                        <Download className="h-4 w-4" /> Tải ảnh mã QR
+                      </a>
+                    </>
+                  ) : (
+                    <div className="flex min-h-56 w-full flex-col items-center justify-center gap-3 text-center text-sm text-amber-500">
+                      <QrCode className="h-10 w-10" />
+                      <span>{paymentQrError || (!paymentData.bin || !paymentData.accountNumber
+                        ? 'PayOS không trả về đủ thông tin để dựng mã QR.'
+                        : 'Đang tạo ảnh mã QR...')}</span>
+                      {paymentData.checkoutUrl && (
+                        <a
+                          href={paymentData.checkoutUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-500"
+                        >
+                          Mở trang thanh toán PayOS
+                        </a>
+                      )}
+                    </div>
+                  )}
+                  {paymentData.checkoutUrl && paymentQrDataUrl && (
+                    <a
+                      href={paymentData.checkoutUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 text-xs font-bold text-slate-400 underline underline-offset-4 hover:text-emerald-500"
+                    >
+                      Hoặc mở trang thanh toán PayOS
+                    </a>
+                  )}
+                </div>
+
+                <div className="space-y-4">
+                  <div className={`rounded-2xl border p-4 text-sm ${
+                    isDarkMode ? 'border-slate-700 bg-slate-950/70' : 'border-slate-200 bg-slate-50'
+                  }`}>
+                    <div className="flex justify-between gap-3 border-b border-slate-500/15 pb-2">
+                      <span className="text-slate-400">Gói:</span>
+                      <strong className="text-right">{paymentData.ten_goi}</strong>
+                    </div>
+                    <div className="flex justify-between gap-3 py-2">
+                      <span className="text-slate-400">Cơ sở:</span>
+                      <strong className="text-right">{paymentData.ten_co_so}</strong>
+                    </div>
+                    <div className="flex justify-between gap-3 py-2">
+                      <span className="text-slate-400">Mã ngân hàng (BIN):</span>
+                      <strong className="text-right">{paymentData.bin || 'Theo thông tin QR PayOS'}</strong>
+                    </div>
+                    {paymentData.accountNumber && (
+                      <div className="flex justify-between gap-3 py-2">
+                        <span className="text-slate-400">Số tài khoản:</span>
+                        <strong className="text-right">{paymentData.accountNumber}</strong>
+                      </div>
+                    )}
+                    {paymentData.accountName && (
+                      <div className="flex justify-between gap-3 py-2">
+                        <span className="text-slate-400">Chủ tài khoản:</span>
+                        <strong className="text-right">{paymentData.accountName}</strong>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-3 border-t border-slate-500/15 pt-3">
+                      <span className="text-slate-400">Số tiền:</span>
+                      <strong className="text-right text-lg text-emerald-500">
+                        {Number(paymentData.amount).toLocaleString('vi-VN')} đ
+                      </strong>
+                    </div>
+                    <div className="mt-3 border-t border-slate-500/15 pt-3">
+                      <span className="text-slate-400">Nội dung chuyển khoản</span>
+                      <strong className="mt-1 block break-all font-mono text-amber-500">{paymentData.description}</strong>
+                    </div>
+                    <div className="mt-3 text-xs text-slate-400">
+                      Mã đơn: <strong className="text-current">{paymentData.orderCode}</strong>
+                    </div>
+                  </div>
+
+                  {paymentError && (
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-500" role="status">
+                      {paymentError}
+                    </div>
+                  )}
+
+                  <p className="text-xs leading-relaxed text-slate-400">
+                    Nhấn nút bên dưới chỉ yêu cầu kiểm tra lại với PayOS. Đơn chỉ được xác nhận khi PayOS báo đã nhận đủ tiền; nhấn trước khi chuyển khoản sẽ không xác nhận thanh toán.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={handleManualCheckPackagePayment}
+                    disabled={isCheckingPayment}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-black text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${isCheckingPayment ? 'animate-spin' : ''}`} />
+                    {isCheckingPayment ? 'Đang kiểm tra PayOS...' : 'Tôi đã chuyển khoản'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       <Footer />
     </div>

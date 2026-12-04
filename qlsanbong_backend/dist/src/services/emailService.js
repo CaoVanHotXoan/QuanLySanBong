@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendBookingReminderEmail = exports.sendRefundSuccessEmail = exports.sendCancelBookingEmail = exports.sendOwnerAccountCredentialsEmail = exports.sendOtpEmail = exports.sendContactReplyEmail = exports.sendContactEmailToAdmin = exports.isMailServiceEnabled = void 0;
+exports.sendBookingReminderEmail = exports.sendRefundSuccessEmail = exports.sendCancelBookingEmail = exports.sendNewFacilityApprovalEmail = exports.sendOwnerAccountCredentialsEmail = exports.sendOtpEmail = exports.sendContactReplyEmail = exports.sendContactEmailToAdmin = exports.isMailServiceEnabled = void 0;
 const nodemailer_1 = __importDefault(require("nodemailer"));
 const cacheService_1 = __importDefault(require("./cacheService"));
 const db_1 = require("../config/db");
@@ -557,6 +557,52 @@ const sendOwnerAccountCredentialsEmail = async (payload) => {
     }
 };
 exports.sendOwnerAccountCredentialsEmail = sendOwnerAccountCredentialsEmail;
+const sendNewFacilityApprovalEmail = async (payload) => {
+    try {
+        if (!(await (0, exports.isMailServiceEnabled)())) {
+            console.error('Không gửi được thông báo duyệt cơ sở vì dịch vụ email đang tắt.');
+            return false;
+        }
+        const mailFrom = process.env.MAIL_FROM || process.env.MAIL_USER || 'Sport247 <no-reply@sport247.vn>';
+        const transporter = createTransporter();
+        const ownerName = escapeEmailHtml(payload.ownerName);
+        const facilityName = escapeEmailHtml(payload.facilityName);
+        const purchaseUrl = payload.purchaseUrl ? escapeEmailHtml(payload.purchaseUrl) : null;
+        const nextStep = payload.trialDays
+            ? `Cơ sở đã được duyệt. Quản trị viên sẽ tiếp tục xét duyệt yêu cầu dùng thử ${payload.trialDays} ngày và gửi thông tin tài khoản sau khi hoàn tất.`
+            : 'Cơ sở đã được duyệt. Hãy quay lại trang đăng ký để chọn gói và thanh toán qua PayOS của Sport247.';
+        await transporter.sendMail({
+            from: mailFrom,
+            to: payload.toEmail,
+            subject: '[Sport247] Cơ sở của bạn đã được duyệt',
+            text: [
+                `Xin chào ${payload.ownerName},`,
+                `Cơ sở ${payload.facilityName} đã được duyệt.`,
+                nextStep,
+                ...(purchaseUrl ? [`Tiếp tục đăng ký tại: ${payload.purchaseUrl}`] : [])
+            ].join('\n'),
+            html: `
+        <!DOCTYPE html>
+        <html lang="vi">
+        <head><meta charset="utf-8"></head>
+        <body style="font-family:Arial,sans-serif;color:#1e293b;line-height:1.6">
+          <h2>Sport247 - Cơ sở đã được duyệt</h2>
+          <p>Xin chào <strong>${ownerName}</strong>,</p>
+          <p>Cơ sở <strong>${facilityName}</strong> đã được duyệt.</p>
+          <p>${escapeEmailHtml(nextStep)}</p>
+          ${purchaseUrl ? `<p><a href="${purchaseUrl}" style="display:inline-block;padding:12px 20px;background:#059669;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold">Chọn gói và thanh toán</a></p>` : ''}
+        </body>
+        </html>
+      `
+        });
+        return true;
+    }
+    catch (error) {
+        console.error(`Lỗi gửi email duyệt cơ sở tới ${payload.toEmail}:`, error.message);
+        return false;
+    }
+};
+exports.sendNewFacilityApprovalEmail = sendNewFacilityApprovalEmail;
 /**
  * Gửi email xác nhận hủy đơn đặt sân tới khách hàng
  */

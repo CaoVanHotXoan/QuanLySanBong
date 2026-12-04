@@ -27,6 +27,8 @@ router.put('/yeu-cau-dat-ho/:id', coSoController.capNhatYeuCauDatHo);
 // Nhóm 2 - Cách 3: Yêu cầu xác nhận quyền Chủ sân ("Bạn là chủ sân này?")
 router.get('/yeu-cau-chu-san', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachYeuCauChuSan);
 router.post('/yeu-cau-chu-san', verifyToken, coSoController.guiYeuCauChuSan);
+router.post('/yeu-cau-co-so-moi', verifyToken, coSoController.guiYeuCauCoSoMoi);
+router.put('/yeu-cau-chu-san/:id/phe-duyet-co-so', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.duyetYeuCauCoSoMoi);
 router.put('/yeu-cau-chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.duyetYeuCauChuSan);
 router.patch('/yeu-cau-chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.capNhatYeuCauChuSan);
 router.delete('/yeu-cau-chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.xoaYeuCauChuSan);
@@ -49,6 +51,8 @@ router.get('/kiem-tra-pos', coSoController.kiemTraQuyenPOS);
 
 // Thanh toán / Gia hạn Gói phần mềm (Cách 1 PayOS QR & Cách 3 Ví Thu Hộ)
 router.get('/goi-dich-vu/kiem-tra-qr/:orderCode', coSoController.kiemTraQRThanhToanGoi);
+router.post('/dang-ky-goi/tao-qr', verifyToken, coSoController.taoQRDangKyGoi);
+router.get('/dang-ky-goi/kiem-tra/:orderCode', verifyToken, coSoController.kiemTraThanhToanDangKyGoi);
 
 // Hỗ trợ lấy tọa độ GPS dễ dàng (từ Link Google Maps rút gọn hoặc Địa chỉ)
 router.post('/giai-ma-link-map', coSoController.giaiMaLinkGoogleMaps);

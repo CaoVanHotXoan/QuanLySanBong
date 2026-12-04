@@ -58,6 +58,8 @@ router.put('/yeu-cau-dat-ho/:id', coSoController.capNhatYeuCauDatHo);
 // Nhóm 2 - Cách 3: Yêu cầu xác nhận quyền Chủ sân ("Bạn là chủ sân này?")
 router.get('/yeu-cau-chu-san', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachYeuCauChuSan);
 router.post('/yeu-cau-chu-san', authMiddleware_1.verifyToken, coSoController.guiYeuCauChuSan);
+router.post('/yeu-cau-co-so-moi', authMiddleware_1.verifyToken, coSoController.guiYeuCauCoSoMoi);
+router.put('/yeu-cau-chu-san/:id/phe-duyet-co-so', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.duyetYeuCauCoSoMoi);
 router.put('/yeu-cau-chu-san/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.duyetYeuCauChuSan);
 router.patch('/yeu-cau-chu-san/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.capNhatYeuCauChuSan);
 router.delete('/yeu-cau-chu-san/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.xoaYeuCauChuSan);
@@ -75,6 +77,8 @@ router.get('/ban-do/thong-ke', coSoController.layDuLieuBanDoTongHop);
 router.get('/kiem-tra-pos', coSoController.kiemTraQuyenPOS);
 // Thanh toán / Gia hạn Gói phần mềm (Cách 1 PayOS QR & Cách 3 Ví Thu Hộ)
 router.get('/goi-dich-vu/kiem-tra-qr/:orderCode', coSoController.kiemTraQRThanhToanGoi);
+router.post('/dang-ky-goi/tao-qr', authMiddleware_1.verifyToken, coSoController.taoQRDangKyGoi);
+router.get('/dang-ky-goi/kiem-tra/:orderCode', authMiddleware_1.verifyToken, coSoController.kiemTraThanhToanDangKyGoi);
 // Hỗ trợ lấy tọa độ GPS dễ dàng (từ Link Google Maps rút gọn hoặc Địa chỉ)
 router.post('/giai-ma-link-map', coSoController.giaiMaLinkGoogleMaps);
 router.get('/tim-toa-do', coSoController.timToaDoTheoDiaChi);

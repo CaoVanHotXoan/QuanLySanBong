@@ -1005,13 +1005,37 @@ export default function History() {
         fetch(`${API_BASE_URL}/dat-san/loai-san`).then(r => r.json()).catch(() => ({ success: false }))
       ]);
 
-      let loadedPitches: any[] = [];
-      if (pitchRes.success && Array.isArray(pitchRes.data)) {
-        loadedPitches = pitchRes.data.filter((p: any) => p.trang_thai === 'SAN_SANG');
-        setExchangePitchList(loadedPitches);
-        const matchOld = loadedPitches.find((p: any) => p.id === order.ma_san);
-        setExchangeSelectedPitchId(matchOld ? matchOld.id : (loadedPitches[0]?.id || null));
+      if (!pitchRes.success || !Array.isArray(pitchRes.data)) {
+        setExchangePitchList([]);
+        setExchangeCategoryList([]);
+        setExchangeSelectedCategory(null);
+        setExchangeSelectedPitchId(null);
+        setExchangeModalError('Không tải được danh sách sân để xác định cơ sở của đơn đặt sân.');
+        return;
       }
+
+      const allPitches: any[] = pitchRes.data;
+      const originalPitch = allPitches.find((p: any) => Number(p.id) === Number(order.ma_san));
+      const orderFacilityId = Number(order.ma_co_so);
+      const originalPitchFacilityId = Number(originalPitch?.ma_co_so);
+      const sourceFacilityId = Number.isInteger(originalPitchFacilityId) && originalPitchFacilityId > 0
+        ? originalPitchFacilityId
+        : orderFacilityId;
+
+      if (!Number.isInteger(sourceFacilityId) || sourceFacilityId <= 0) {
+        setExchangePitchList([]);
+        setExchangeCategoryList([]);
+        setExchangeSelectedCategory(null);
+        setExchangeSelectedPitchId(null);
+        setExchangeModalError('Không xác định được cơ sở của đơn đặt sân nên không thể đổi sân.');
+        return;
+      }
+
+      const facilityPitches = allPitches.filter((p: any) => Number(p.ma_co_so) === sourceFacilityId);
+      const loadedPitches = facilityPitches.filter((p: any) => p.trang_thai === 'SAN_SANG');
+      setExchangePitchList(loadedPitches);
+      const matchOld = loadedPitches.find((p: any) => Number(p.id) === Number(order.ma_san));
+      setExchangeSelectedPitchId(matchOld ? matchOld.id : (loadedPitches[0]?.id || null));
 
       if (slotRes.success && Array.isArray(slotRes.data)) {
         setExchangeSlotList(slotRes.data.filter((s: any) => s.trang_thai !== false && s.trang_thai !== 0));
@@ -1021,12 +1045,13 @@ export default function History() {
         setExchangeBookedList(bookedRes.data);
       }
 
+      const facilityCategoryIds = new Set(facilityPitches.map((p: any) => String(p.ma_loai_san)));
       let loadedCats: any[] = [];
       if (catRes.success && Array.isArray(catRes.data) && catRes.data.length > 0) {
-        loadedCats = catRes.data;
-      } else if (loadedPitches.length > 0) {
+        loadedCats = catRes.data.filter((category: any) => facilityCategoryIds.has(String(category.id)));
+      } else if (facilityPitches.length > 0) {
         const catMap = new Map();
-        loadedPitches.forEach((p) => {
+        facilityPitches.forEach((p: any) => {
           if (p.ma_loai_san && !catMap.has(p.ma_loai_san)) {
             catMap.set(p.ma_loai_san, {
               id: p.ma_loai_san,
@@ -1039,9 +1064,12 @@ export default function History() {
       }
       setExchangeCategoryList(loadedCats);
 
-      const oldPitch = loadedPitches.find((p: any) => p.id === order.ma_san);
+      const oldPitch = facilityPitches.find((p: any) => Number(p.id) === Number(order.ma_san));
       const matchCat = loadedCats.find((c: any) => c.id === oldPitch?.ma_loai_san) || loadedCats[0] || null;
       setExchangeSelectedCategory(matchCat);
+      if (loadedPitches.length === 0) {
+        setExchangeModalError('Cơ sở của đơn đặt sân hiện không có sân sẵn sàng để đổi.');
+      }
     } catch (err: any) {
       console.warn('Lỗi khi mở modal đổi sân:', err.message);
     }

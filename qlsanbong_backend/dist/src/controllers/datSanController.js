@@ -2318,7 +2318,7 @@ const banLeDichVu = async (req, res) => {
             .input('so_dien_thoai', db_1.sql.VarChar(20), so_dien_thoai || null)
             .input('phuong_thuc', db_1.sql.VarChar(20), phuong_thuc_chuan)
             .input('ghi_chu', db_1.sql.NVarChar(db_1.sql.MAX), ghi_chu || 'Bán lẻ dịch vụ / nước uống tại quầy')
-            .input('trang_thai', db_1.sql.VarChar(20), trang_thai_chuan)
+            .input('trang_thai', db_1.sql.VarChar(20), 'CHO_THANH_TOAN')
             .execute('sp_BanLeDichVu');
         const newOrder = orderRes.recordset[0];
         const ma_don_dat = newOrder.id;
@@ -2351,7 +2351,7 @@ const banLeDichVu = async (req, res) => {
                 .input('phuong_thuc', db_1.sql.VarChar(20), phuong_thuc_chuan)
                 .input('so_tien', db_1.sql.Decimal(10, 2), tongTienDv)
                 .input('ma_giao_dich', db_1.sql.VarChar(100), `GD_BANLE_${ma_don_dat}_${Date.now()}`)
-                .input('cap_nhat_trang_thai_don', db_1.sql.Bit, 0)
+                .input('cap_nhat_trang_thai_don', db_1.sql.Bit, 1)
                 .execute('dbo.sp_GhiNhanThanhToanPOS');
         }
         const io = req.app.get('io');

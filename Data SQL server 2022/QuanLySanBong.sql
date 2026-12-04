@@ -207,7 +207,9 @@ CREATE TABLE Don_Thanh_Toan_Goi_Dich_Vu (
     id INT IDENTITY(1,1) PRIMARY KEY,
     order_code BIGINT NULL,
     ma_co_so INT NOT NULL,
-    ma_chu_san INT NOT NULL,
+    ma_chu_san INT NULL,
+    ma_nguoi_dung INT NULL,
+    ma_yeu_cau_chu_san INT NULL,
     ma_goi_dich_vu INT NOT NULL,
     so_thang INT NOT NULL DEFAULT 1,
     so_tien DECIMAL(12, 0) NOT NULL,
@@ -219,6 +221,8 @@ CREATE TABLE Don_Thanh_Toan_Goi_Dich_Vu (
     ngay_thanh_toan DATETIME NULL,
     FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE CASCADE,
     FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id),
+    CONSTRAINT FK_Don_Thanh_Toan_Goi_NguoiDung
+        FOREIGN KEY (ma_nguoi_dung) REFERENCES Nguoi_Dung(id),
     FOREIGN KEY (ma_goi_dich_vu) REFERENCES Goi_Dich_Vu(id)
 );
 GO
@@ -245,10 +249,18 @@ GO
 -- 3.4c. Bảng Yeu_Cau_Chu_San (Nhóm 2 - Cách 3: Chủ sân xác nhận quyền sở hữu & đăng ký sử dụng phần mềm)
 CREATE TABLE Yeu_Cau_Chu_San (
     id INT IDENTITY(1,1) PRIMARY KEY,
-    ma_co_so INT NOT NULL,
+    ma_co_so INT NULL,
     ma_nguoi_dung INT NULL,
     ma_tai_khoan_chu_san INT NULL,
     ma_goi_dich_vu INT NULL,
+    loai_yeu_cau VARCHAR(20) NOT NULL DEFAULT 'CO_SO_CO_SAN',
+    ten_co_so_moi NVARCHAR(150) NULL,
+    dia_chi_co_so_moi NVARCHAR(255) NULL,
+    quan_huyen_moi NVARCHAR(100) NULL,
+    tinh_thanh_moi NVARCHAR(100) NULL,
+    kinh_do_moi DECIMAL(11,8) NULL,
+    vi_do_moi DECIMAL(10,8) NULL,
+    bat_buoc_thanh_toan BIT NOT NULL DEFAULT 0,
     ho_ten NVARCHAR(100) NOT NULL,
     so_dien_thoai VARCHAR(20) NOT NULL,
     email VARCHAR(255) NULL,
@@ -260,6 +272,11 @@ CREATE TABLE Yeu_Cau_Chu_San (
     FOREIGN KEY (ma_nguoi_dung) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL,
     FOREIGN KEY (ma_goi_dich_vu) REFERENCES Goi_Dich_Vu(id) ON DELETE SET NULL
 );
+GO
+
+ALTER TABLE Don_Thanh_Toan_Goi_Dich_Vu
+ADD CONSTRAINT FK_Don_Thanh_Toan_Goi_YeuCauChuSan
+    FOREIGN KEY (ma_yeu_cau_chu_san) REFERENCES Yeu_Cau_Chu_San(id);
 GO
 
 -- Bổ sung liên kết tài khoản chủ sân riêng cho các yêu cầu được duyệt trên database đã tồn tại.
