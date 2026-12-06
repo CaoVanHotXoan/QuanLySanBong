@@ -44,6 +44,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const contentController = __importStar(require("../controllers/contentController"));
 const captchaGuard_1 = require("../middlewares/captchaGuard");
+const authMiddleware_1 = require("../middlewares/authMiddleware");
 const router = express_1.default.Router();
 // --- LOẠI TIN TỨC ---
 router.get('/tin-tuc/loai-tin', contentController.layDanhSachLoaiTinTuc);
@@ -75,5 +76,7 @@ router.put('/banner/:id', contentController.suaBanner);
 router.delete('/banner/:id', contentController.xoaBanner);
 // --- GÓI DỊCH VỤ PHẦN MỀM CHỦ SÂN ---
 router.get('/goi-dich-vu', contentController.layDanhSachGoiDichVu);
-router.put('/goi-dich-vu/:id', contentController.capNhatGoiDichVu);
+router.post('/goi-dich-vu', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.themGoiDichVu);
+router.put('/goi-dich-vu/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.capNhatGoiDichVu);
+router.delete('/goi-dich-vu/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.xoaGoiDichVu);
 exports.default = router;

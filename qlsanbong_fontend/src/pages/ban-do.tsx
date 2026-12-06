@@ -18,7 +18,8 @@ import {
   RefreshCw,
   CheckCircle2,
   ExternalLink,
-  ChevronDown
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import HeaderNav from '@/components/HeaderNav';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -64,6 +65,7 @@ export default function BanDoSanPage() {
   const [filterMode, setFilterMode] = useState<'ALL' | 'ONLINE'>('ALL');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [showSidebar, setShowSidebar] = useState<boolean>(true);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
 
   // Tọa độ & Zoom điều khiển bản đồ (mặc định zoom nhỏ 5.5 thấy trọn 3 miền Bắc - Trung - Nam)
   const [focusCenter, setFocusCenter] = useState<[number, number]>([16.05, 106.1]);
@@ -526,6 +528,8 @@ export default function BanDoSanPage() {
               type="button"
               onClick={() => setShowSidebar((v) => !v)}
               className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black flex items-center gap-1 cursor-pointer shrink-0"
+              aria-label={showSidebar ? 'Ẩn danh sách cơ sở' : `Hiện danh sách ${displayedCoSoList.length} cơ sở`}
+              title={showSidebar ? 'Ẩn danh sách cơ sở' : 'Hiện danh sách cơ sở'}
             >
               {showSidebar ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{showSidebar ? 'Ẩn' : `Danh sách (${displayedCoSoList.length})`}</span>
@@ -535,19 +539,23 @@ export default function BanDoSanPage() {
 
         {/* DANH SÁCH CỤM SÂN NỔI BÊN TRÁI (CÓ THỂ ẨN/HIỆN) */}
         {showSidebar && (
-          <aside className={`hidden md:flex flex-col absolute left-3 top-14 bottom-12 w-[300px] z-20 rounded-2xl border shadow-2xl backdrop-blur-xl overflow-hidden ${
+          <aside className={`absolute left-3 top-24 z-20 flex w-[min(220px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl md:top-14 md:w-[300px] ${
+            isSidebarCollapsed
+              ? 'bottom-auto max-h-none md:bottom-auto'
+              : 'bottom-auto max-h-[30vh] md:bottom-12 md:max-h-none'
+          } ${
             isDarkMode
               ? 'bg-slate-900/92 border-slate-700/80 text-white'
               : 'bg-white/95 border-slate-200 text-slate-900'
           }`}>
-            <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${
+            <div className={`flex items-center justify-between gap-2 border-b px-2.5 py-2 md:px-4 md:py-3 ${
               isDarkMode ? 'border-slate-800' : 'border-slate-200'
             }`}>
               <div>
-                <div className="text-sm font-black">
+                <div className="text-xs font-black md:text-sm">
                   {isLoading ? 'Đang tải...' : `${displayedCoSoList.length} cụm sân`}
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="hidden text-[11px] text-slate-400 md:block">
                   {selectedTinh !== 'ALL'
                     ? `Khu vực: ${selectedTinh}`
                     : selectedVung !== 'ALL'
@@ -555,67 +563,86 @@ export default function BanDoSanPage() {
                       : 'Nhấn vào cụm trên bản đồ hoặc chọn sân'}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setFilterMode((m) => (m === 'ALL' ? 'ONLINE' : 'ALL'))}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
-                  filterMode === 'ONLINE'
-                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                    : isDarkMode
-                      ? 'border-slate-700 text-slate-300 hover:border-emerald-500'
-                      : 'border-slate-300 text-slate-700 hover:border-emerald-500'
-                }`}
-              >
-                {filterMode === 'ONLINE' ? '★ Đặt Online' : 'Tất cả'}
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setFilterMode((m) => (m === 'ALL' ? 'ONLINE' : 'ALL'))}
+                  aria-pressed={filterMode === 'ONLINE'}
+                  className={`cursor-pointer whitespace-nowrap rounded-lg border px-2 py-1 text-[9px] font-black md:px-2.5 md:text-[10px] ${
+                    filterMode === 'ONLINE'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
+                      : isDarkMode
+                        ? 'border-slate-700 text-slate-300 hover:border-emerald-500'
+                        : 'border-slate-300 text-slate-700 hover:border-emerald-500'
+                  }`}
+                >
+                  {filterMode === 'ONLINE' ? '★ Đặt Online' : 'Đặt Online'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
+                  aria-label={isSidebarCollapsed ? 'Mở rộng danh sách cơ sở' : 'Thu gọn danh sách cơ sở'}
+                  aria-expanded={!isSidebarCollapsed}
+                  title={isSidebarCollapsed ? 'Mở rộng danh sách' : 'Thu gọn danh sách'}
+                  className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border ${
+                    isDarkMode
+                      ? 'border-slate-700 text-slate-300 hover:border-emerald-500 hover:text-emerald-400'
+                      : 'border-slate-300 text-slate-600 hover:border-emerald-500 hover:text-emerald-600'
+                  }`}
+                >
+                  {isSidebarCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+                </button>
+              </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-              {!isLoading && displayedCoSoList.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400">
-                  Không có cụm sân phù hợp bộ lọc.
-                </div>
-              ) : (
-                displayedCoSoList.slice(0, 60).map((cs) => {
-                  const isPartner = Boolean(cs.da_lien_ket || cs.ma_chu_san);
-                  const isSelected = modalCoSo?.id === cs.id;
-                  return (
-                    <button
-                      key={cs.id}
-                      type="button"
-                      onClick={() => handleSelectCoSo(cs)}
-                      className={`w-full text-left p-3 rounded-xl border transition-all flex items-start gap-2.5 cursor-pointer ${
-                        isSelected
-                          ? 'border-emerald-500 bg-emerald-500/10'
-                          : isDarkMode
-                            ? 'bg-slate-950/60 border-slate-800 hover:border-slate-600'
-                            : 'bg-slate-50 border-slate-200 hover:border-emerald-400'
-                      }`}
-                    >
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 ${
-                        isPartner ? 'bg-emerald-500/20' : 'bg-blue-500/15'
-                      }`}>
-                        {getSportIcon(cs.loai_san_chinh)}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-black truncate">{cs.ten_co_so}</span>
-                          {isPartner && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[9px] font-black shrink-0">
-                              Online
-                            </span>
-                          )}
+            {!isSidebarCollapsed && (
+              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-1.5 md:space-y-2 md:p-2.5">
+                {!isLoading && displayedCoSoList.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    Không có cụm sân phù hợp bộ lọc.
+                  </div>
+                ) : (
+                  displayedCoSoList.slice(0, 60).map((cs) => {
+                    const isPartner = Boolean(cs.da_lien_ket || cs.ma_chu_san);
+                    const isSelected = modalCoSo?.id === cs.id;
+                    return (
+                      <button
+                        key={cs.id}
+                        type="button"
+                        onClick={() => handleSelectCoSo(cs)}
+                        className={`flex w-full cursor-pointer items-start gap-2 rounded-xl border p-2 text-left transition-all md:gap-2.5 md:p-3 ${
+                          isSelected
+                            ? 'border-emerald-500 bg-emerald-500/10'
+                            : isDarkMode
+                              ? 'bg-slate-950/60 border-slate-800 hover:border-slate-600'
+                              : 'bg-slate-50 border-slate-200 hover:border-emerald-400'
+                        }`}
+                      >
+                        <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm md:h-9 md:w-9 md:rounded-xl md:text-lg ${
+                          isPartner ? 'bg-emerald-500/20' : 'bg-blue-500/15'
+                        }`}>
+                          {getSportIcon(cs.loai_san_chinh)}
                         </div>
-                        <p className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-rose-400 shrink-0" />
-                          <span>{cs.dia_chi}</span>
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="truncate text-[10px] font-black md:text-xs">{cs.ten_co_so}</span>
+                            {isPartner && (
+                              <span className="shrink-0 rounded bg-emerald-500/20 px-1 text-[8px] font-black text-emerald-400 md:px-1.5 md:text-[9px]">
+                                Online
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 flex items-center gap-1 truncate text-[9px] text-slate-400 md:text-[11px]">
+                            <MapPin className="w-3 h-3 text-rose-400 shrink-0" />
+                            <span>{cs.dia_chi}</span>
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
           </aside>
         )}
 

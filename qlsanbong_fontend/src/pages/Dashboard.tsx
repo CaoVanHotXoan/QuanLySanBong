@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
@@ -105,36 +106,67 @@ function SoccerBallIcon({ className = "w-6 h-6" }: { className?: string }) {
 // =====================================================================
 
 export type TabType =
-  // 1. Nhóm Thống Kê & Tổng Quan
+  // 1. Tổng Quan
   | 'OVERVIEW'
+  // 2. Vận Hành & Đối Tác
+  | 'YEU_CAU_DAT_HO'
   | 'CHU_SAN_CO_SO'
+  | 'QUAN_LY_CO_SO'
   | 'GOI_DICH_VU'
+  | 'DOI_SOAT_RUT_TIEN'
+  // 3. Cấu hình Nghiệp vụ Sân
+  | 'LOAI_SAN_GIA'
+  | 'KHUNG_GIO'
+  // 4. Nội dung & Truyền thông
+  | 'TIN_TUC'
+  | 'LOAI_TIN_TUC'
+  | 'BANNER'
+  | 'ABOUT_US'
+  | 'LIEN_HE'
+  // Các tab riêng của Chủ Sân
   | 'CO_SO_CUA_TOI'
   | 'KHACH_HANG_SAN'
-  | 'ABOUT_US'
-  | 'BANNER'
-  | 'LIEN_HE'
   | 'VOUCHER'
-  // 2. Nhóm Quản Lý Tin Tức
-  | 'LOAI_TIN_TUC'
-  | 'TIN_TUC'
   // 3. Quản Lý Sân Bóng (San_Bong, Loai_San, Khung_Gio_Gia)
   | 'SAN_BONG'
-  | 'LOAI_SAN_GIA'
   // 4. Dịch Vụ & Kho (Dich_Vu, Phieu_Nhap_Kho)
   | 'DICH_VU'
   | 'PHIEU_NHAP_KHO'
   // 5. Tài Chính & Giao Dịch (Don_Dat_San & Thanh_Toan, Lich_Su_Hoan_Tien, Khung_Gio, Lich_Co_Dinh)
   | 'DON_DAT_THANH_TOAN'
-  | 'DOI_SOAT_RUT_TIEN'
   | 'LICH_CO_DINH'
   | 'HOAN_TIEN'
-  | 'KHUNG_GIO'
   // 6. Hệ Thống & Phân Quyền (Nguoi_Dung, Vai_Tro, OpenAPI)
   | 'NGUOI_DUNG'
   | 'VAI_TRO'
   | 'CHUC_NANG'
   | 'OPENAPI';
+
+interface ConciergeRequest {
+  id: number;
+  ma_co_so: number;
+  ten_co_so: string;
+  tinh_thanh?: string | null;
+  ten_khach_hang: string;
+  sdt_khach: string;
+  ngay_da: string;
+  gio_bat_dau: string;
+  thoi_luong_phut: number;
+  ghi_chu?: string | null;
+  trang_thai: string;
+}
+
+interface AdminFacilityLocation {
+  id: number;
+  ten_co_so: string;
+  dia_chi?: string | null;
+  quan_huyen?: string | null;
+  tinh_thanh?: string | null;
+  ten_chu_san?: string | null;
+  ten_goi?: string | null;
+  vi_do?: number | string | null;
+  kinh_do?: number | string | null;
+}
 
 // Danh sách các khung giờ 24h từ 00:00 đến 24:00
 export const TIME_OPTIONS_24H: string[] = [
@@ -162,6 +194,7 @@ export const parseCleanNumberInput = (value: string | number, allowDecimal = fal
 // 1. San_Bong
 export interface SanBong {
   id: number;
+  ma_co_so?: number | null;
   ma_loai_san: number;
   ten_san: string;
   ten_loai?: string;
@@ -437,26 +470,39 @@ interface SidebarGroup {
 // Cấu trúc cây Menu Sidebar dành cho ADMIN SÀN (/Dashboard)
 const ADMIN_SIDEBAR_GROUPS: SidebarGroup[] = [
   {
-    groupTitle: 'THỐNG KÊ & QUẢN TRỊ SÀN',
+    groupTitle: 'TỔNG QUAN',
     groupIcon: BarChart3,
     items: [
-      { id: 'OVERVIEW', label: 'Dashboard Tổng Quan Sàn', icon: LayoutDashboard, badge: 'KPI' },
-      { id: 'CHU_SAN_CO_SO', label: 'Chủ Sân & Duyệt Yêu Cầu', icon: Building2, badge: 'Mới' },
-      { id: 'GOI_DICH_VU', label: 'Quản Lý Gói Phần Mềm', icon: Crown, badge: '3 Gói', tableHint: 'Goi_Dich_Vu' },
-      { id: 'DOI_SOAT_RUT_TIEN', label: 'Chi Trả & Đối Soát Chủ Sân', icon: DollarSign, badge: 'Mới' },
-      { id: 'LOAI_SAN_GIA', label: 'Quản Lý Loại Sân', icon: Layers, tableHint: 'Loai_San' },
-      { id: 'KHUNG_GIO', label: 'Bảng Khung Giờ Hệ Thống', icon: Clock, tableHint: 'Khung_Gio' },
-      { id: 'ABOUT_US', label: 'Quản Lý About Us', icon: Sparkles, tableHint: 'About_Us' },
-      { id: 'BANNER', label: 'Quản Lý Banner', icon: ImageIcon, tableHint: 'Banner' },
-      { id: 'LIEN_HE', label: 'Quản Lý Liên Hệ', icon: Mail, tableHint: 'Lien_He' }
+      { id: 'OVERVIEW', label: 'Dashboard Tổng Quan Sàn', icon: LayoutDashboard, badge: 'KPI' }
     ]
   },
   {
-    groupTitle: 'QUẢN LÝ TIN TỨC',
+    groupTitle: 'VẬN HÀNH & ĐỐI TÁC',
+    groupIcon: Building2,
+    items: [
+      { id: 'YEU_CAU_DAT_HO', label: 'Yêu Cầu Đặt Hộ', icon: Send },
+      { id: 'QUAN_LY_CO_SO', label: 'Quản Lý Cơ Sở & Bản Đồ', icon: MapPin, tableHint: 'Co_So' },
+      { id: 'DOI_SOAT_RUT_TIEN', label: 'Chi Trả & Đối Soát Chủ Sân', icon: DollarSign, badge: 'Mới' },
+      { id: 'GOI_DICH_VU', label: 'QL Chủ Sân & Gói', icon: Crown, tableHint: 'Goi_Dich_Vu' }
+    ]
+  },
+  {
+    groupTitle: 'CẤU HÌNH NGHIỆP VỤ SÂN',
+    groupIcon: Layers,
+    items: [
+      { id: 'LOAI_SAN_GIA', label: 'Quản Lý Loại Sân', icon: Layers, tableHint: 'Loai_San' },
+      { id: 'KHUNG_GIO', label: 'Bảng Khung Giờ Hệ Thống', icon: Clock, tableHint: 'Khung_Gio' }
+    ]
+  },
+  {
+    groupTitle: 'NỘI DUNG & TRUYỀN THÔNG',
     groupIcon: FileText,
     items: [
+      { id: 'TIN_TUC', label: 'Tin Tức & Bài Viết', icon: FileText, tableHint: 'Tin_Tuc' },
       { id: 'LOAI_TIN_TUC', label: 'Loại Tin Tức', icon: FolderTree, tableHint: 'Loai_Tin_Tuc' },
-      { id: 'TIN_TUC', label: 'Tin Tức & Bài Viết', icon: FileText, tableHint: 'Tin_Tuc' }
+      { id: 'BANNER', label: 'Quản Lý Banner', icon: ImageIcon, tableHint: 'Banner' },
+      { id: 'ABOUT_US', label: 'Quản Lý About Us', icon: Sparkles, tableHint: 'About_Us' },
+      { id: 'LIEN_HE', label: 'Quản Lý Liên Hệ', icon: Mail, tableHint: 'Lien_He' }
     ]
   },
   {
@@ -652,9 +698,21 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const [adminSanStats, setAdminSanStats] = useState<any>(null);
   const [adminChuSanList, setAdminChuSanList] = useState<any[]>([]);
   const [adminYeuCauChuSan, setAdminYeuCauChuSan] = useState<any[]>([]);
-  const [adminYeuCauDatHo, setAdminYeuCauDatHo] = useState<any[]>([]);
+  const [adminYeuCauDatHo, setAdminYeuCauDatHo] = useState<ConciergeRequest[]>([]);
+  const [adminFacilityLocations, setAdminFacilityLocations] = useState<AdminFacilityLocation[]>([]);
+  const [isLoadingAdminFacilityList, setIsLoadingAdminFacilityList] = useState(false);
+  const [facilitySearch, setFacilitySearch] = useState('');
+  const [facilityCoordinateModal, setFacilityCoordinateModal] = useState<{
+    isOpen: boolean;
+    facility: AdminFacilityLocation | null;
+    vi_do: number | string;
+    kinh_do: number | string;
+    isSaving: boolean;
+  }>({ isOpen: false, facility: null, vi_do: '', kinh_do: '', isSaving: false });
   const [ownerApprovalModal, setOwnerApprovalModal] = useState<any>(null);
   const [ownerEditModal, setOwnerEditModal] = useState<any>(null);
+  const [partnerActionsMenu, setPartnerActionsMenu] = useState<{ ma_co_so: number; top: number; left: number } | null>(null);
+  const partnerActionsCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [claimEditModal, setClaimEditModal] = useState<any>(null);
   const [chuSanCustomers, setChuSanCustomers] = useState<any[]>([]);
   const [customerSearchKeyword, setCustomerSearchKeyword] = useState<string>('');
@@ -664,12 +722,19 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   // Quản Lý 3 Gói Phần Mềm Chủ Sân theo Cơ Sở (Admin) & Phân Quyền Theo Gói (Chủ Sân)
   const [goiDichVuList, setGoiDichVuList] = useState<any[]>([]);
   const [adminCoSoPackages, setAdminCoSoPackages] = useState<any[]>([]);
+  const [adminAvailablePartnerFacilities, setAdminAvailablePartnerFacilities] = useState<any[]>([]);
+  const [isLoadingPartnerFacilities, setIsLoadingPartnerFacilities] = useState(false);
+  const [partnerFacilitiesLoadError, setPartnerFacilitiesLoadError] = useState('');
   const [adminPackageHistory, setAdminPackageHistory] = useState<any[]>([]);
   const [packageSearch, setPackageSearch] = useState<string>('');
   const [claimSelectedPackages, setClaimSelectedPackages] = useState<Record<number, { ma_goi_dich_vu: number; so_thang: number }>>({});
-  const [editGoiModal, setEditGoiModal] = useState<{ isOpen: boolean; data: any; isSaving?: boolean }>({
+  const [editGoiModal, setEditGoiModal] = useState<{ isOpen: boolean; isNew?: boolean; data: any; isSaving?: boolean }>({
     isOpen: false,
     data: {}
+  });
+  const [deleteGoiModal, setDeleteGoiModal] = useState<{ isOpen: boolean; data: any; isDeleting?: boolean }>({
+    isOpen: false,
+    data: null
   });
   const [assignCoSoPackageModal, setAssignCoSoPackageModal] = useState<{
     isOpen: boolean;
@@ -1024,6 +1089,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
+  const [isUploadingCoSoImage, setIsUploadingCoSoImage] = useState<boolean>(false);
   const [isUploadingLoaiSanIcon, setIsUploadingLoaiSanIcon] = useState<boolean>(false);
   const [isUploadingServiceImage, setIsUploadingServiceImage] = useState<boolean>(false);
 
@@ -1097,6 +1163,36 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       setToastMessage({ type: 'error', message: err.message || 'Không thể kết nối máy chủ để upload ảnh từ link' });
     } finally {
       setIsUploadingImage(false);
+    }
+  };
+
+  const handleUploadCoSoImage = async (file: File) => {
+    setIsUploadingCoSoImage(true);
+    const formData = new FormData();
+    formData.append('image', file);
+
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') || '' : '';
+      const res = await fetch(`${API_BASE}/upload`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.url) {
+        throw new Error(data.message || 'Không thể tải ảnh cơ sở lên.');
+      }
+
+      setCoSoEditForm((prev: Record<string, unknown> | null) => prev ? { ...prev, hinh_anh: data.url } : prev);
+      setToastMessage({ type: 'success', message: 'Đã tải ảnh cơ sở lên thành công.' });
+    } catch (error: unknown) {
+      console.error('Lỗi upload ảnh cơ sở:', error);
+      setToastMessage({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Không thể kết nối máy chủ để tải ảnh cơ sở.'
+      });
+    } finally {
+      setIsUploadingCoSoImage(false);
     }
   };
 
@@ -1369,6 +1465,37 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     }
   }, [portalMode, activeTab]);
 
+  useEffect(() => {
+    if (portalMode !== 'ADMIN' || activeTab !== 'QUAN_LY_CO_SO') return;
+
+    let cancelled = false;
+    const loadFacilityLocations = async () => {
+      setIsLoadingAdminFacilityList(true);
+      try {
+        const response = await fetch(`${API_BASE}/co-so`, { headers: getAuthHeaders() });
+        const result = await response.json();
+        if (!response.ok || !result.success || !Array.isArray(result.data)) {
+          throw new Error(result.message || 'Không thể tải danh sách cơ sở.');
+        }
+        if (!cancelled) setAdminFacilityLocations(result.data);
+      } catch (error: unknown) {
+        if (!cancelled) {
+          setToastMessage({
+            type: 'error',
+            message: error instanceof Error ? error.message : 'Không thể tải danh sách cơ sở.'
+          });
+        }
+      } finally {
+        if (!cancelled) setIsLoadingAdminFacilityList(false);
+      }
+    };
+
+    loadFacilityLocations();
+    return () => {
+      cancelled = true;
+    };
+  }, [portalMode, activeTab]);
+
   // Xử lý Đăng xuất Admin -> Chuyển hướng ngay về Trang chủ Khách hàng
   const handleAdminLogout = () => {
     localStorage.removeItem('auth_user');
@@ -1424,6 +1551,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             quan_huyen: '',
             tinh_thanh: 'Đồng Nai',
             so_dien_thoai: savedUser?.so_dien_thoai || '',
+            hinh_anh: '',
             gio_mo_cua: '06:00',
             gio_dong_cua: '23:00',
             mo_ta: ''
@@ -1682,7 +1810,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         await loadPackageAdminData();
       } else {
         try {
-          const gRes = await fetch(`${API_BASE}/goi-dich-vu?all=1`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          const gRes = await fetch(`${API_BASE}/goi-dich-vu`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
           if (gRes?.success && Array.isArray(gRes.data)) {
             setGoiDichVuList(gRes.data);
           }
@@ -1753,11 +1881,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   };
 
   const loadPackageAdminData = async () => {
+    setIsLoadingPartnerFacilities(true);
     try {
       const headers = getAuthHeaders();
-      const [gRes, csRes] = await Promise.all([
+      const [gRes, csRes, partnerFacilitiesRes] = await Promise.all([
         fetch(`${API_BASE}/goi-dich-vu?all=1`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        fetch(`${API_BASE}/co-so/admin/goi-dich-vu`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        fetch(`${API_BASE}/co-so/admin/goi-dich-vu`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE}/co-so/admin/co-so-co-the-gan-chu-san`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       ]);
       if (gRes?.success && Array.isArray(gRes.data)) {
         setGoiDichVuList(gRes.data);
@@ -1766,37 +1896,92 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         setAdminCoSoPackages(Array.isArray(csRes.data.facilities) ? csRes.data.facilities : []);
         setAdminPackageHistory(Array.isArray(csRes.data.history) ? csRes.data.history : []);
       }
+      if (partnerFacilitiesRes?.success && Array.isArray(partnerFacilitiesRes.data)) {
+        setAdminAvailablePartnerFacilities(partnerFacilitiesRes.data);
+        setPartnerFacilitiesLoadError('');
+      } else {
+        setPartnerFacilitiesLoadError(partnerFacilitiesRes?.message || 'Không thể tải danh sách cơ sở có thể liên kết.');
+      }
     } catch (e) {
       console.warn('Lỗi tải dữ liệu gói dịch vụ:', e);
+      setPartnerFacilitiesLoadError('Không thể tải danh sách cơ sở có thể liên kết.');
+    } finally {
+      setIsLoadingPartnerFacilities(false);
     }
   };
 
   const handleSaveGoiDichVu = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editGoiModal.data?.id) return;
+    const isNew = editGoiModal.isNew === true;
+    if (!isNew && !editGoiModal.data?.id) return;
     setEditGoiModal((p) => ({ ...p, isSaving: true }));
     try {
-      const res = await fetch(`${API_BASE}/goi-dich-vu/${editGoiModal.data.id}`, {
-        method: 'PUT',
+      const url = isNew
+        ? `${API_BASE}/goi-dich-vu`
+        : `${API_BASE}/goi-dich-vu/${editGoiModal.data.id}`;
+      const res = await fetch(url, {
+        method: isNew ? 'POST' : 'PUT',
         headers: getAuthHeaders(),
         body: JSON.stringify({
           ...editGoiModal.data,
-          gia_thang: Number(editGoiModal.data.gia_thang) || 0,
-          so_san_toi_da: editGoiModal.data.so_san_toi_da ? Number(editGoiModal.data.so_san_toi_da) : null
+          ma_goi: String(editGoiModal.data.ma_goi || '').trim().toUpperCase(),
+          gia_thang: Number(editGoiModal.data.gia_thang),
+          so_san_toi_da:
+            editGoiModal.data.so_san_toi_da === '' ||
+            editGoiModal.data.so_san_toi_da === null ||
+            editGoiModal.data.so_san_toi_da === undefined
+              ? null
+              : Number(editGoiModal.data.so_san_toi_da),
+          danh_sach_tinh_nang: String(editGoiModal.data.features_text || '')
+            .split(/\r?\n/)
+            .map((feature: string) => feature.trim())
+            .filter(Boolean)
         })
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        setToastMessage({ type: 'success', message: `✅ Đã cập nhật ${editGoiModal.data.ten_goi} thành công!` });
-        setEditGoiModal({ isOpen: false, data: {} });
+        setToastMessage({
+          type: 'success',
+          message: isNew
+            ? `✅ Đã thêm ${editGoiModal.data.ten_goi} thành công!`
+            : `✅ Đã cập nhật ${editGoiModal.data.ten_goi} thành công!`
+        });
+        setEditGoiModal({ isOpen: false, isNew: false, data: {} });
         await loadPackageAdminData();
       } else {
-        setToastMessage({ type: 'error', message: json.message || 'Không thể cập nhật gói dịch vụ' });
+        setToastMessage({ type: 'error', message: json.message || 'Không thể lưu gói dịch vụ' });
       }
-    } catch (err: any) {
-      setToastMessage({ type: 'error', message: err.message });
+    } catch (error: unknown) {
+      setToastMessage({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Không thể kết nối máy chủ để lưu gói dịch vụ.'
+      });
     } finally {
       setEditGoiModal((p) => ({ ...p, isSaving: false }));
+    }
+  };
+
+  const handleDeleteGoiDichVu = async () => {
+    if (!deleteGoiModal.data?.id) return;
+    setDeleteGoiModal((p) => ({ ...p, isDeleting: true }));
+    try {
+      const res = await fetch(`${API_BASE}/goi-dich-vu/${deleteGoiModal.data.id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.message || 'Không thể xóa gói dịch vụ.');
+      }
+      setToastMessage({ type: 'success', message: `Đã ngừng gói ${deleteGoiModal.data.ten_goi}.` });
+      setDeleteGoiModal({ isOpen: false, data: null, isDeleting: false });
+      await loadPackageAdminData();
+    } catch (error: unknown) {
+      setToastMessage({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Không thể xóa gói dịch vụ.'
+      });
+      setDeleteGoiModal((p) => ({ ...p, isDeleting: false }));
     }
   };
 
@@ -2360,6 +2545,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     title: string;
     message: string;
     itemDescription?: string;
+    itemDescriptionLabel?: string;
+    warningMessage?: string;
+    confirmButtonLabel?: string;
+    actionType?: 'DELETE' | 'DEACTIVATE';
     onConfirm: () => void | Promise<void>;
   }>({
     isOpen: false,
@@ -2368,12 +2557,24 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     onConfirm: () => { }
   });
 
-  const openDeleteConfirm = (title: string, message: string, itemDescription: string, onConfirm: () => void | Promise<void>) => {
+  const openDeleteConfirm = (
+    title: string,
+    message: string,
+    itemDescription: string,
+    onConfirm: () => void | Promise<void>,
+    options: {
+      itemDescriptionLabel?: string;
+      warningMessage?: string;
+      confirmButtonLabel?: string;
+      actionType?: 'DELETE' | 'DEACTIVATE';
+    } = {}
+  ) => {
     setDeleteConfirmModal({
       isOpen: true,
       title,
       message,
       itemDescription,
+      ...options,
       onConfirm
     });
   };
@@ -4585,11 +4786,19 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   // 9. Thêm/Sửa Đơn Đặt Sân & Thanh Toán (Don_Dat_San & Thanh_Toan)
   const handleSaveDonDatThanhToan = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { id, ma_san, danh_sach_ma_san, ma_nguoi_dung, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, dich_vu_list, ma_voucher, tien_giam_gia } = bookingModal.data;
+    const { id, ma_san, danh_sach_ma_san, ma_nguoi_dung, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, dich_vu_list, ma_voucher, tien_giam_gia, ten_khach_hang, so_dien_thoai } = bookingModal.data;
 
     const selectedSanIds = Array.isArray(danh_sach_ma_san) && danh_sach_ma_san.length > 0
       ? danh_sach_ma_san.map(Number)
       : [Number(ma_san || courtList[0]?.id || 1)];
+
+    const requestedFacilityId = Number(bookingModal.data.ma_co_so_dat_ho || 0);
+    if (requestedFacilityId && selectedSanIds.some((courtId) =>
+      Number(courtList.find((court) => Number(court.id) === courtId)?.ma_co_so) !== requestedFacilityId
+    )) {
+      setToastMessage({ type: 'error', message: 'Đơn đặt hộ chỉ được tạo với sân thuộc đúng cơ sở trong yêu cầu.' });
+      return;
+    }
 
     const cleanNgayDa = ngay_da ? String(ngay_da).substring(0, 10) : new Date().toISOString().substring(0, 10);
     const cleanGioBatDau = (gio_bat_dau && gio_bat_dau.length === 5) ? `${gio_bat_dau}:00` : (gio_bat_dau || '17:00:00');
@@ -4629,6 +4838,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             danh_sach_ma_san: selectedSanIds,
             chi_tiet_san: bookingModal.data.chi_tiet_san || [],
             ma_nguoi_dung: Number(ma_nguoi_dung || 1),
+            ten_khach_hang: ten_khach_hang || null,
+            so_dien_thoai: so_dien_thoai || null,
             ngay_da: cleanNgayDa,
             gio_bat_dau: cleanGioBatDau,
             gio_ket_thuc: cleanGioKetThuc,
@@ -4650,7 +4861,29 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           const msg = selectedSanIds.length > 1
             ? `✅ Đã tạo thành công ${selectedSanIds.length} đơn đặt sân & lưu CSDL SQL Server!`
             : '✅ Đã tạo đơn đặt sân & lưu CSDL SQL Server thành công!';
-          setToastMessage({ type: 'success', message: msg });
+          let requestUpdateError = '';
+          const conciergeRequestId = Number(bookingModal.data.yeu_cau_dat_ho_id || 0);
+          if (conciergeRequestId) {
+            try {
+              const requestResponse = await fetch(`${API_BASE}/co-so/yeu-cau-dat-ho/${conciergeRequestId}`, {
+                method: 'PUT',
+                headers: getAuthHeaders(),
+                body: JSON.stringify({
+                  trang_thai: 'DA_DAT_THANH_CONG',
+                  ghi_chu: `${bookingModal.data.yeu_cau_dat_ho_ghi_chu || ''}${bookingModal.data.yeu_cau_dat_ho_ghi_chu ? ' | ' : ''}Đã tạo đơn #${data.data?.id || ''}`
+                })
+              });
+              const requestResult = await requestResponse.json();
+              if (!requestResponse.ok || !requestResult.success) {
+                throw new Error(requestResult.message || 'Không thể cập nhật trạng thái yêu cầu đặt hộ.');
+              }
+            } catch (error: unknown) {
+              requestUpdateError = error instanceof Error ? error.message : 'Không thể cập nhật trạng thái yêu cầu đặt hộ.';
+            }
+          }
+          setToastMessage(requestUpdateError
+            ? { type: 'error', message: `${msg} Tuy nhiên yêu cầu đặt hộ chưa được cập nhật: ${requestUpdateError}` }
+            : { type: 'success', message: conciergeRequestId ? `${msg} Yêu cầu đặt hộ đã chuyển sang đã xử lý.` : msg });
           loadAllDataFromBackend();
           setBookingModal({ isOpen: false, mode: 'ADD', data: {} });
           return;
@@ -4667,6 +4900,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             danh_sach_ma_san: selectedSanIds,
             chi_tiet_san: bookingModal.data.chi_tiet_san || [],
             ma_nguoi_dung: ma_nguoi_dung ? Number(ma_nguoi_dung) : undefined,
+            ten_khach_hang: ten_khach_hang || null,
+            so_dien_thoai: so_dien_thoai || null,
             ngay_da: cleanNgayDa,
             gio_bat_dau: cleanGioBatDau,
             gio_ket_thuc: cleanGioKetThuc,
@@ -5742,16 +5977,137 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     );
   };
 
+  const deactivateFacility = (facility: any) => {
+    openDeleteConfirm(
+      'Vô hiệu hóa cơ sở?',
+      `Cơ sở "${facility.ten_co_so}" sẽ được chuyển sang trạng thái tạm ngừng và ẩn khỏi danh sách đang hoạt động. Lịch sử đặt sân, đánh giá và gói dịch vụ sẽ được giữ lại; thao tác này không xóa dữ liệu vĩnh viễn.`,
+      `Cơ sở: ${facility.ten_co_so} (ID #${facility.ma_co_so})`,
+      async () => {
+        try {
+          const response = await fetch(`${API_BASE}/co-so/admin/co-so/${facility.ma_co_so}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+          });
+          const data = await response.json();
+          if (!response.ok || !data.success) {
+            throw new Error(data.message || 'Không thể vô hiệu hóa cơ sở.');
+          }
+          setToastMessage({
+            type: 'success',
+            message: data.data?.message || data.message || 'Đã vô hiệu hóa cơ sở.'
+          });
+          loadAllDataFromBackend(false);
+        } catch (error: any) {
+          setToastMessage({ type: 'error', message: error.message || 'Không thể vô hiệu hóa cơ sở.' });
+        }
+      },
+      {
+        itemDescriptionLabel: 'Cơ sở tạm ngừng:',
+        warningMessage: 'Dữ liệu vẫn được giữ lại; cơ sở chỉ bị ẩn khỏi danh sách đang hoạt động.',
+        confirmButtonLabel: 'Xác nhận tạm ngừng',
+        actionType: 'DEACTIVATE'
+      }
+    );
+  };
+
+  const permanentlyDeleteFacility = (facility: any) => {
+    openDeleteConfirm(
+      'Xóa vĩnh viễn cơ sở?',
+      `Cơ sở "${facility.ten_co_so}" chỉ được xóa nếu không còn sân, đơn, đánh giá, giao dịch, lịch sử gói hay tài khoản Chủ sân liên quan. Nếu còn dữ liệu liên quan, hệ thống sẽ từ chối và giữ nguyên toàn bộ dữ liệu.`,
+      `Cơ sở: ${facility.ten_co_so} (ID #${facility.ma_co_so})`,
+      async () => {
+        try {
+          const response = await fetch(`${API_BASE}/co-so/admin/co-so/${facility.ma_co_so}/vinh-vien`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+          });
+          const data = await response.json();
+          if (!response.ok || !data.success) {
+            throw new Error(data.message || 'Không thể xóa vĩnh viễn cơ sở.');
+          }
+          setToastMessage({
+            type: 'success',
+            message: data.data?.message || data.message || 'Đã xóa vĩnh viễn cơ sở.'
+          });
+          loadAllDataFromBackend(false);
+        } catch (error: any) {
+          setToastMessage({ type: 'error', message: error.message || 'Không thể xóa vĩnh viễn cơ sở.' });
+        }
+      },
+      {
+        itemDescriptionLabel: 'Cơ sở sẽ bị xóa:',
+        warningMessage: 'Thao tác này không thể hoàn tác sau khi xóa.',
+        confirmButtonLabel: 'Xóa vĩnh viễn',
+        actionType: 'DELETE'
+      }
+    );
+  };
+
+  const clearPartnerActionsCloseTimer = () => {
+    if (partnerActionsCloseTimer.current) {
+      clearTimeout(partnerActionsCloseTimer.current);
+      partnerActionsCloseTimer.current = null;
+    }
+  };
+
+  const openPartnerActionsMenu = (facility: any, trigger: HTMLButtonElement) => {
+    clearPartnerActionsCloseTimer();
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = 192;
+    const hasActiveOwner = Boolean(facility.ma_chu_san) && Number(facility.tai_khoan_bi_vo_hieu_hoa) !== 1;
+    const menuHeight = hasActiveOwner ? 174 : 142;
+    const opensAbove = rect.bottom + menuHeight + 8 > window.innerHeight;
+    const top = opensAbove
+      ? Math.max(8, rect.top - menuHeight - 8)
+      : Math.min(rect.top, window.innerHeight - menuHeight - 8);
+    const left = Math.max(8, Math.min(rect.left - menuWidth - 8, window.innerWidth - menuWidth - 8));
+    setPartnerActionsMenu({ ma_co_so: Number(facility.ma_co_so), top, left });
+  };
+
+  const closePartnerActionsMenuSoon = () => {
+    clearPartnerActionsCloseTimer();
+    partnerActionsCloseTimer.current = setTimeout(() => {
+      setPartnerActionsMenu(null);
+      partnerActionsCloseTimer.current = null;
+    }, 250);
+  };
+
+  const closePartnerActionsMenu = () => {
+    clearPartnerActionsCloseTimer();
+    setPartnerActionsMenu(null);
+  };
+
   const saveOwnerAccount = async () => {
     if (!ownerEditModal) return;
+    if (ownerEditModal.isPartnerFlow && !ownerEditModal.isNewFacility && !Number(ownerEditModal.ma_co_so)) {
+      setToastMessage({ type: 'error', message: 'Vui lòng chọn một cơ sở từ danh sách gợi ý.' });
+      return;
+    }
     setOwnerEditModal((current: any) => ({ ...current, isSaving: true }));
     try {
-      const res = await fetch(`${API_BASE}/co-so/admin/chu-san/${ownerEditModal.ma_chu_san}`, {
-        method: 'PUT',
+      const isNewOwner = Boolean(ownerEditModal.isNew);
+      const isNewFacility = Boolean(ownerEditModal.isNewFacility);
+      const endpoint = isNewFacility
+        ? `${API_BASE}/co-so/admin/doi-tac`
+        : isNewOwner
+          ? `${API_BASE}/co-so/admin/co-so/${ownerEditModal.ma_co_so}/chu-san`
+          : `${API_BASE}/co-so/admin/chu-san/${ownerEditModal.ma_chu_san}`;
+      const res = await fetch(endpoint, {
+        method: isNewOwner ? 'POST' : 'PUT',
         headers: getAuthHeaders(),
         body: JSON.stringify({
+          ...(isNewFacility ? {
+            ten_co_so: ownerEditModal.ten_co_so_moi,
+            dia_chi_co_so: ownerEditModal.dia_chi_co_so,
+            tinh_thanh: ownerEditModal.tinh_thanh
+          } : {}),
+          ...(ownerEditModal.isPartnerFlow ? {
+            ma_goi_dich_vu: ownerEditModal.ma_goi_dich_vu || null,
+            so_thang: Number(ownerEditModal.so_thang || 1)
+          } : {}),
           ho_ten: ownerEditModal.ten_chu_san,
           ten_dang_nhap: ownerEditModal.ten_dang_nhap,
+          email: ownerEditModal.email || '',
           so_dien_thoai: ownerEditModal.so_dien_thoai,
           dia_chi: ownerEditModal.dia_chi,
           mat_khau: ownerEditModal.mat_khau
@@ -5759,10 +6115,16 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.message || 'Không thể cập nhật tài khoản chủ sân.');
+        if (data.accountCreated) {
+          setOwnerEditModal(null);
+          setToastMessage({ type: 'error', message: data.message || 'Tài khoản đã được tạo nhưng gửi email thất bại.' });
+          loadAllDataFromBackend(false);
+          return;
+        }
+        throw new Error(data.message || 'Không thể lưu thông tin đối tác.');
       }
       setOwnerEditModal(null);
-      setToastMessage({ type: 'success', message: data.message || 'Đã cập nhật thông tin tài khoản chủ sân.' });
+      setToastMessage({ type: 'success', message: data.message || 'Đã lưu thông tin đối tác.' });
       loadAllDataFromBackend(false);
     } catch (error: any) {
       setOwnerEditModal((current: any) => current ? { ...current, isSaving: false } : null);
@@ -5786,6 +6148,100 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       }
     } catch (e: any) {
       setToastMessage({ type: 'error', message: e.message });
+    }
+  };
+
+  const handleCreateBookingFromConciergeRequest = (request: ConciergeRequest) => {
+    const requestCourts = courtList.filter((court) => Number(court.ma_co_so) === Number(request.ma_co_so));
+    if (requestCourts.length === 0) {
+      setToastMessage({ type: 'error', message: `Cơ sở ${request.ten_co_so} chưa có sân để tạo đơn đặt.` });
+      return;
+    }
+
+    const court = requestCourts[0];
+    const startTime = String(request.gio_bat_dau || '17:00').substring(0, 5);
+    const [startHour, startMinute] = startTime.split(':').map(Number);
+    const duration = Math.max(1, Number(request.thoi_luong_phut) || 90);
+    const endTotalMinutes = startHour * 60 + startMinute + duration;
+    const endTime = `${String(Math.floor(endTotalMinutes / 60) % 24).padStart(2, '0')}:${String(endTotalMinutes % 60).padStart(2, '0')}`;
+    const bookingDate = String(request.ngay_da || new Date().toISOString()).substring(0, 10);
+    const price = calculateBookingPitchPrice(court.id, startTime, endTime);
+    const matchingUser = userList.find((user) =>
+      String(user.so_dien_thoai || '').replace(/\D/g, '') === String(request.sdt_khach || '').replace(/\D/g, '')
+    );
+
+    setBookingModal({
+      isOpen: true,
+      mode: 'ADD',
+      data: {
+        ma_san: Number(court.id),
+        danh_sach_ma_san: [Number(court.id)],
+        che_do_gio: 'CHUNG',
+        chi_tiet_san: [{
+          ma_san: Number(court.id),
+          ngay_da: bookingDate,
+          gio_bat_dau: startTime,
+          gio_ket_thuc: endTime,
+          tien_san: price
+        }],
+        ma_nguoi_dung: matchingUser?.id || userList[0]?.id || 1,
+        ten_khach_hang: request.ten_khach_hang || '',
+        so_dien_thoai: request.sdt_khach || '',
+        yeu_cau_dat_ho_ghi_chu: request.ghi_chu || '',
+        ngay_da: bookingDate,
+        gio_bat_dau: startTime,
+        gio_ket_thuc: endTime,
+        tien_san: price,
+        tong_tien: price,
+        trang_thai: 'CHO_THANH_TOAN',
+        phuong_thuc: 'TIEN_MAT',
+        trang_thai_gd: 'DANG_CHO',
+        ghi_chu: `Tạo từ yêu cầu đặt hộ #${request.id}${request.ghi_chu ? `: ${request.ghi_chu}` : ''}`,
+        dich_vu_list: [],
+        ma_voucher: '',
+        tien_giam_gia: 0,
+        yeu_cau_dat_ho_id: Number(request.id),
+        ma_co_so_dat_ho: Number(request.ma_co_so)
+      }
+    });
+  };
+
+  const handleSaveAdminFacilityCoordinates = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const facility = facilityCoordinateModal.facility;
+    const latitude = Number(facilityCoordinateModal.vi_do);
+    const longitude = Number(facilityCoordinateModal.kinh_do);
+    if (!facility?.id || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      setToastMessage({ type: 'error', message: 'Vui lòng nhập tọa độ vĩ độ/kinh độ hợp lệ.' });
+      return;
+    }
+
+    setFacilityCoordinateModal((current) => ({ ...current, isSaving: true }));
+    try {
+      const response = await fetch(`${API_BASE}/co-so/${facility.id}/toa-do`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ vi_do: latitude, kinh_do: longitude })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể cập nhật tọa độ cơ sở.');
+      }
+
+      setAdminFacilityLocations((current) => current.map((item) =>
+        Number(item.id) === Number(facility.id)
+          ? { ...item, vi_do: latitude, kinh_do: longitude }
+          : item
+      ));
+      setFacilityCoordinateModal({ isOpen: false, facility: null, vi_do: '', kinh_do: '', isSaving: false });
+      setToastMessage({ type: 'success', message: 'Đã lưu vị trí ghim của cơ sở.' });
+    } catch (error: unknown) {
+      setFacilityCoordinateModal((current) => ({ ...current, isSaving: false }));
+      setToastMessage({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Không thể cập nhật tọa độ cơ sở.'
+      });
     }
   };
 
@@ -5985,6 +6441,17 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   }
 
   const activeSidebarGroups = portalMode === 'CHU_SAN' ? CHU_SAN_SIDEBAR_GROUPS : ADMIN_SIDEBAR_GROUPS;
+  const pendingConciergeRequestCount = adminYeuCauDatHo.filter((request) => request.trang_thai === 'CHO_XU_LY').length;
+  const recentPackageRevenue = adminPackageHistory.reduce(
+    (total, historyItem) => total + Number(historyItem.so_tien || 0),
+    0
+  );
+  const overviewDate = String(selectedDate || '').substring(0, 10);
+  const today = new Date();
+  const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const courtOccupancyRate = overviewDate === todayDate && courtList.length > 0
+    ? Math.round((kpiStats.activeCourtsCount / courtList.length) * 100)
+    : null;
 
   const activeOwnerCoSo: any = portalMode === 'CHU_SAN'
     ? (ownerCoSoList.find((c: any) => Number(c.id) === Number(selectedOwnerCoSoId)) || ownerCoSoList[0] || null)
@@ -6109,6 +6576,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                       {group.items.map((item) => {
                         const ItemIcon = item.icon;
                         const isActive = activeTab === item.id;
+                        const itemBadge = item.id === 'YEU_CAU_DAT_HO'
+                          ? (pendingConciergeRequestCount > 0 ? String(pendingConciergeRequestCount) : '')
+                          : item.badge;
                         const isTabLocked =
                           portalMode === 'CHU_SAN' &&
                           activeOwnerCoSo &&
@@ -6139,16 +6609,16 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
 
                             {isTabLocked ? (
                               <Lock className="inline lg:hidden lg:group-hover/sidebar:inline w-3.5 h-3.5 text-amber-500 shrink-0" />
-                            ) : item.badge && (
+                            ) : itemBadge && (
                               <span
                                 className={`inline lg:hidden lg:group-hover/sidebar:inline text-[9px] px-1.5 py-0.5 rounded-md font-bold shrink-0 ${isActive
                                   ? 'bg-slate-950 text-white dark:bg-slate-900 dark:text-emerald-300'
-                                  : item.badge === 'HOT'
+                                  : itemBadge === 'HOT'
                                     ? 'bg-rose-500 text-white'
                                     : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                                   }`}
                               >
-                                {item.badge}
+                                {itemBadge}
                               </span>
                             )}
                           </button>
@@ -6454,9 +6924,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             {/* =================================================================
                 TAB ADMIN: QUẢN LÝ CHỦ SÂN & DUYỆT YÊU CẦU (CHU_SAN_CO_SO)
                 ================================================================= */}
-            {activeTab === 'CHU_SAN_CO_SO' && (
+            {(activeTab === 'CHU_SAN_CO_SO' || activeTab === 'YEU_CAU_DAT_HO') && (
               <div className="space-y-6 animate-fade-in w-full max-w-full min-w-0">
                 {/* 1. Thống kê Sàn */}
+                {activeTab === 'CHU_SAN_CO_SO' && (
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30' : 'bg-white border-slate-200 shadow-sm'}`}>
                     <span className="text-[11px] font-black uppercase text-emerald-500">Tổng Chủ Sân Đối Tác</span>
@@ -6471,12 +6942,14 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <div className="text-2xl font-black mt-1">{adminYeuCauChuSan.filter((y) => ['CHO_DUYET', 'CHO_DUYET_CO_SO', 'CHO_MUA_GOI', 'CHO_THANH_TOAN'].includes(y.trang_thai)).length}</div>
                   </div>
                   <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-[#101c3d] border-purple-500/30' : 'bg-white border-slate-200 shadow-sm'}`}>
-                    <span className="text-[11px] font-black uppercase text-purple-400">Yêu Cầu Đặt Hộ Chờ Xử Lý</span>
-                    <div className="text-2xl font-black mt-1">{adminYeuCauDatHo.filter((y) => y.trang_thai === 'CHO_XU_LY').length}</div>
+                    <span className="text-[11px] font-black uppercase text-purple-400">Tài Khoản Chủ Sân</span>
+                    <div className="text-2xl font-black mt-1">{adminChuSanList.length}</div>
                   </div>
                 </div>
+                )}
 
                 {/* 2. Bảng Yêu cầu Chủ sân (Nhóm 2 - Cách 3) */}
+                {activeTab === 'CHU_SAN_CO_SO' && (
                 <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
                   <div className="p-4 border-b border-slate-800/40 flex items-center justify-between">
                     <h3 className="text-sm font-black flex items-center gap-2">
@@ -6502,7 +6975,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         {adminYeuCauChuSan.length === 0 ? (
                           <tr><td colSpan={7} className="p-6 text-center text-slate-400">Chưa có yêu cầu nhận quyền chủ sân nào.</td></tr>
                         ) : adminYeuCauChuSan.map((yc) => {
-                          const pkg2 = goiDichVuList.find((g: any) => g.ma_goi === 'GOI_2_TIEU_CHUAN') || goiDichVuList[1] || goiDichVuList[0];
+                          const activePackages = goiDichVuList.filter((g) => Number(g.trang_thai) === 1);
+                          const pkg2 = activePackages.find((g) => g.ma_goi === 'GOI_2_TIEU_CHUAN') || activePackages[1] || activePackages[0];
                           const isTrialRequest = Number(yc.la_dung_thu) === 1;
                           const isNewFacilityRequest = yc.loai_yeu_cau === 'CO_SO_MOI';
                           const needsFacilityApproval = yc.trang_thai === 'CHO_DUYET_CO_SO';
@@ -6570,7 +7044,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               )}
                               {yc.trang_thai === 'CHO_DUYET' && (
                                 <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                                  {!isTrialRequest && !isPurchaseRequest && goiDichVuList.length > 0 && (
+                                  {!isTrialRequest && !isPurchaseRequest && activePackages.length > 0 && (
                                     <select
                                       value={selPkg.ma_goi_dich_vu}
                                       onChange={(e) => setClaimSelectedPackages((p) => ({
@@ -6579,9 +7053,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                       }))}
                                       className={`px-2 py-1 rounded-lg border text-[11px] font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
                                     >
-                                      {goiDichVuList.map((g) => (
-                                        <option key={g.id} value={g.id}>{g.ten_goi}</option>
-                                      ))}
+                                      {goiDichVuList
+                                        .filter((g) => Number(g.trang_thai) === 1 || Number(g.id) === Number(selPkg.ma_goi_dich_vu))
+                                        .map((g) => (
+                                          <option key={g.id} value={g.id} disabled={Number(g.trang_thai) !== 1}>{g.ten_goi}</option>
+                                        ))}
                                     </select>
                                   )}
                                   {!isTrialRequest && !isPurchaseRequest && (
@@ -6651,16 +7127,23 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     </table>
                   </div>
                 </div>
+                )}
 
                 {/* 3. Bảng Yêu cầu Đặt Hộ (Nhóm 2 - Cách 2) */}
+                {activeTab === 'YEU_CAU_DAT_HO' && (
                 <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
                   <div className="p-4 border-b border-slate-800/40 flex items-center justify-between">
                     <h3 className="text-sm font-black flex items-center gap-2">
                       <Send className="w-4 h-4 text-amber-400" />
-                      Yêu Cầu Đặt Hộ Từ Bản Đồ (Sân Tham Khảo)
+                      Hộp Thư Yêu Cầu Đặt Hộ Từ Bản Đồ
                     </h3>
-                    <span className="text-xs font-bold text-slate-400">{adminYeuCauDatHo.length} yêu cầu</span>
+                    <span className="text-xs font-bold text-slate-400">
+                      {pendingConciergeRequestCount} chờ xử lý / {adminYeuCauDatHo.length} yêu cầu
+                    </span>
                   </div>
+                  <p className="px-4 pt-3 text-xs text-slate-400">
+                    Tạo đơn đặt sân thực tế từ yêu cầu sẽ tự động chuyển yêu cầu sang trạng thái đã xử lý.
+                  </p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
@@ -6685,7 +7168,34 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             <td className="p-3"><span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-black">{yc.trang_thai}</span></td>
                             <td className="p-3 text-right whitespace-nowrap space-x-1">
                               {yc.trang_thai === 'CHO_XU_LY' && (
-                                <button onClick={() => handleUpdateConciergeRequest(yc.id, 'DA_DAT_THANH_CONG')} className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">Hoàn tất</button>
+                                (() => {
+                                  const createdBooking = bookingList.find((booking) =>
+                                    String(booking.ghi_chu || '').includes(`Tạo từ yêu cầu đặt hộ #${yc.id}`)
+                                  );
+                                  return (
+                                    <div className="inline-flex items-center gap-1.5">
+                                      {createdBooking ? (
+                                        <span className="text-[10px] font-bold text-emerald-500">Đã tạo đơn #{createdBooking.id}</span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCreateBookingFromConciergeRequest(yc)}
+                                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+                                        >
+                                          Tạo đơn
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleUpdateConciergeRequest(yc.id, 'DA_DAT_THANH_CONG')}
+                                        className="px-2.5 py-1 rounded-lg bg-slate-600 hover:bg-slate-500 text-white font-bold cursor-pointer"
+                                        title={createdBooking ? 'Cập nhật trạng thái yêu cầu sau khi tạo đơn' : 'Đánh dấu đã xử lý bên ngoài hệ thống'}
+                                      >
+                                        Đã xử lý
+                                      </button>
+                                    </div>
+                                  );
+                                })()
                               )}
                             </td>
                           </tr>
@@ -6694,8 +7204,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     </table>
                   </div>
                 </div>
+                )}
 
                 {/* 4. Danh sách Tài Khoản Chủ Sân đang hoạt động */}
+                {activeTab === 'CHU_SAN_CO_SO' && (
                 <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
                   <div className="p-4 border-b border-slate-800/40 flex items-center justify-between">
                     <h3 className="text-sm font-black flex items-center gap-2">
@@ -6762,6 +7274,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     </table>
                   </div>
                 </div>
+                )}
 
                 {ownerApprovalModal && (
                   <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -6791,7 +7304,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           required
                           minLength={4}
                           maxLength={100}
-                          pattern="[A-Za-z0-9._-]{4,100}"
+                          pattern="[A-Za-z0-9._\x2d]{4,100}"
                           autoComplete="off"
                           value={ownerApprovalModal.ten_dang_nhap}
                           onChange={(event) => setOwnerApprovalModal((current: any) => ({ ...current, ten_dang_nhap: event.target.value }))}
@@ -6870,7 +7383,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             onChange={(event) => setClaimEditModal((current: any) => ({ ...current, ma_goi_dich_vu: Number(event.target.value) }))}
                             className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
                           >
-                            {goiDichVuList.map((item) => <option key={item.id} value={item.id}>{item.ten_goi}</option>)}
+                            {goiDichVuList
+                              .filter((item) => Number(item.trang_thai) === 1 || Number(item.id) === Number(claimEditModal.ma_goi_dich_vu))
+                              .map((item) => (
+                                <option key={item.id} value={item.id} disabled={Number(item.trang_thai) !== 1}>{item.ten_goi}</option>
+                              ))}
                           </select>
                         </label>
                         <label className="sm:col-span-2 flex items-center gap-2 font-bold">
@@ -6915,8 +7432,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div>
-                          <h3 className="text-lg font-black">Sửa tài khoản Chủ sân</h3>
-                          <p className="text-xs text-slate-400 mt-1">Để trống mật khẩu mới nếu không muốn đổi.</p>
+                          <h3 className="text-lg font-black">{ownerEditModal.isNew ? 'Cấp tài khoản Chủ sân' : 'Sửa tài khoản Chủ sân'}</h3>
+                          <p className="text-xs text-slate-400 mt-1">{ownerEditModal.isNew ? `Tài khoản sẽ được gắn với ${ownerEditModal.ten_co_so}.` : 'Để trống mật khẩu mới nếu không muốn đổi.'}</p>
                         </div>
                         <button type="button" disabled={ownerEditModal.isSaving} onClick={() => setOwnerEditModal(null)} className="p-2 rounded-lg hover:bg-slate-700/50">
                           <X className="w-4 h-4" />
@@ -6928,7 +7445,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                       </label>
                       <label className="block text-xs font-bold space-y-1.5">
                         <span>Tên đăng nhập *</span>
-                        <input required minLength={4} maxLength={100} pattern="[A-Za-z0-9._-]{4,100}" value={ownerEditModal.ten_dang_nhap || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, ten_dang_nhap: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                        <input required minLength={4} maxLength={100} pattern="[A-Za-z0-9._\x2d]{4,100}" value={ownerEditModal.ten_dang_nhap || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, ten_dang_nhap: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                      </label>
+                      <label className="block text-xs font-bold space-y-1.5">
+                        <span>Gmail / Email {ownerEditModal.isNew ? '*' : ''}</span>
+                        <input required={Boolean(ownerEditModal.isNew)} type="email" maxLength={255} value={ownerEditModal.email || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, email: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <label className="block text-xs font-bold space-y-1.5">
@@ -6941,12 +7462,12 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         </label>
                       </div>
                       <label className="block text-xs font-bold space-y-1.5">
-                        <span>Mật khẩu mới</span>
-                        <input type="password" minLength={8} maxLength={72} autoComplete="new-password" value={ownerEditModal.mat_khau || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, mat_khau: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                        <span>{ownerEditModal.isNew ? 'Mật khẩu ban đầu *' : 'Mật khẩu mới'}</span>
+                        <input required={Boolean(ownerEditModal.isNew)} type="password" minLength={8} maxLength={72} autoComplete="new-password" value={ownerEditModal.mat_khau || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, mat_khau: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
                       </label>
                       <div className="flex justify-end gap-2 pt-1">
                         <button type="button" disabled={ownerEditModal.isSaving} onClick={() => setOwnerEditModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-600/20 hover:bg-slate-600/30">Hủy</button>
-                        <button type="submit" disabled={ownerEditModal.isSaving} className="px-4 py-2 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50">{ownerEditModal.isSaving ? 'Đang lưu...' : 'Lưu tài khoản'}</button>
+                        <button type="submit" disabled={ownerEditModal.isSaving} className="px-4 py-2 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50">{ownerEditModal.isSaving ? 'Đang lưu...' : ownerEditModal.isNew ? 'Cấp tài khoản' : 'Lưu tài khoản'}</button>
                       </div>
                     </form>
                   </div>
@@ -6954,6 +7475,221 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
 
               </div>
             )}
+
+            {/* =================================================================
+                TAB ADMIN: QUẢN LÝ CƠ SỞ & RÀ SOÁT VỊ TRÍ BẢN ĐỒ
+                ================================================================= */}
+            {activeTab === 'QUAN_LY_CO_SO' && portalMode === 'ADMIN' && (() => {
+              const normalizedFacilitySearch = facilitySearch.trim().toLowerCase();
+              const filteredMapFacilities = adminFacilityLocations.filter((facility) => {
+                if (!normalizedFacilitySearch) return true;
+                const packageInfo = adminCoSoPackages.find((item) => Number(item.ma_co_so) === Number(facility.id));
+                return [
+                  facility.ten_co_so,
+                  facility.dia_chi,
+                  facility.tinh_thanh,
+                  packageInfo?.ten_chu_san,
+                  packageInfo?.ten_goi,
+                  facility.ten_chu_san
+                ].some((value) => String(value || '').toLowerCase().includes(normalizedFacilitySearch));
+              });
+              const paidRequestsWithoutFacility = adminYeuCauChuSan.filter((request) =>
+                Number(request.da_thanh_toan) === 1 && !Number(request.ma_co_so)
+              );
+              const ownersWithoutFacilities = adminChuSanList.filter((owner) => Number(owner.so_luong_co_so || 0) === 0);
+
+              return (
+                <div className="space-y-5 animate-fade-in">
+                  <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <h2 className="text-base font-black flex items-center gap-2">
+                      <MapPin className="w-5 h-5 text-emerald-500" /> Quản Lý Cơ Sở & Bản Đồ
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Rà soát cơ sở đối tác, thông tin chủ sân và vị trí ghim. Có thể kéo ghim hoặc chọn điểm mới trên bản đồ rồi lưu tọa độ.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3">
+                        <div className="text-[10px] uppercase font-black text-emerald-500">Tổng cơ sở</div>
+                        <div className="text-xl font-black mt-1">{adminFacilityLocations.length}</div>
+                      </div>
+                      <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3">
+                        <div className="text-[10px] uppercase font-black text-amber-500">Chưa có vị trí ghim</div>
+                        <div className="text-xl font-black mt-1">
+                          {adminFacilityLocations.filter((facility) => !Number(facility.vi_do) || !Number(facility.kinh_do)).length}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-sky-500/20 bg-sky-500/10 p-3">
+                        <div className="text-[10px] uppercase font-black text-sky-500">Chủ sân chưa có cơ sở</div>
+                        <div className="text-xl font-black mt-1">{ownersWithoutFacilities.length}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {paidRequestsWithoutFacility.length > 0 && (
+                    <div className={`rounded-2xl border p-4 ${isDarkMode ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-200'}`}>
+                      <h3 className="text-sm font-black text-amber-500">Đã thanh toán nhưng chưa gắn cơ sở ({paidRequestsWithoutFacility.length})</h3>
+                      <div className="mt-2 space-y-1">
+                        {paidRequestsWithoutFacility.map((request) => (
+                          <div key={request.id} className="text-xs">
+                            {request.ten_co_so} — {request.ho_ten} — {request.ten_goi || 'Chưa rõ gói'} ({request.trang_thai})
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('GOI_DICH_VU')}
+                        className="mt-3 text-xs font-black text-emerald-600 hover:underline"
+                      >
+                        Mở hồ sơ Chủ Sân & Duyệt Yêu Cầu
+                      </button>
+                    </div>
+                  )}
+
+                  {ownersWithoutFacilities.length > 0 && (
+                    <div className={`rounded-2xl border p-4 ${isDarkMode ? 'bg-[#0b132b] border-slate-800' : 'bg-white border-slate-200'}`}>
+                      <h3 className="text-sm font-black">Chủ sân chưa tạo cơ sở ({ownersWithoutFacilities.length})</h3>
+                      <p className="mt-1 text-xs text-slate-400">
+                        Danh sách này giúp rà soát tài khoản chưa có cơ sở; chỉ các yêu cầu có trạng thái thanh toán xác nhận mới được tính là đã thanh toán.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {ownersWithoutFacilities.map((owner) => (
+                          <span key={owner.ma_chu_san} className="px-2.5 py-1 rounded-lg bg-slate-500/10 text-xs font-bold">
+                            {owner.ten_chu_san}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
+                    <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/60 dark:border-slate-800/60">
+                      <div>
+                        <h3 className="text-sm font-black">Danh Sách Cơ Sở & Vị Trí ({filteredMapFacilities.length})</h3>
+                        <p className="mt-1 text-[11px] text-slate-400">Tọa độ được cập nhật trực tiếp lên dữ liệu cơ sở đang dùng trên bản đồ.</p>
+                      </div>
+                      <input
+                        type="search"
+                        value={facilitySearch}
+                        onChange={(event) => setFacilitySearch(event.target.value)}
+                        placeholder="Tìm cơ sở, chủ sân, tỉnh/thành..."
+                        className={`w-full sm:w-80 px-3 py-2 rounded-xl border text-xs outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                      />
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs min-w-[900px]">
+                        <thead>
+                          <tr className={`${isDarkMode ? 'bg-slate-900/60 text-slate-400' : 'bg-slate-50 text-slate-600'}`}>
+                            <th className="p-3 font-black">Cơ sở / Địa chỉ</th>
+                            <th className="p-3 font-black">Chủ sân</th>
+                            <th className="p-3 font-black">Gói</th>
+                            <th className="p-3 font-black">Vị trí ghim</th>
+                            <th className="p-3 font-black text-right">Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/40">
+                          {isLoadingAdminFacilityList ? (
+                            <tr><td colSpan={5} className="p-6 text-center text-slate-400">Đang tải danh sách cơ sở...</td></tr>
+                          ) : filteredMapFacilities.length === 0 ? (
+                            <tr><td colSpan={5} className="p-6 text-center text-slate-400">Không tìm thấy cơ sở nào.</td></tr>
+                          ) : filteredMapFacilities.map((facility) => {
+                            const packageInfo = adminCoSoPackages.find((item) => Number(item.ma_co_so) === Number(facility.id));
+                            const hasCoordinates = Number.isFinite(Number(facility.vi_do)) && Number.isFinite(Number(facility.kinh_do)) &&
+                              Number(facility.vi_do) !== 0 && Number(facility.kinh_do) !== 0;
+                            const mapUrl = hasCoordinates
+                              ? `https://www.google.com/maps/search/?api=1&query=${facility.vi_do},${facility.kinh_do}`
+                              : '';
+                            return (
+                              <tr key={facility.id} className="hover:bg-emerald-500/5">
+                                <td className="p-3">
+                                  <div className="font-black">{facility.ten_co_so}</div>
+                                  <div className="text-[11px] text-slate-400">{facility.dia_chi}{facility.tinh_thanh ? `, ${facility.tinh_thanh}` : ''}</div>
+                                </td>
+                                <td className="p-3 font-bold">{packageInfo?.ten_chu_san || facility.ten_chu_san || 'Chưa liên kết'}</td>
+                                <td className="p-3">{packageInfo?.ten_goi || facility.ten_goi || 'Chưa gán gói'}</td>
+                                <td className="p-3">
+                                  {hasCoordinates ? (
+                                    <>
+                                      <div className="font-mono text-[10px]">{Number(facility.vi_do).toFixed(6)}, {Number(facility.kinh_do).toFixed(6)}</div>
+                                      <a href={mapUrl} target="_blank" rel="noreferrer" className="text-[10px] text-sky-500 hover:underline">Mở vị trí trên bản đồ</a>
+                                    </>
+                                  ) : <span className="font-bold text-amber-500">Chưa có tọa độ</span>}
+                                </td>
+                                <td className="p-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => setFacilityCoordinateModal({
+                                      isOpen: true,
+                                      facility,
+                                      vi_do: facility.vi_do ?? '',
+                                      kinh_do: facility.kinh_do ?? '',
+                                      isSaving: false
+                                    })}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black"
+                                  >
+                                    Rà soát vị trí
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {facilityCoordinateModal.isOpen && facilityCoordinateModal.facility && (
+                    <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+                      <form
+                        onSubmit={handleSaveAdminFacilityCoordinates}
+                        className={`w-full max-w-3xl my-auto rounded-2xl border p-4 sm:p-5 shadow-2xl space-y-3 ${isDarkMode ? 'bg-[#0b132b] border-emerald-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-base font-black">Rà soát vị trí: {facilityCoordinateModal.facility.ten_co_so}</h3>
+                            <p className="text-xs text-slate-400 mt-1">{facilityCoordinateModal.facility.dia_chi}</p>
+                          </div>
+                          <button type="button" disabled={facilityCoordinateModal.isSaving} onClick={() => setFacilityCoordinateModal((current) => ({ ...current, isOpen: false }))} className="p-2 rounded-lg hover:bg-slate-700/40">
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <LocationPickerMap
+                          key={facilityCoordinateModal.facility.id}
+                          viDo={facilityCoordinateModal.vi_do}
+                          kinhDo={facilityCoordinateModal.kinh_do}
+                          diaChi={facilityCoordinateModal.facility.dia_chi || ''}
+                          quanHuyen={facilityCoordinateModal.facility.quan_huyen || ''}
+                          tinhThanh={facilityCoordinateModal.facility.tinh_thanh || ''}
+                          tenCoSo={facilityCoordinateModal.facility.ten_co_so}
+                          isDarkMode={isDarkMode}
+                          apiBase={API_BASE}
+                          onChange={(latitude, longitude) => setFacilityCoordinateModal((current) => ({
+                            ...current,
+                            vi_do: latitude,
+                            kinh_do: longitude
+                          }))}
+                        />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label className="text-xs font-bold">
+                            Vĩ độ
+                            <input readOnly value={facilityCoordinateModal.vi_do} className={`mt-1 w-full px-3 py-2 rounded-lg border font-mono ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
+                          </label>
+                          <label className="text-xs font-bold">
+                            Kinh độ
+                            <input readOnly value={facilityCoordinateModal.kinh_do} className={`mt-1 w-full px-3 py-2 rounded-lg border font-mono ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
+                          </label>
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <button type="button" disabled={facilityCoordinateModal.isSaving} onClick={() => setFacilityCoordinateModal((current) => ({ ...current, isOpen: false }))} className="px-4 py-2 rounded-lg text-xs font-bold bg-slate-500/15">Hủy</button>
+                          <button type="submit" disabled={facilityCoordinateModal.isSaving} className="px-4 py-2 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50">
+                            {facilityCoordinateModal.isSaving ? 'Đang lưu...' : 'Lưu tọa độ'}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* =================================================================
                 TAB ADMIN: QUẢN LÝ GÓI PHẦN MỀM CHỦ SÂN THEO TỪNG CƠ SỞ (GOI_DICH_VU)
@@ -6977,13 +7713,38 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <div>
                       <h3 className="text-base sm:text-lg font-black flex items-center gap-2">
                         <Crown className="w-5 h-5 text-amber-500" />
-                        Quản Lý 3 Gói Phần Mềm & Gán Gói Theo Từng Cơ Sở
+                        Quản Lý Chủ Sân & Gói Phần Mềm
                       </h3>
                       <p className="text-xs font-medium text-slate-500 dark:text-slate-300 mt-1">
-                        Giới hạn số sân, quyền mở Màn hình quầy POS & Kho Voucher được áp dụng trực tiếp cho từng Cơ sở sân đối tác.
+                        Quản lý gói dịch vụ, đối tác chủ sân và tài khoản gắn với từng cơ sở.
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setEditGoiModal({
+                          isOpen: true,
+                          isNew: true,
+                          data: {
+                            ma_goi: '',
+                            ten_goi: '',
+                            mo_ta_ngan: '',
+                            gia_thang: 0,
+                            so_san_toi_da: '',
+                            co_dashboard_chu_san: 1,
+                            co_bao_cao_doanh_thu: 1,
+                            co_man_hinh_quay_pos: 0,
+                            co_voucher: 0,
+                            features_text: '',
+                            noi_bat: 0,
+                            thu_tu: Math.max(0, ...goiDichVuList.map((item) => Number(item.thu_tu) || 0)) + 1,
+                            trang_thai: 1
+                          }
+                        })}
+                        className="px-3.5 py-2 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow flex items-center gap-1.5"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Thêm Gói
+                      </button>
                       <a
                         href="/phan-mem#bang-gia"
                         target="_blank"
@@ -6995,10 +7756,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     </div>
                   </div>
 
-                  {/* 1. Cấu hình 3 Gói Dịch Vụ */}
+                  {/* 1. Danh sách và cấu hình gói dịch vụ */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {goiDichVuList.map((g) => {
                       const isFeatured = Number(g.noi_bat) === 1;
+                      const isActive = Number(g.trang_thai) === 1;
                       return (
                         <div
                           key={g.id}
@@ -7017,13 +7779,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-500">
                                 {g.ma_goi}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => setEditGoiModal({ isOpen: true, data: { ...g } })}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer ${isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-emerald-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}`}
-                              >
-                                <Edit2 className="w-3 h-3" /> Chỉnh giá & giới hạn
-                              </button>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${isActive ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 text-slate-400'}`}>
+                                {isActive ? 'ĐANG BÁN' : 'ĐÃ NGỪNG'}
+                              </span>
                             </div>
                             <h4 className="text-base font-black">{g.ten_goi}</h4>
                             <p className="text-xs text-slate-400 mt-1 line-clamp-2">{g.mo_ta_ngan}</p>
@@ -7046,6 +7804,12 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                 </span>
                               </div>
                               <div className="flex items-center justify-between">
+                                <span className="text-slate-400">Báo cáo doanh thu</span>
+                                <span className={`font-black ${Number(g.co_bao_cao_doanh_thu) === 1 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                                  {Number(g.co_bao_cao_doanh_thu) === 1 ? '✅ Có' : '❌ Không'}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
                                 <span className="text-slate-400">Màn hình quầy POS & Nhân viên</span>
                                 <span className={`font-black ${Number(g.co_man_hinh_quay_pos) === 1 ? 'text-emerald-500' : 'text-slate-400'}`}>
                                   {Number(g.co_man_hinh_quay_pos) === 1 ? '✅ Đã mở' : '🔒 Khóa'}
@@ -7059,6 +7823,30 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               </div>
                             </div>
                           </div>
+                          <div className="mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800 flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditGoiModal({
+                                isOpen: true,
+                                isNew: false,
+                                data: {
+                                  ...g,
+                                  features_text: Array.isArray(g.tinh_nang_list) ? g.tinh_nang_list.join('\n') : ''
+                                }
+                              })}
+                              className={`flex-1 px-3 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 ${isDarkMode ? 'bg-slate-800 hover:bg-slate-700 text-emerald-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}`}
+                            >
+                              <Edit2 className="w-3.5 h-3.5" /> Sửa gói
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!isActive}
+                              onClick={() => setDeleteGoiModal({ isOpen: true, data: g, isDeleting: false })}
+                              className="flex-1 px-3 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> {isActive ? 'Xóa gói' : 'Đã ngừng'}
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
@@ -7066,7 +7854,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
 
                   {/* 2. Danh sách Cơ sở đối tác và Gói phần mềm đang sử dụng */}
                   <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
-                    <div className="p-4 border-b border-slate-200/60 dark:border-slate-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="p-4 border-b border-slate-200/60 dark:border-slate-800/60 space-y-3">
                       <div>
                         <h3 className="text-sm font-black flex items-center gap-2">
                           <Building2 className="w-4 h-4 text-emerald-500" />
@@ -7076,15 +7864,43 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           Cấp gói mới, nâng cấp hoặc gia hạn thời gian sử dụng cho từng cơ sở cụ thể
                         </p>
                       </div>
-                      <div className="relative w-full sm:w-72">
-                        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                          type="text"
-                          value={packageSearch}
-                          onChange={(e) => setPackageSearch(e.target.value)}
-                          placeholder="Tìm cơ sở, chủ sân, gói..."
-                          className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs font-semibold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
-                        />
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div className="relative w-full sm:w-72">
+                          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                          <input
+                            type="text"
+                            value={packageSearch}
+                            onChange={(e) => setPackageSearch(e.target.value)}
+                            placeholder="Tìm cơ sở, chủ sân, gói..."
+                            className={`w-full pl-8 pr-3 py-2 rounded-xl border text-xs font-semibold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOwnerEditModal({
+                            isNew: true,
+                            isNewFacility: false,
+                            isPartnerFlow: true,
+                            ma_co_so: '',
+                            ten_co_so_search: '',
+                            showFacilitySuggestions: false,
+                            ten_co_so_moi: '',
+                            dia_chi_co_so: '',
+                            tinh_thanh: 'Đồng Nai',
+                            ma_goi_dich_vu: '',
+                            so_thang: 1,
+                            ten_chu_san: '',
+                            ten_dang_nhap: '',
+                            email: '',
+                            so_dien_thoai: '',
+                            dia_chi: '',
+                            mat_khau: '',
+                            isSaving: false
+                          })}
+                          className="inline-flex items-center justify-center gap-1.5 self-start sm:self-auto px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow"
+                        >
+                          <Plus className="w-4 h-4" /> Thêm đối tác
+                        </button>
                       </div>
                     </div>
                     <div className="overflow-x-auto">
@@ -7103,7 +7919,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/40">
                           {filteredFacilities.length === 0 ? (
                             <tr><td colSpan={7} className="p-6 text-center text-slate-400">Không tìm thấy cơ sở đối tác nào.</td></tr>
-                          ) : filteredFacilities.map((cs) => {
+                          ) : filteredFacilities.map((cs, index) => {
                             const overQuota = cs.so_san_toi_da && Number(cs.so_san_hien_tai) >= Number(cs.so_san_toi_da);
                             return (
                               <tr key={cs.ma_co_so} className="hover:bg-emerald-500/5">
@@ -7114,6 +7930,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                 <td className="p-3">
                                   <div className="font-bold">{cs.ten_chu_san}</div>
                                   <div className="text-[11px] text-slate-400">{cs.sdt_chu_san || cs.email_chu_san || '—'}</div>
+                                  {Number(cs.tai_khoan_bi_vo_hieu_hoa) === 1 && <div className="text-[10px] font-black text-rose-500">TÀI KHOẢN ĐÃ VÔ HIỆU HÓA</div>}
                                 </td>
                                 <td className="p-3">
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-500 font-black text-[11px]">
@@ -7153,65 +7970,144 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                   </span>
                                 </td>
                                 <td className="p-3 text-right whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={() => setAssignCoSoPackageModal({
-                                      isOpen: true,
-                                      coSo: cs,
-                                      ma_goi_dich_vu: Number(cs.ma_goi_dich_vu || goiDichVuList[0]?.id || 1),
-                                      so_thang: 1,
-                                      gia_thuc_thu: '',
-                                      ghi_chu: ''
-                                    })}
-                                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer shadow"
+                                  <div
+                                    className="relative inline-block"
+                                    onMouseEnter={(event) => {
+                                      const trigger = event.currentTarget.querySelector<HTMLButtonElement>('button');
+                                      if (trigger) openPartnerActionsMenu(cs, trigger);
+                                    }}
+                                    onMouseLeave={closePartnerActionsMenuSoon}
                                   >
-                                    Cấp / Đổi gói
-                                  </button>
+                                    <button
+                                      type="button"
+                                      aria-label={`Thao tác cơ sở ${cs.ten_co_so}`}
+                                      aria-expanded={partnerActionsMenu?.ma_co_so === Number(cs.ma_co_so)}
+                                      onClick={(event) => openPartnerActionsMenu(cs, event.currentTarget)}
+                                      className={`p-2 rounded-lg border transition-colors ${isDarkMode ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}
+                                    >
+                                      <Menu className="w-4 h-4" />
+                                    </button>
+                                    {partnerActionsMenu?.ma_co_so === Number(cs.ma_co_so) && typeof document !== 'undefined' && createPortal(
+                                      <div
+                                        role="menu"
+                                        onMouseEnter={clearPartnerActionsCloseTimer}
+                                        onMouseLeave={closePartnerActionsMenuSoon}
+                                        style={{ top: partnerActionsMenu.top, left: partnerActionsMenu.left }}
+                                        className={`fixed z-[9999] flex min-w-48 flex-col rounded-xl border p-1.5 text-left shadow-2xl ${isDarkMode ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'}`}
+                                      >
+                                      {!cs.ma_chu_san || Number(cs.tai_khoan_bi_vo_hieu_hoa) === 1 ? (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            closePartnerActionsMenu();
+                                            setOwnerEditModal({
+                                              isNew: true,
+                                              ma_co_so: cs.ma_co_so,
+                                              ten_co_so: cs.ten_co_so,
+                                              ten_chu_san: '',
+                                              ten_dang_nhap: '',
+                                              email: '',
+                                              so_dien_thoai: cs.so_dien_thoai_chu_san || '',
+                                              dia_chi: cs.dia_chi || '',
+                                              mat_khau: '',
+                                              isSaving: false
+                                            });
+                                          }}
+                                          className="w-full px-3 py-2 rounded-lg text-xs font-bold text-left hover:bg-emerald-500/10"
+                                        >
+                                          {cs.ma_chu_san ? 'Cấp tài khoản chủ sân mới' : 'Cấp tài khoản chủ sân'}
+                                        </button>
+                                      ) : !Number(cs.tai_khoan_bi_vo_hieu_hoa) ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              closePartnerActionsMenu();
+                                              setOwnerEditModal({
+                                                ...cs,
+                                                ma_chu_san: cs.ma_chu_san,
+                                                ten_chu_san: cs.ten_chu_san,
+                                                ten_dang_nhap: cs.ten_dang_nhap_chu_san || '',
+                                                email: cs.email_chu_san || '',
+                                                so_dien_thoai: cs.sdt_chu_san || '',
+                                                dia_chi: cs.dia_chi_chu_san || '',
+                                                mat_khau: '',
+                                                isSaving: false
+                                              });
+                                            }}
+                                            className="w-full px-3 py-2 rounded-lg text-xs font-bold text-left hover:bg-blue-500/10"
+                                          >
+                                            Sửa tài khoản / đặt lại mật khẩu
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              closePartnerActionsMenu();
+                                              deleteOwnerAccount({
+                                                ma_chu_san: cs.ma_chu_san,
+                                                ten_chu_san: cs.ten_chu_san
+                                              });
+                                            }}
+                                            className={`w-full px-3 py-2 rounded-lg text-xs font-bold text-left hover:bg-rose-500/10 ${isDarkMode ? 'text-rose-300' : 'text-rose-600'}`}
+                                          >
+                                            Vô hiệu hóa tài khoản
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <div className={`px-3 py-2 text-xs font-bold ${isDarkMode ? 'text-slate-300' : 'text-slate-500'}`}>Tài khoản đã vô hiệu hóa</div>
+                                      )}
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          closePartnerActionsMenu();
+                                          setAssignCoSoPackageModal({
+                                            isOpen: true,
+                                            coSo: cs,
+                                            ma_goi_dich_vu: Number(cs.ma_goi_dich_vu || goiDichVuList[0]?.id || 1),
+                                            so_thang: 1,
+                                            gia_thuc_thu: '',
+                                            ghi_chu: ''
+                                          });
+                                        }}
+                                        className="w-full px-3 py-2 rounded-lg text-xs font-bold text-left hover:bg-amber-500/10"
+                                      >
+                                        Cấp / đổi gói
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          closePartnerActionsMenu();
+                                          deactivateFacility(cs);
+                                        }}
+                                        className={`w-full px-3 py-2 rounded-lg text-xs font-bold text-left hover:bg-rose-500/10 ${isDarkMode ? 'text-rose-300' : 'text-rose-600'}`}
+                                      >
+                                        Vô hiệu hóa cơ sở
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          closePartnerActionsMenu();
+                                          permanentlyDeleteFacility(cs);
+                                        }}
+                                        className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-rose-500/10 ${isDarkMode ? 'text-rose-300' : 'text-rose-600'}`}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                        Xóa vĩnh viễn
+                                      </button>
+                                      </div>,
+                                      document.body
+                                    )}
+                                  </div>
                                 </td>
                               </tr>
                             );
                           })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {/* 3. Lịch sử Cấp / Gia Hạn Gói Cơ Sở */}
-                  <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
-                    <div className="p-4 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between">
-                      <h3 className="text-sm font-black flex items-center gap-2">
-                        <Receipt className="w-4 h-4 text-cyan-400" />
-                        Lịch Sử Cấp / Gia Hạn Gói Phần Mềm ({adminPackageHistory.length})
-                      </h3>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className={`border-b ${isDarkMode ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
-                            <th className="p-3 font-black">Thời gian</th>
-                            <th className="p-3 font-black">Cơ sở sân</th>
-                            <th className="p-3 font-black">Gói áp dụng</th>
-                            <th className="p-3 font-black">Thời hạn</th>
-                            <th className="p-3 font-black">Số tiền thu</th>
-                            <th className="p-3 font-black">Ghi chú</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/40">
-                          {adminPackageHistory.length === 0 ? (
-                            <tr><td colSpan={6} className="p-6 text-center text-slate-400">Chưa có giao dịch cấp / gia hạn gói nào.</td></tr>
-                          ) : adminPackageHistory.map((h) => (
-                            <tr key={h.id} className="hover:bg-emerald-500/5">
-                              <td className="p-3 font-mono text-[11px]">{String(h.ngay_tao || '').substring(0, 16)}</td>
-                              <td className="p-3 font-bold">{h.ten_co_so}</td>
-                              <td className="p-3 font-black text-emerald-500">{h.ten_goi}</td>
-                              <td className="p-3">
-                                {Number(h.so_thang) === 0 ? 'Vĩnh viễn' : `${h.so_thang} tháng`}
-                                {h.den_ngay && <div className="text-[10px] text-slate-400">Đến: {String(h.den_ngay).substring(0, 10)}</div>}
-                              </td>
-                              <td className="p-3 font-black text-amber-500">{Number(h.so_tien || 0).toLocaleString('vi-VN')} đ</td>
-                              <td className="p-3 text-slate-400">{h.ghi_chu || '—'}</td>
-                            </tr>
-                          ))}
                         </tbody>
                       </table>
                     </div>
@@ -7222,17 +8118,31 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
                       <form
                         onSubmit={handleSaveGoiDichVu}
-                        className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/50 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                        className={`w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border p-6 shadow-2xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/50 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
                       >
                         <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 pb-3">
                           <h4 className="text-base font-black flex items-center gap-2">
-                            <Crown className="w-5 h-5 text-amber-500" /> Chỉnh Sửa {editGoiModal.data.ten_goi}
+                            <Crown className="w-5 h-5 text-amber-500" />
+                            {editGoiModal.isNew ? 'Thêm Gói Phần Mềm' : `Chỉnh Sửa ${editGoiModal.data.ten_goi}`}
                           </h4>
-                          <button type="button" onClick={() => setEditGoiModal({ isOpen: false, data: {} })} className="p-1 rounded-lg hover:bg-slate-200/20 cursor-pointer">
+                          <button type="button" onClick={() => setEditGoiModal({ isOpen: false, isNew: false, data: {} })} className="p-1 rounded-lg hover:bg-slate-200/20 cursor-pointer">
                             <X className="w-5 h-5" />
                           </button>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <label className="font-bold block mb-1">Mã gói *</label>
+                            <input
+                              type="text"
+                              required
+                              maxLength={30}
+                              pattern="[A-Za-z0-9_-]+"
+                              placeholder="Ví dụ: GOI_4_NANG_CAO"
+                              value={editGoiModal.data.ma_goi || ''}
+                              onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, ma_goi: e.target.value.toUpperCase() } }))}
+                              className={`w-full px-3 py-2 rounded-xl border outline-none uppercase ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </div>
                           <div>
                             <label className="font-bold block mb-1">Tên gói</label>
                             <input
@@ -7254,7 +8164,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
                             />
                           </div>
-                          <div>
+                          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
                             <label className="font-bold block mb-1">Số sân tối đa (để trống = ∞)</label>
                             <input
                               type="number"
@@ -7265,7 +8176,53 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
                             />
                           </div>
-                          <div className="flex flex-col justify-center gap-2 pt-2">
+                            <div>
+                              <label className="font-bold block mb-1">Thứ tự hiển thị</label>
+                              <input
+                                type="number"
+                                min={1}
+                                required
+                                value={editGoiModal.data.thu_tu ?? 1}
+                                onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, thu_tu: Number(e.target.value) } }))}
+                                className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                              />
+                            </div>
+                            <div className="flex flex-col justify-center gap-2 pt-2">
+                              <label className="flex items-center gap-2 font-bold cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Number(editGoiModal.data.trang_thai) === 1}
+                                  onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, trang_thai: e.target.checked ? 1 : 0 } }))}
+                                />
+                                Đang hoạt động
+                              </label>
+                              <label className="flex items-center gap-2 font-bold cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Number(editGoiModal.data.noi_bat) === 1}
+                                  onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, noi_bat: e.target.checked ? 1 : 0 } }))}
+                                />
+                                Gói nổi bật
+                              </label>
+                            </div>
+                          </div>
+                          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <label className="flex items-center gap-2 font-bold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Number(editGoiModal.data.co_dashboard_chu_san) === 1}
+                                onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, co_dashboard_chu_san: e.target.checked ? 1 : 0 } }))}
+                              />
+                              Mở Dashboard Chủ Sân
+                            </label>
+                            <label className="flex items-center gap-2 font-bold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Number(editGoiModal.data.co_bao_cao_doanh_thu) === 1}
+                                onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, co_bao_cao_doanh_thu: e.target.checked ? 1 : 0 } }))}
+                              />
+                              Mở báo cáo doanh thu
+                            </label>
                             <label className="flex items-center gap-2 font-bold cursor-pointer">
                               <input
                                 type="checkbox"
@@ -7283,23 +8240,66 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               Mở Kho Voucher & Khuyến mãi
                             </label>
                           </div>
-                        </div>
-                        <div className="text-xs">
-                          <label className="font-bold block mb-1">Mô tả ngắn</label>
+                          <div className="sm:col-span-2 text-xs">
+                            <label className="font-bold block mb-1">Mô tả ngắn</label>
                           <textarea
                             rows={2}
                             value={editGoiModal.data.mo_ta_ngan || ''}
                             onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, mo_ta_ngan: e.target.value } }))}
                             className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
                           />
+                          </div>
+                          <div className="sm:col-span-2 text-xs">
+                            <label className="font-bold block mb-1">Danh sách tính năng (mỗi dòng một tính năng)</label>
+                            <textarea
+                              rows={5}
+                              value={editGoiModal.data.features_text || ''}
+                              onChange={(e) => setEditGoiModal((p) => ({ ...p, data: { ...p.data, features_text: e.target.value } }))}
+                              className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </div>
                         </div>
                         <div className="flex justify-end gap-2 pt-2">
-                          <button type="button" onClick={() => setEditGoiModal({ isOpen: false, data: {} })} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-500/20 cursor-pointer">Hủy</button>
+                          <button type="button" onClick={() => setEditGoiModal({ isOpen: false, isNew: false, data: {} })} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-500/20 cursor-pointer">Hủy</button>
                           <button type="submit" disabled={editGoiModal.isSaving} className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">
-                            {editGoiModal.isSaving ? 'Đang lưu...' : 'Lưu Cấu Hình Gói'}
+                            {editGoiModal.isSaving ? 'Đang lưu...' : (editGoiModal.isNew ? 'Thêm Gói' : 'Lưu Thay Đổi')}
                           </button>
                         </div>
                       </form>
+                    </div>
+                  )}
+
+                  {deleteGoiModal.isOpen && (
+                    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                      <div className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-rose-900/50 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
+                        <div className="flex items-start gap-3">
+                          <div className="p-2 rounded-xl bg-rose-500/15 text-rose-500"><Trash2 className="w-5 h-5" /></div>
+                          <div>
+                            <h4 className="font-black">Xóa gói {deleteGoiModal.data?.ten_goi}?</h4>
+                            <p className="text-xs text-slate-400 mt-1">
+                              Gói sẽ ngừng được áp dụng mới. Các cơ sở đang dùng gói và lịch sử thanh toán vẫn được giữ nguyên.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={deleteGoiModal.isDeleting}
+                            onClick={() => setDeleteGoiModal({ isOpen: false, data: null, isDeleting: false })}
+                            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-500/20 disabled:opacity-50"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deleteGoiModal.isDeleting}
+                            onClick={handleDeleteGoiDichVu}
+                            className="px-4 py-2 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-50"
+                          >
+                            {deleteGoiModal.isDeleting ? 'Đang xóa...' : 'Xóa gói'}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -7336,9 +8336,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                               onChange={(e) => setAssignCoSoPackageModal((p) => ({ ...p, ma_goi_dich_vu: Number(e.target.value) }))}
                               className={`w-full px-3 py-2 rounded-xl border font-bold outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
                             >
-                              {goiDichVuList.map((g) => (
-                                <option key={g.id} value={g.id}>
-                                  {g.ten_goi} ({Number(g.gia_thang || 0).toLocaleString('vi-VN')}đ/tháng)
+                              {goiDichVuList
+                                .filter((g) => Number(g.trang_thai) === 1 || Number(g.id) === Number(assignCoSoPackageModal.ma_goi_dich_vu))
+                                .map((g) => (
+                                <option key={g.id} value={g.id} disabled={Number(g.trang_thai) !== 1}>
+                                  {g.ten_goi}{Number(g.trang_thai) === 1 ? '' : ' (Đã ngừng)'} ({Number(g.gia_thang || 0).toLocaleString('vi-VN')}đ/tháng)
                                 </option>
                               ))}
                             </select>
@@ -7396,6 +8398,213 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           >
                             {assignCoSoPackageModal.isSaving ? 'Đang xử lý...' : 'Xác Nhận Cấp Gói'}
                           </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                  {ownerEditModal && (
+                    <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          saveOwnerAccount();
+                        }}
+                        className={`w-full ${ownerEditModal.isPartnerFlow ? 'max-w-4xl max-h-[92vh] overflow-y-auto' : 'max-w-lg'} my-auto rounded-2xl border p-5 shadow-2xl ${isDarkMode ? 'bg-[#0b132b] border-blue-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <h3 className="text-lg font-black">
+                              {ownerEditModal.isPartnerFlow ? 'Thêm đối tác & cơ sở' : ownerEditModal.isNew ? 'Cấp tài khoản Chủ sân' : 'Sửa tài khoản Chủ sân'}
+                            </h3>
+                            <p className="text-xs text-slate-400 mt-1">
+                              {ownerEditModal.isPartnerFlow
+                                ? 'Chọn cơ sở đã có hoặc tạo mới; có thể gán gói ngay hoặc bổ sung sau.'
+                                : ownerEditModal.isNew
+                                  ? `Tài khoản sẽ được gắn với ${ownerEditModal.ten_co_so}.`
+                                  : 'Để trống mật khẩu mới nếu không muốn đổi.'}
+                            </p>
+                          </div>
+                          <button type="button" disabled={ownerEditModal.isSaving} onClick={() => setOwnerEditModal(null)} className="p-2 rounded-lg hover:bg-slate-700/50">
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className={ownerEditModal.isPartnerFlow ? 'grid grid-cols-1 md:grid-cols-2 gap-3 mt-4' : 'space-y-3 mt-4'}>
+                          {ownerEditModal.isPartnerFlow && !ownerEditModal.isNewFacility && (
+                            <div className={`md:col-span-2 grid grid-cols-1 md:grid-cols-[1fr_auto] items-end gap-3 rounded-xl border p-3 ${isDarkMode ? 'border-slate-700 bg-slate-900/50' : 'border-slate-200 bg-slate-50'}`}>
+                              <div className="block min-w-0 text-xs font-bold">
+                                <label htmlFor="partner-facility-search" className="mb-1.5 block">Chọn cơ sở đã có *</label>
+                                <div className="relative">
+                                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                  <input
+                                    id="partner-facility-search"
+                                    type="text"
+                                    role="combobox"
+                                    aria-autocomplete="list"
+                                    aria-expanded={Boolean(ownerEditModal.showFacilitySuggestions)}
+                                    aria-controls="partner-facility-suggestions"
+                                    autoComplete="off"
+                                    placeholder="Tìm hoặc chọn tên cơ sở..."
+                                    value={ownerEditModal.ten_co_so_search || ''}
+                                    onFocus={() => setOwnerEditModal((current: any) => ({ ...current, showFacilitySuggestions: true }))}
+                                    onBlur={() => setOwnerEditModal((current: any) => ({ ...current, showFacilitySuggestions: false }))}
+                                    onChange={(event) => setOwnerEditModal((current: any) => ({
+                                      ...current,
+                                      ma_co_so: '',
+                                      ten_co_so_search: event.target.value,
+                                      showFacilitySuggestions: true
+                                    }))}
+                                    className={`w-full rounded-xl border py-2.5 pl-10 pr-10 outline-none transition focus:ring-2 focus:ring-emerald-500/30 ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white placeholder:text-slate-500' : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'}`}
+                                  />
+                                  <ChevronDown className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-transform ${ownerEditModal.showFacilitySuggestions ? 'rotate-180' : ''}`} />
+                                  {ownerEditModal.showFacilitySuggestions && (
+                                    <div
+                                      id="partner-facility-suggestions"
+                                      role="listbox"
+                                      className={`absolute left-0 right-0 top-full z-[130] mt-2 max-h-56 overflow-y-auto rounded-xl border p-1.5 shadow-2xl ${isDarkMode ? 'border-slate-700 bg-slate-950' : 'border-slate-200 bg-white'}`}
+                                    >
+                                      {isLoadingPartnerFacilities ? (
+                                        <p className="px-3 py-2.5 text-xs font-medium text-slate-400">Đang tải danh sách cơ sở...</p>
+                                      ) : partnerFacilitiesLoadError ? (
+                                        <p className="px-3 py-2.5 text-xs font-medium text-rose-500">{partnerFacilitiesLoadError}</p>
+                                      ) : adminAvailablePartnerFacilities.length === 0 ? (
+                                        <p className="px-3 py-2.5 text-xs font-medium text-slate-400">Không có cơ sở phù hợp; hãy tạo cơ sở mới.</p>
+                                      ) : (() => {
+                                        const selectedFacilityId = Number(ownerEditModal.ma_co_so);
+                                        const searchText = selectedFacilityId ? '' : String(ownerEditModal.ten_co_so_search || '').trim().toLocaleLowerCase('vi');
+                                        const matchingFacilities = adminAvailablePartnerFacilities.filter((facility) =>
+                                          String(facility.ten_co_so || '').toLocaleLowerCase('vi').includes(searchText)
+                                        );
+                                        return matchingFacilities.length > 0 ? matchingFacilities.map((facility) => (
+                                          <button
+                                            key={facility.ma_co_so}
+                                            type="button"
+                                            role="option"
+                                            aria-selected={selectedFacilityId === Number(facility.ma_co_so)}
+                                            onMouseDown={(event) => event.preventDefault()}
+                                            onClick={() => setOwnerEditModal((current: any) => ({
+                                              ...current,
+                                              ma_co_so: String(facility.ma_co_so),
+                                              ten_co_so_search: facility.ten_co_so,
+                                              showFacilitySuggestions: false
+                                            }))}
+                                            className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition-colors ${selectedFacilityId === Number(facility.ma_co_so) ? 'bg-emerald-500/10 text-emerald-500' : isDarkMode ? 'text-slate-200 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100'}`}
+                                          >
+                                            <span className="truncate">{facility.ten_co_so}</span>
+                                            {selectedFacilityId === Number(facility.ma_co_so) && <Check className="h-4 w-4 shrink-0" />}
+                                          </button>
+                                        )) : (
+                                          <p className="px-3 py-2.5 text-xs font-medium text-slate-400">Không tìm thấy cơ sở phù hợp.</p>
+                                        );
+                                      })()}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setOwnerEditModal((current: any) => ({ ...current, isNewFacility: true }))}
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
+                              >
+                                <Plus className="w-4 h-4" /> Thêm cơ sở mới
+                              </button>
+                            </div>
+                          )}
+                          {ownerEditModal.isPartnerFlow && ownerEditModal.isNewFacility && (
+                            <div className={`md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-3 rounded-xl border p-3 ${isDarkMode ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-emerald-200 bg-emerald-50/50'}`}>
+                              <div className="md:col-span-3 flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-black uppercase tracking-wide text-emerald-500">Thông tin cơ sở mới</p>
+                                <button
+                                  type="button"
+                                  onClick={() => setOwnerEditModal((current: any) => ({ ...current, isNewFacility: false }))}
+                                  className="text-[11px] font-black text-emerald-500 hover:text-emerald-400"
+                                >
+                                  Chọn cơ sở đã có
+                                </button>
+                              </div>
+                              <label className="block text-xs font-bold space-y-1.5">
+                                <span>Tên cơ sở *</span>
+                                <input required maxLength={150} value={ownerEditModal.ten_co_so_moi || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, ten_co_so_moi: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                              </label>
+                              <label className="block text-xs font-bold space-y-1.5">
+                                <span>Địa chỉ cơ sở *</span>
+                                <input required maxLength={255} value={ownerEditModal.dia_chi_co_so || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, dia_chi_co_so: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                              </label>
+                              <label className="block text-xs font-bold space-y-1.5">
+                                <span>Tỉnh / Thành phố *</span>
+                                <input required maxLength={100} value={ownerEditModal.tinh_thanh || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, tinh_thanh: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                              </label>
+                            </div>
+                          )}
+                          {ownerEditModal.isPartnerFlow && (
+                            <div className={`md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border p-3 ${isDarkMode ? 'border-slate-700 bg-slate-900/50' : 'border-slate-200 bg-slate-50'}`}>
+                              <p className="sm:col-span-2 text-[11px] font-black uppercase tracking-wide text-blue-500">Gói phần mềm (không bắt buộc)</p>
+                              <label className="block text-xs font-bold space-y-1.5">
+                                <span>Gói ban đầu</span>
+                                <select
+                                  value={ownerEditModal.ma_goi_dich_vu || ''}
+                                  onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, ma_goi_dich_vu: event.target.value, so_thang: 1 }))}
+                                  className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                                >
+                                  <option value="">Không chọn gói</option>
+                                  {goiDichVuList.filter((item) => Number(item.trang_thai) === 1).map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                      {item.ten_goi} · {Number(item.gia_thang || 0).toLocaleString('vi-VN')} đ/tháng
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              {ownerEditModal.ma_goi_dich_vu ? (
+                                <label className="block text-xs font-bold space-y-1.5">
+                                  <span>Thời hạn gói</span>
+                                  <select
+                                    value={ownerEditModal.so_thang || 1}
+                                    onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, so_thang: Number(event.target.value) }))}
+                                    className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
+                                  >
+                                    {[1, 3, 6, 12].map((months) => <option key={months} value={months}>{months} tháng</option>)}
+                                  </select>
+                                </label>
+                              ) : (
+                                <p className="self-center text-[11px] text-slate-400">Có thể cấp gói sau trong menu thao tác cơ sở.</p>
+                              )}
+                              {ownerEditModal.ma_goi_dich_vu && (
+                                <p className="sm:col-span-2 text-[11px] text-slate-400">
+                                Tạm tính theo giá niêm yết: {(
+                                  Number(goiDichVuList.find((item) => Number(item.id) === Number(ownerEditModal.ma_goi_dich_vu))?.gia_thang || 0)
+                                  * Number(ownerEditModal.so_thang || 1)
+                                ).toLocaleString('vi-VN')} đ.
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          <label className="block text-xs font-bold space-y-1.5">
+                            <span>Họ tên *</span>
+                            <input required value={ownerEditModal.ten_chu_san || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, ten_chu_san: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                          </label>
+                          <label className="block text-xs font-bold space-y-1.5">
+                            <span>Tên đăng nhập *</span>
+                            <input required minLength={4} maxLength={100} pattern="[A-Za-z0-9._\x2d]{4,100}" value={ownerEditModal.ten_dang_nhap || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, ten_dang_nhap: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                          </label>
+                          <label className="block text-xs font-bold space-y-1.5">
+                            <span>Gmail / Email {ownerEditModal.isNew ? '*' : ''}</span>
+                            <input required={Boolean(ownerEditModal.isNew)} type="email" maxLength={255} value={ownerEditModal.email || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, email: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                          </label>
+                          <label className="block text-xs font-bold space-y-1.5">
+                            <span>Số điện thoại</span>
+                            <input maxLength={20} value={ownerEditModal.so_dien_thoai || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, so_dien_thoai: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                          </label>
+                          <label className="block text-xs font-bold space-y-1.5">
+                            <span>Địa chỉ</span>
+                            <input maxLength={255} value={ownerEditModal.dia_chi || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, dia_chi: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                          </label>
+                          <label className="block text-xs font-bold space-y-1.5">
+                            <span>{ownerEditModal.isNew ? 'Mật khẩu ban đầu *' : 'Mật khẩu mới'}</span>
+                            <input required={Boolean(ownerEditModal.isNew)} type="password" minLength={8} maxLength={72} autoComplete="new-password" value={ownerEditModal.mat_khau || ''} onChange={(event) => setOwnerEditModal((current: any) => ({ ...current, mat_khau: event.target.value }))} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`} />
+                          </label>
+                        </div>
+                        <div className={`flex justify-end gap-2 pt-3 ${ownerEditModal.isPartnerFlow ? 'border-t border-slate-200/20 mt-3' : ''}`}>
+                          <button type="button" disabled={ownerEditModal.isSaving} onClick={() => setOwnerEditModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-600/20 hover:bg-slate-600/30">Hủy</button>
+                          <button type="submit" disabled={ownerEditModal.isSaving} className="px-4 py-2 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50">{ownerEditModal.isSaving ? 'Đang lưu...' : ownerEditModal.isPartnerFlow ? 'Tạo đối tác' : ownerEditModal.isNew ? 'Cấp tài khoản' : 'Lưu tài khoản'}</button>
                         </div>
                       </form>
                     </div>
@@ -7481,6 +8690,55 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <div className="md:col-span-2">
                       <label className="block font-bold mb-1">Địa chỉ chi tiết *</label>
                       <input type="text" required value={coSoEditForm.dia_chi || ''} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, dia_chi: e.target.value })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
+                    </div>
+                    <div className={`md:col-span-2 p-4 rounded-2xl border ${isDarkMode ? 'bg-slate-950/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                      <label className="block font-bold mb-2">Ảnh đại diện cơ sở</label>
+                      <div className="flex flex-col sm:flex-row gap-3 items-start">
+                        <div className={`w-full sm:w-56 h-32 rounded-xl border overflow-hidden flex items-center justify-center ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+                          {coSoEditForm.hinh_anh ? (
+                            <img
+                              src={coSoEditForm.hinh_anh}
+                              alt={`Ảnh ${coSoEditForm.ten_co_so || 'cơ sở'}`}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center gap-1 text-slate-400">
+                              <ImageIcon className="w-6 h-6" />
+                              <span className="text-[11px]">Chưa có ảnh cơ sở</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <label className={`px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 cursor-pointer ${isUploadingCoSoImage ? 'opacity-60 pointer-events-none' : ''}`}>
+                            {isUploadingCoSoImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                            <span>{isUploadingCoSoImage ? 'Đang tải ảnh...' : 'Tải ảnh cơ sở lên'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              disabled={isUploadingCoSoImage}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) void handleUploadCoSoImage(file);
+                                e.currentTarget.value = '';
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                          {coSoEditForm.hinh_anh && (
+                            <button
+                              type="button"
+                              onClick={() => setCoSoEditForm({ ...coSoEditForm, hinh_anh: '' })}
+                              className="px-3 py-2 rounded-xl border border-rose-500/40 text-rose-500 hover:bg-rose-500/10 text-xs font-bold flex items-center gap-2"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                              Xóa ảnh
+                            </button>
+                          )}
+                          <p className="w-full text-[11px] text-slate-400">
+                            Ảnh được lưu riêng cho cơ sở đang chọn và cập nhật khi bạn lưu thông tin cơ sở.
+                          </p>
+                        </div>
+                      </div>
                     </div>
                     <div>
                       <label className="block font-bold mb-1">Quận / Huyện</label>
@@ -8000,23 +9258,25 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   </div>
                 )}
 
-                {/* 1. 3 THẺ CHỈ SỐ TỔNG QUAN (STAT CARDS) */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full mb-6">
+                {/* 1. THẺ CHỈ SỐ TỔNG QUAN */}
+                <div className={`grid grid-cols-1 md:grid-cols-2 ${portalMode === 'ADMIN' ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-4 w-full mb-6`}>
                   <div className={`w-full p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">DOANH THU HÔM NAY</span>
+                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+                        {portalMode === 'ADMIN' ? 'TỔNG PHÍ SÀN ĐÃ GHI NHẬN' : 'DOANH THU HÔM NAY'}
+                      </span>
                       <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300">
                         <DollarSign className="w-5 h-5 stroke-[2.5]" />
                       </div>
                     </div>
                     <h3 className="text-2xl xl:text-3xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight mt-3">
-                      {kpiStats.totalRevenue.toLocaleString('vi-VN')} <span className="text-base font-bold">đ</span>
+                      {(portalMode === 'ADMIN' ? Number(payoutOverview.summary.tong_phi_san || 0) : kpiStats.totalRevenue).toLocaleString('vi-VN')} <span className="text-base font-bold">đ</span>
                     </h3>
                   </div>
 
                   <div className={`w-full p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">TỔNG ĐƠN ĐẶT SÂN</span>
+                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">LƯỢT ĐẶT SÂN</span>
                       <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300">
                         <Flame className="w-5 h-5 stroke-[2.5]" />
                       </div>
@@ -8030,21 +9290,57 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   </div>
 
                   <div className={`w-full p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">SÂN ĐANG ĐÁ</span>
-                      <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300">
-                        <Activity className="w-5 h-5 stroke-[2.5]" />
+                    {portalMode === 'ADMIN' ? (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">DOANH THU GÓI PHẦN MỀM</span>
+                          <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center text-amber-800 dark:text-amber-300">
+                            <Crown className="w-5 h-5 stroke-[2.5]" />
+                          </div>
+                        </div>
+                        <h3 className="text-2xl xl:text-3xl font-black text-amber-600 dark:text-amber-400 tracking-tight mt-3">
+                          {recentPackageRevenue.toLocaleString('vi-VN')} <span className="text-base font-bold">đ</span>
+                        </h3>
+                        <div className="mt-2 text-xs font-bold text-slate-500 dark:text-slate-400">Cộng từ 50 giao dịch cấp/gia hạn gần nhất</div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">SÂN ĐANG ĐÁ</span>
+                          <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300">
+                            <Activity className="w-5 h-5 stroke-[2.5]" />
+                          </div>
+                        </div>
+                        <h3 className="text-2xl xl:text-3xl font-black text-amber-600 dark:text-amber-400 tracking-tight mt-3">
+                          {kpiStats.activeCourtsCount} <span className="text-base font-bold">Sân</span>
+                        </h3>
+                        <div className="mt-2 text-xs font-bold text-[#1e293b] dark:text-slate-300">
+                          <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded mr-1">
+                            Sẵn sàng: {Math.max(0, courtList.filter(c => c.trang_thai === 'SAN_SANG').length - kpiStats.activeCourtsCount)} sân
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {portalMode === 'ADMIN' && (
+                    <div className={`w-full p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">TỶ LỆ LẤP ĐẦY SÂN</span>
+                        <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-500/20 flex items-center justify-center text-sky-800 dark:text-sky-300">
+                          <Activity className="w-5 h-5 stroke-[2.5]" />
+                        </div>
+                      </div>
+                      <h3 className="text-2xl xl:text-3xl font-black text-sky-600 dark:text-sky-400 tracking-tight mt-3">
+                        {courtOccupancyRate === null ? '—' : `${courtOccupancyRate}%`}
+                      </h3>
+                      <div className="mt-2 text-xs font-bold text-slate-500 dark:text-slate-400">
+                        {courtOccupancyRate === null
+                          ? 'Chỉ tính tỷ lệ thời gian thực cho ngày hôm nay'
+                          : `${kpiStats.activeCourtsCount} sân đang thi đấu / ${courtList.length} sân`}
                       </div>
                     </div>
-                    <h3 className="text-2xl xl:text-3xl font-black text-amber-600 dark:text-amber-400 tracking-tight mt-3">
-                      {kpiStats.activeCourtsCount} <span className="text-base font-bold">Sân</span>
-                    </h3>
-                    <div className="mt-2 text-xs font-bold text-[#1e293b] dark:text-slate-300">
-                      <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded mr-1">
-                        Sẵn sàng: {Math.max(0, courtList.filter(c => c.trang_thai === 'SAN_SANG').length - kpiStats.activeCourtsCount)} sân
-                      </span>
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* =================================================================
@@ -13030,6 +14326,38 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             ))}
                           </select>
                         </div>
+                        {bookingModal.data.yeu_cau_dat_ho_id && (
+                          <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label className="block font-black uppercase mb-1">
+                              Họ tên khách hàng
+                              <input
+                                required
+                                value={bookingModal.data.ten_khach_hang || ''}
+                                onChange={(event) => setBookingModal((current) => ({
+                                  ...current,
+                                  data: { ...current.data, ten_khach_hang: event.target.value }
+                                }))}
+                                className={`mt-1 w-full p-2.5 rounded-xl border font-bold text-xs outline-none ${
+                                  isDarkMode ? 'bg-[#0b132b] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
+                                }`}
+                              />
+                            </label>
+                            <label className="block font-black uppercase mb-1">
+                              Số điện thoại khách hàng
+                              <input
+                                required
+                                value={bookingModal.data.so_dien_thoai || ''}
+                                onChange={(event) => setBookingModal((current) => ({
+                                  ...current,
+                                  data: { ...current.data, so_dien_thoai: event.target.value }
+                                }))}
+                                className={`mt-1 w-full p-2.5 rounded-xl border font-bold text-xs outline-none ${
+                                  isDarkMode ? 'bg-[#0b132b] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
+                                }`}
+                              />
+                            </label>
+                          </div>
+                        )}
                       </div>
 
                       {/* Thanh chọn nhanh tất cả sân bóng */}
@@ -15544,7 +16872,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           <div className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl transition-all scale-100 ${isDarkMode ? 'bg-[#0b132b] border-rose-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
             <div className="flex items-start gap-4 mb-4">
               <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0 text-rose-600 dark:text-rose-400">
-                <Trash2 className="w-6 h-6 stroke-[2.5]" />
+                {deleteConfirmModal.actionType === 'DEACTIVATE'
+                  ? <XCircle className="w-6 h-6 stroke-[2.5]" />
+                  : <Trash2 className="w-6 h-6 stroke-[2.5]" />}
               </div>
               <div className="flex-1">
                 <h3 className="font-black text-base text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -15560,10 +16890,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               <div className="p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 mb-5">
                 <div className="text-[11px] font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
                   <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>Dữ liệu bị xóa: <strong className="underline decoration-rose-400 underline-offset-2">{deleteConfirmModal.itemDescription}</strong></span>
+                  <span>{deleteConfirmModal.itemDescriptionLabel || 'Dữ liệu bị xóa:'} <strong className="underline decoration-rose-400 underline-offset-2">{deleteConfirmModal.itemDescription}</strong></span>
                 </div>
                 <div className="text-[10px] text-slate-700 dark:text-slate-400 font-medium mt-1 pl-5">
-                  Hành động này không thể hoàn tác sau khi thực hiện.
+                  {deleteConfirmModal.warningMessage || 'Hành động này không thể hoàn tác sau khi thực hiện.'}
                 </div>
               </div>
             )}
@@ -15585,7 +16915,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 }}
                 className="px-5 py-2.5 rounded-xl font-black text-xs bg-rose-600 hover:bg-rose-500 text-white cursor-pointer shadow-lg shadow-rose-600/30 flex items-center gap-1.5 transition-all"
               >
-                <Trash2 className="w-4 h-4 stroke-[2.5]" /> Xác Nhận Xóa
+                {deleteConfirmModal.actionType === 'DEACTIVATE'
+                  ? <XCircle className="w-4 h-4 stroke-[2.5]" />
+                  : <Trash2 className="w-4 h-4 stroke-[2.5]" />}
+                {deleteConfirmModal.confirmButtonLabel || 'Xác Nhận Xóa'}
               </button>
             </div>
           </div>

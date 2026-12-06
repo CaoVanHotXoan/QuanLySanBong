@@ -1,7 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from 'react';
-import { LocateFixed, RotateCcw } from 'lucide-react';
+import { LocateFixed, Map, RotateCcw, Satellite } from 'lucide-react';
+import type { TileLayer as LeafletTileLayer } from 'leaflet';
+
+type MapBaseLayer = 'DEFAULT' | 'SATELLITE';
+
+const MAP_TILE_URLS: Record<MapBaseLayer, string> = {
+  DEFAULT: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  SATELLITE: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+};
 
 export interface CoSoMapItem {
   id: number;
@@ -181,7 +189,12 @@ export default function VietnamMap({
   const maskPolygonRef = useRef<any>(null);
   const crispTilePaneRef = useRef<HTMLElement | null>(null);
   const blurredBasePaneRef = useRef<HTMLElement | null>(null);
+  const crispTileLayerRef = useRef<LeafletTileLayer | null>(null);
+  const blurredTileLayerRef = useRef<LeafletTileLayer | null>(null);
+  const baseLayerModeRef = useRef<MapBaseLayer>('DEFAULT');
+  const updateVietnamClipPathRef = useRef<(() => void) | null>(null);
   const [currentZoom, setCurrentZoom] = useState<number>(focusZoom);
+  const [baseLayerMode, setBaseLayerMode] = useState<MapBaseLayer>('DEFAULT');
   const lastFocusTriggerRef = useRef<number>(-1);
 
   // 1. Khởi tạo bản đồ Leaflet với 2 lớp nền:
@@ -232,14 +245,14 @@ export default function VietnamMap({
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
       // Lớp Tile làm mờ (nước ngoài & vùng biển ngoài đất liền)
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      blurredTileLayerRef.current = L.tileLayer(MAP_TILE_URLS[baseLayerModeRef.current], {
         pane: 'blurredBasePane',
         attribution: '',
         maxZoom: 19
       }).addTo(map);
 
       // Lớp Tile sắc nét (chỉ hiển thị trong đất liền Việt Nam)
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      crispTileLayerRef.current = L.tileLayer(MAP_TILE_URLS[baseLayerModeRef.current], {
         pane: 'vnCrispPane',
         attribution: '',
         maxZoom: 19
@@ -250,19 +263,24 @@ export default function VietnamMap({
         pane: 'vnMaskPane',
         stroke: false,
         fillColor: isDarkMode ? '#091526' : '#e2edf5',
-        fillOpacity: isDarkMode ? 0.42 : 0.36,
+        fillOpacity: baseLayerModeRef.current === 'SATELLITE' ? 0 : isDarkMode ? 0.42 : 0.36,
         interactive: false
       }).addTo(map);
 
       // Hàm cập nhật clip-path theo tọa độ pixel chuẩn trên vnCrispPane
       const updateVietnamClipPath = () => {
         if (!mapRef.current || !crispTilePaneRef.current) return;
+        if (baseLayerModeRef.current === 'SATELLITE') {
+          crispTilePaneRef.current.style.clipPath = 'none';
+          return;
+        }
         const pts = VIETNAM_MAINLAND_RING.map(([lat, lng]) => {
           const p = mapRef.current.latLngToLayerPoint([lat, lng]);
           return `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`;
         });
         crispTilePaneRef.current.style.clipPath = `polygon(${pts.join(', ')})`;
       };
+      updateVietnamClipPathRef.current = updateVietnamClipPath;
 
       markersLayerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
@@ -336,8 +354,23 @@ export default function VietnamMap({
         mapRef.current.remove();
         mapRef.current = null;
       }
+      crispTileLayerRef.current = null;
+      blurredTileLayerRef.current = null;
+      updateVietnamClipPathRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    baseLayerModeRef.current = baseLayerMode;
+    const tileUrl = MAP_TILE_URLS[baseLayerMode];
+    crispTileLayerRef.current?.setUrl(tileUrl);
+    blurredTileLayerRef.current?.setUrl(tileUrl);
+    updateVietnamClipPathRef.current?.();
+    maskPolygonRef.current?.setStyle({
+      fillColor: isDarkMode ? '#091526' : '#e2edf5',
+      fillOpacity: baseLayerMode === 'SATELLITE' ? 0 : isDarkMode ? 0.42 : 0.36
+    });
+  }, [baseLayerMode, isDarkMode]);
 
   // Cập nhật phong cách lớp làm mờ khi đổi Dark / Light Mode
   useEffect(() => {
@@ -346,13 +379,7 @@ export default function VietnamMap({
         ? 'blur(5px) grayscale(65%) brightness(0.55)'
         : 'blur(5px) grayscale(55%) brightness(1.02)';
     }
-    if (maskPolygonRef.current) {
-      maskPolygonRef.current.setStyle({
-        fillColor: isDarkMode ? '#091526' : '#e2edf5',
-        fillOpacity: isDarkMode ? 0.42 : 0.36
-      });
-    }
-  }, [isDarkMode]);
+  }, [isDarkMode, baseLayerMode]);
 
   // 2. Di chuyển mượt mà khi chọn Miền, Tỉnh, Cơ sở hoặc đặt lại Toàn quốc
   useEffect(() => {
@@ -559,6 +586,45 @@ export default function VietnamMap({
         className="w-full h-full z-0"
         style={{ background: isDarkMode ? '#091526' : '#dce8f0' }}
       />
+
+      <div className="absolute bottom-3 left-3 z-[1200] flex flex-col items-center gap-1 rounded-2xl border border-slate-300/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/95 md:bottom-24 md:left-[320px]">
+        <div className="flex items-center gap-1">
+          {([
+            { mode: 'DEFAULT', label: 'Mặc định', Icon: Map },
+            { mode: 'SATELLITE', label: 'Vệ tinh', Icon: Satellite }
+          ] as const).map(({ mode, label, Icon }) => {
+            const isSelected = baseLayerMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setBaseLayerMode(mode)}
+                aria-pressed={isSelected}
+                aria-label={`Chuyển sang bản đồ ${label.toLowerCase()}`}
+                className={`flex w-[4.5rem] flex-col items-center gap-1 rounded-xl p-1.5 text-[10px] font-extrabold transition-colors ${
+                  isSelected
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span className={`flex h-9 w-full items-center justify-center overflow-hidden rounded-lg border ${
+                  mode === 'SATELLITE'
+                    ? 'border-emerald-900/30 bg-[linear-gradient(135deg,#405c36_0%,#788b4d_42%,#9b8c5a_65%,#315c4d_100%)]'
+                    : 'border-slate-300 bg-[linear-gradient(145deg,#d9e8d2_0_34%,#f2eee2_35%_62%,#d1e5eb_63%)]'
+                }`}>
+                  <Icon className={`h-5 w-5 drop-shadow ${mode === 'SATELLITE' ? 'text-white' : 'text-blue-700'}`} />
+                </span>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        {baseLayerMode === 'SATELLITE' && (
+          <span className="max-w-40 text-center text-[8px] leading-tight text-slate-500 dark:text-slate-400">
+            Imagery © Esri, Maxar, Earthstar Geographics, GIS User Community
+          </span>
+        )}
+      </div>
 
       {/* Góc dưới trái: Chú giải + Cấp hiển thị hiện tại */}
       <div className={`hidden sm:flex items-center gap-3 absolute bottom-3 left-3 z-10 px-3 py-1.5 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-lg ${

@@ -32,6 +32,7 @@ import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { getSportIcon } from '@/components/VietnamMap';
+import FacilityDetailModal from '@/components/FacilityDetailModal';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:5000';
@@ -215,6 +216,7 @@ export default function DatSanPage() {
   const [childCourts, setChildCourts] = useState<SanConItem[]>([]);
   const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
   const [isMobileDetailModalOpen, setIsMobileDetailModalOpen] = useState<boolean>(false);
+  const [isFacilityDetailModalOpen, setIsFacilityDetailModalOpen] = useState<boolean>(false);
   const [dichVuList, setDichVuList] = useState<DichVuItem[]>([]);
 
   // Lịch & Đặt sân
@@ -599,7 +601,7 @@ export default function DatSanPage() {
   );
 
   // Lọc các khung giờ bắt đầu hợp lệ nằm trong thời gian hoạt động trong ngày (VD: 06:00 -> 21:00 thì hiển thị 06:00..20:00)
-  const visibleTimeSlots = useMemo(() => {
+  const facilityTimeSlots = useMemo(() => {
     return timeSlots.filter((s) => {
       const sMin = timeToMinutes(s.start, -1);
       const eMin = timeToMinutes(s.end, 9999);
@@ -652,6 +654,16 @@ export default function DatSanPage() {
     if (lockedSlots.includes(lockKey) && !myLockedSlotIds.includes(lockKey)) return 'LOCKED_OTHER';
     return 'AVAILABLE';
   }, [facilityOpenMin, facilityCloseMin, isSlotPast, rawBookings, selectedDate, cart, lockedSlots, myLockedSlotIds]);
+
+  const visibleTimeSlots = useMemo(() => {
+    if (!onlyEmptySlots) return facilityTimeSlots;
+    return facilityTimeSlots.filter((slot) =>
+      visibleCourts.some((san) => {
+        const status = getSlotStatus(san.id, slot.start, slot.end, san.trang_thai);
+        return status === 'AVAILABLE' || status === 'SELECTED';
+      })
+    );
+  }, [facilityTimeSlots, onlyEmptySlots, visibleCourts, getSlotStatus]);
 
   const redirectToLoginForBooking = () => {
     showToast('info', 'Vui lòng đăng nhập tài khoản để thực hiện đặt sân!');
@@ -1464,7 +1476,14 @@ export default function DatSanPage() {
               }`}>
                 <div className="min-w-0 flex items-center gap-2">
                   <span className={`w-2 h-2 rounded-full shrink-0 ${isSelectedOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  <h2 className="text-sm font-black truncate">{selectedCoSo.ten_co_so}</h2>
+                  <button
+                    type="button"
+                    onClick={() => setIsFacilityDetailModalOpen(true)}
+                    className="text-sm font-black truncate underline decoration-emerald-500/60 underline-offset-2 hover:text-emerald-400"
+                    aria-label={`Xem thông tin và đánh giá ${selectedCoSo.ten_co_so}`}
+                  >
+                    {selectedCoSo.ten_co_so}
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -1498,7 +1517,15 @@ export default function DatSanPage() {
                       </span>
                     )}
                   </div>
-                  <h2 className="hidden md:block text-xl sm:text-2xl font-black">{selectedCoSo.ten_co_so}</h2>
+                  <button
+                    type="button"
+                    onClick={() => setIsFacilityDetailModalOpen(true)}
+                    className="hidden md:inline-flex text-left text-xl sm:text-2xl font-black underline decoration-emerald-500/60 underline-offset-4 hover:text-emerald-400 transition-colors cursor-pointer"
+                    aria-label={`Xem thông tin và đánh giá ${selectedCoSo.ten_co_so}`}
+                    title="Xem thông tin và đánh giá cơ sở"
+                  >
+                    {selectedCoSo.ten_co_so}
+                  </button>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] md:text-xs text-slate-400">
                     <span className="flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5 md:w-4 md:h-4 text-rose-400 shrink-0" />
@@ -1644,7 +1671,13 @@ export default function DatSanPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/20">
-                        {visibleTimeSlots.map((slot) => (
+                        {onlyEmptySlots && visibleTimeSlots.length === 0 ? (
+                          <tr>
+                            <td colSpan={visibleCourts.length + 1} className="p-6 text-center text-xs font-semibold text-slate-400">
+                              Không còn ca trống trong khung giờ đang hiển thị.
+                            </td>
+                          </tr>
+                        ) : visibleTimeSlots.map((slot) => (
                           <tr key={slot.start} className="hover:bg-slate-500/5">
                             <td className={`hidden md:table-cell p-2.5 text-xs font-black sticky left-0 z-10 ${
                               isDarkMode ? 'bg-slate-950 text-blue-400' : 'bg-white text-blue-600'
@@ -2290,6 +2323,12 @@ export default function DatSanPage() {
       })()}
 
       <Footer />
+      <FacilityDetailModal
+        isOpen={isFacilityDetailModalOpen && Boolean(selectedCoSo?.id)}
+        coSoId={selectedCoSo?.id || null}
+        onClose={() => setIsFacilityDetailModalOpen(false)}
+        isDarkMode={isDarkMode}
+      />
     </div>
   );
 }

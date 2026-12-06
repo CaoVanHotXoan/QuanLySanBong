@@ -1,7 +1,7 @@
 "use strict";
 /**
  * =====================================================================
- * ROUTES QUẢN LÝ ĐÁNH GIÁ VÀ BÌNH LUẬN THEO SÂN BÓNG
+ * ROUTES QUẢN LÝ ĐÁNH GIÁ VÀ BÌNH LUẬN THEO CƠ SỞ
  * =====================================================================
  */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
@@ -39,15 +39,12 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
-const reviewController = __importStar(require("../controllers/reviewController"));
+const facilityReviewController = __importStar(require("../controllers/facilityReviewController"));
 const authMiddleware_1 = require("../middlewares/authMiddleware");
 const router = (0, express_1.Router)();
-// 1. Lấy chi tiết sân và toàn bộ bình luận & trả lời theo mã sân (Công khai)
-router.get('/san/:sanId', reviewController.layDanhGiaTheoSan);
-// 2. Thêm bình luận / đánh giá mới hoặc trả lời bình luận (Cần đăng nhập)
-router.post('/', authMiddleware_1.verifyToken, reviewController.themDanhGiaSan);
-// 3. Xóa bình luận / câu trả lời (Cần đăng nhập - Chính chủ hoặc Admin)
-router.delete('/:id', authMiddleware_1.verifyToken, reviewController.xoaDanhGiaSan);
-// 4. Chỉnh sửa bình luận / câu trả lời (Cần đăng nhập - Chính chủ hoặc Admin)
-router.put('/:id', authMiddleware_1.verifyToken, reviewController.suaDanhGiaSan);
+// Đánh giá theo cơ sở: đọc công khai, mọi thao tác ghi đều yêu cầu đăng nhập.
+router.get('/co-so/:coSoId', facilityReviewController.layDanhGiaTheoCoSo);
+router.post('/co-so', authMiddleware_1.verifyToken, facilityReviewController.themDanhGiaCoSo);
+router.delete('/co-so/:id', authMiddleware_1.verifyToken, facilityReviewController.xoaDanhGiaCoSo);
+router.put('/co-so/:id', authMiddleware_1.verifyToken, facilityReviewController.suaDanhGiaCoSo);
 exports.default = router;

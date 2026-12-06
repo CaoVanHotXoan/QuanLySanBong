@@ -66,9 +66,14 @@ router.delete('/yeu-cau-chu-san/:id', authMiddleware_1.verifyToken, (0, authMidd
 // Quản lý chủ sân dành cho Dashboard Admin
 router.get('/admin/thong-ke', coSoController.layThongKeSanAdmin);
 router.get('/admin/chu-san', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachChuSan);
+router.get('/admin/co-so-co-the-gan-chu-san', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layCoSoCoTheGanChuSanAdmin);
 router.get('/admin/goi-dich-vu', coSoController.layDanhSachCoSoGoiDichVu);
+router.post('/admin/doi-tac', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.taoDoiTacChuSanAdmin);
+router.post('/admin/co-so/:id/chu-san', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.taoTaiKhoanChuSanChoCoSo);
 router.put('/admin/chu-san/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.capNhatChuSan);
 router.delete('/admin/chu-san/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.voHieuHoaChuSan);
+router.delete('/admin/co-so/:id/vinh-vien', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.xoaVinhVienCoSoAdmin);
+router.delete('/admin/co-so/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.xoaCoSo);
 // Khách hàng đặt sân của Chủ Sân (/chusan-dashboard)
 router.get('/chu-san/khach-hang', coSoController.layKhachHangTheoChuSan);
 // Thống kê bản đồ 3 miền - 63 tỉnh thành - môn thể thao

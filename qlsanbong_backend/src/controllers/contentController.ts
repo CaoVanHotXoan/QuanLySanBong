@@ -3,6 +3,7 @@
  * CONTROLLER: NỘI DUNG TRANG WEB & QUẢN TRỊ (CMS CONTROLLER)
  * 100% SỬ DỤNG STORED PROCEDURES (SQL SERVER):
  * - Banner: sp_LayDanhSachBanner, sp_LayDanhSachBannerAdmin, sp_ThemBanner, sp_SuaBanner, sp_XoaBanner
+ * - Gói dịch vụ: sp_LayDanhSachGoiDichVu, sp_ThemGoiDichVu, sp_SuaGoiDichVu, sp_XoaGoiDichVu
  * - Tin Tức: sp_LayDanhSachLoaiTinTuc, sp_LayDanhSachLoaiTinTucAdmin, sp_ThemLoaiTinTuc, sp_SuaLoaiTinTuc, sp_XoaLoaiTinTuc
  * - Bài Viết: sp_LayDanhSachTinTuc, sp_LayDanhSachTinTucAdmin, sp_LayChiTietTinTuc, sp_ThemTinTuc, sp_SuaTinTuc, sp_XoaTinTuc
  * - About Us: sp_LayThongTinAboutUs, sp_CapNhatAboutUs
@@ -699,6 +700,80 @@ export const xoaBanner = async (req: AuthRequest, res: Response) => {
 // 6. NHÓM GÓI DỊCH VỤ PHẦN MỀM CHỦ SÂN (Goi_Dich_Vu)
 // =====================================================================
 
+type GoiDichVuPayload = {
+    ma_goi: string;
+    ten_goi: string;
+    mo_ta_ngan: string | null;
+    gia_thang: number;
+    so_san_toi_da: number | null;
+    co_dashboard_chu_san: number;
+    co_bao_cao_doanh_thu: number;
+    co_man_hinh_quay_pos: number;
+    co_voucher: number;
+    danh_sach_tinh_nang: string[];
+    noi_bat: number;
+    thu_tu: number;
+    trang_thai: number;
+};
+
+const normalizeGoiDichVuPayload = (body: unknown): GoiDichVuPayload => {
+    const data = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+    const toBit = (value: unknown, fallback = 0) =>
+        value === undefined || value === null || value === ''
+            ? fallback
+            : value === true || value === 1 || value === '1' ? 1 : 0;
+    const rawFeatures = data.danh_sach_tinh_nang;
+    let features: string[] = [];
+    if (Array.isArray(rawFeatures)) {
+        features = rawFeatures.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter(Boolean);
+    } else if (typeof rawFeatures === 'string' && rawFeatures.trim()) {
+        try {
+            const parsed: unknown = JSON.parse(rawFeatures);
+            features = Array.isArray(parsed)
+                ? parsed.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
+                : [];
+        } catch {
+            features = rawFeatures.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+        }
+    }
+
+    const rawLimit = data.so_san_toi_da;
+    const rawSortOrder = data.thu_tu;
+    return {
+        ma_goi: typeof data.ma_goi === 'string' ? data.ma_goi.trim().toUpperCase() : '',
+        ten_goi: typeof data.ten_goi === 'string' ? data.ten_goi.trim() : '',
+        mo_ta_ngan: typeof data.mo_ta_ngan === 'string' && data.mo_ta_ngan.trim() ? data.mo_ta_ngan.trim() : null,
+        gia_thang: Number(data.gia_thang),
+        so_san_toi_da: rawLimit === null || rawLimit === undefined || rawLimit === '' ? null : Number(rawLimit),
+        co_dashboard_chu_san: toBit(data.co_dashboard_chu_san, 1),
+        co_bao_cao_doanh_thu: toBit(data.co_bao_cao_doanh_thu, 1),
+        co_man_hinh_quay_pos: toBit(data.co_man_hinh_quay_pos),
+        co_voucher: toBit(data.co_voucher),
+        danh_sach_tinh_nang: features,
+        noi_bat: toBit(data.noi_bat),
+        thu_tu: rawSortOrder === undefined || rawSortOrder === null || rawSortOrder === '' ? 1 : Number(rawSortOrder),
+        trang_thai: toBit(data.trang_thai, 1)
+    };
+};
+
+const validateGoiDichVuPayload = (payload: GoiDichVuPayload): string | null => {
+    if (!/^[A-Z0-9_-]{1,30}$/.test(payload.ma_goi)) return 'Mã gói chỉ gồm chữ, số, dấu gạch dưới hoặc gạch ngang (tối đa 30 ký tự).';
+    if (!payload.ten_goi || payload.ten_goi.length > 120) return 'Tên gói là bắt buộc và tối đa 120 ký tự.';
+    if (payload.mo_ta_ngan && payload.mo_ta_ngan.length > 300) return 'Mô tả ngắn không được vượt quá 300 ký tự.';
+    if (!Number.isInteger(payload.gia_thang) || payload.gia_thang < 0) return 'Giá tháng phải là số nguyên không âm.';
+    if (payload.so_san_toi_da !== null && (!Number.isInteger(payload.so_san_toi_da) || payload.so_san_toi_da < 1)) {
+        return 'Số sân tối đa phải là số nguyên dương hoặc để trống để không giới hạn.';
+    }
+    if (!Number.isInteger(payload.thu_tu) || payload.thu_tu < 1) return 'Thứ tự hiển thị phải là số nguyên dương.';
+    return null;
+};
+
+const getGoiDichVuErrorNumber = (error: unknown) =>
+    error && typeof error === 'object' && 'number' in error ? error.number : undefined;
+
+const getGoiDichVuErrorMessage = (error: unknown, fallback: string) =>
+    error instanceof Error ? error.message : fallback;
+
 export const layDanhSachGoiDichVu = async (req: Request, res: Response) => {
     try {
         const showAll = req.query.all === '1' || req.query.all === 'true';
@@ -730,42 +805,103 @@ export const layDanhSachGoiDichVu = async (req: Request, res: Response) => {
     }
 };
 
+export const themGoiDichVu = async (req: AuthRequest, res: Response) => {
+    const payload = normalizeGoiDichVuPayload(req.body);
+    const validationError = validateGoiDichVuPayload(payload);
+    if (validationError) return res.status(400).json({ success: false, message: validationError });
+
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('ma_goi', sql.VarChar(30), payload.ma_goi)
+            .input('ten_goi', sql.NVarChar(120), payload.ten_goi)
+            .input('mo_ta_ngan', sql.NVarChar(300), payload.mo_ta_ngan)
+            .input('gia_thang', sql.Decimal(12, 0), payload.gia_thang)
+            .input('so_san_toi_da', sql.Int, payload.so_san_toi_da)
+            .input('co_dashboard_chu_san', sql.Bit, payload.co_dashboard_chu_san)
+            .input('co_bao_cao_doanh_thu', sql.Bit, payload.co_bao_cao_doanh_thu)
+            .input('co_man_hinh_quay_pos', sql.Bit, payload.co_man_hinh_quay_pos)
+            .input('co_voucher', sql.Bit, payload.co_voucher)
+            .input('danh_sach_tinh_nang', sql.NVarChar(sql.MAX), JSON.stringify(payload.danh_sach_tinh_nang))
+            .input('noi_bat', sql.Bit, payload.noi_bat)
+            .input('thu_tu', sql.Int, payload.thu_tu)
+            .input('trang_thai', sql.Bit, payload.trang_thai)
+            .execute('dbo.sp_ThemGoiDichVu');
+
+        memoryCache.delPrefix('goi_dich_vu_');
+        return res.status(201).json({ success: true, message: 'Thêm gói dịch vụ thành công!', data: result.recordset?.[0] || null });
+    } catch (error: unknown) {
+        const errorNumber = getGoiDichVuErrorNumber(error);
+        console.error('Lỗi sp_ThemGoiDichVu:', getGoiDichVuErrorMessage(error, 'Lỗi không xác định.'));
+        const statusCode = errorNumber === 50085 || errorNumber === 2601 || errorNumber === 2627 ? 409 : 500;
+        return res.status(statusCode).json({
+            success: false,
+            message: getGoiDichVuErrorMessage(error, 'Không thể thêm gói dịch vụ.')
+        });
+    }
+};
+
 export const capNhatGoiDichVu = async (req: AuthRequest, res: Response) => {
     try {
-        const id = parseInt(String(req.params.id), 10);
-        if (isNaN(id)) return res.status(400).json({ success: false, message: 'ID gói dịch vụ không hợp lệ!' });
-
-        const {
-            ten_goi, mo_ta_ngan, gia_thang, so_san_toi_da,
-            co_dashboard_chu_san, co_bao_cao_doanh_thu, co_man_hinh_quay_pos, co_voucher,
-            danh_sach_tinh_nang, noi_bat, thu_tu, trang_thai
-        } = req.body;
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: 'ID gói dịch vụ không hợp lệ!' });
+        const payload = normalizeGoiDichVuPayload(req.body);
+        const validationError = validateGoiDichVuPayload(payload);
+        if (validationError) return res.status(400).json({ success: false, message: validationError });
 
         const pool = await poolPromise;
-        const featuresJson = Array.isArray(danh_sach_tinh_nang)
-            ? JSON.stringify(danh_sach_tinh_nang)
-            : (danh_sach_tinh_nang || null);
-
         const result = await pool.request()
             .input('id', sql.Int, id)
-            .input('ten_goi', sql.NVarChar(120), ten_goi)
-            .input('mo_ta_ngan', sql.NVarChar(300), mo_ta_ngan || null)
-            .input('gia_thang', sql.Decimal(12, 0), Number(gia_thang) || 0)
-            .input('so_san_toi_da', sql.Int, so_san_toi_da ? Number(so_san_toi_da) : null)
-            .input('co_dashboard_chu_san', sql.Bit, co_dashboard_chu_san ? 1 : 0)
-            .input('co_bao_cao_doanh_thu', sql.Bit, co_bao_cao_doanh_thu ? 1 : 0)
-            .input('co_man_hinh_quay_pos', sql.Bit, co_man_hinh_quay_pos ? 1 : 0)
-            .input('co_voucher', sql.Bit, co_voucher ? 1 : 0)
-            .input('danh_sach_tinh_nang', sql.NVarChar(sql.MAX), featuresJson)
-            .input('noi_bat', sql.Bit, noi_bat ? 1 : 0)
-            .input('thu_tu', sql.Int, thu_tu ? Number(thu_tu) : 1)
-            .input('trang_thai', sql.Bit, trang_thai === undefined || trang_thai === true || Number(trang_thai) === 1 ? 1 : 0)
+            .input('ma_goi', sql.VarChar(30), payload.ma_goi)
+            .input('ten_goi', sql.NVarChar(120), payload.ten_goi)
+            .input('mo_ta_ngan', sql.NVarChar(300), payload.mo_ta_ngan)
+            .input('gia_thang', sql.Decimal(12, 0), payload.gia_thang)
+            .input('so_san_toi_da', sql.Int, payload.so_san_toi_da)
+            .input('co_dashboard_chu_san', sql.Bit, payload.co_dashboard_chu_san)
+            .input('co_bao_cao_doanh_thu', sql.Bit, payload.co_bao_cao_doanh_thu)
+            .input('co_man_hinh_quay_pos', sql.Bit, payload.co_man_hinh_quay_pos)
+            .input('co_voucher', sql.Bit, payload.co_voucher)
+            .input('danh_sach_tinh_nang', sql.NVarChar(sql.MAX), JSON.stringify(payload.danh_sach_tinh_nang))
+            .input('noi_bat', sql.Bit, payload.noi_bat)
+            .input('thu_tu', sql.Int, payload.thu_tu)
+            .input('trang_thai', sql.Bit, payload.trang_thai)
             .execute('dbo.sp_SuaGoiDichVu');
 
         memoryCache.delPrefix('goi_dich_vu_');
         return res.status(200).json({ success: true, message: 'Cập nhật gói dịch vụ thành công!', data: result.recordset?.[0] || null });
-    } catch (error: any) {
-        console.error('Lỗi sp_SuaGoiDichVu:', error.message);
-        return res.status(500).json({ success: false, message: error.message });
+    } catch (error: unknown) {
+        const errorNumber = getGoiDichVuErrorNumber(error);
+        console.error('Lỗi sp_SuaGoiDichVu:', getGoiDichVuErrorMessage(error, 'Lỗi không xác định.'));
+        const statusCode = errorNumber === 50085 || errorNumber === 2601 || errorNumber === 2627 ? 409 : 500;
+        return res.status(statusCode).json({
+            success: false,
+            message: getGoiDichVuErrorMessage(error, 'Không thể cập nhật gói dịch vụ.')
+        });
+    }
+};
+
+export const xoaGoiDichVu = async (req: AuthRequest, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: 'ID gói dịch vụ không hợp lệ!' });
+
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .execute('dbo.sp_XoaGoiDichVu');
+
+        memoryCache.delPrefix('goi_dich_vu_');
+        return res.status(200).json({
+            success: true,
+            message: 'Đã ngừng gói dịch vụ; dữ liệu gói và lịch sử liên quan được giữ lại.',
+            data: result.recordset?.[0] || null
+        });
+    } catch (error: unknown) {
+        console.error('Lỗi sp_XoaGoiDichVu:', getGoiDichVuErrorMessage(error, 'Lỗi không xác định.'));
+        const statusCode = getGoiDichVuErrorNumber(error) === 50080 ? 404 : 500;
+        return res.status(statusCode).json({
+            success: false,
+            message: getGoiDichVuErrorMessage(error, 'Không thể xóa gói dịch vụ.')
+        });
     }
 };

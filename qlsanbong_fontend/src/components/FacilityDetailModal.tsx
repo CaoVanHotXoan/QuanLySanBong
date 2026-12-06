@@ -7,24 +7,16 @@ import {
   Trash2,
   Edit2,
   Send,
-  Sparkles,
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
-  Calendar,
-  Zap,
-  Users,
-  MapPin,
-  Clock,
-  ArrowRight,
-  ShieldAlert,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
 
 interface ReviewItem {
   id: number;
-  ma_san: number;
+  ma_co_so: number;
   ma_nguoi_dung: number;
   binh_luan_cha_id: number | null;
   so_sao: number | null;
@@ -32,23 +24,27 @@ interface ReviewItem {
   ngay_tao: string;
   trang_thai: boolean;
   ho_ten: string;
-  email: string;
   anh_dai_dien: string | null;
   vai_tro: string;
   tra_loi_cho_ho_ten?: string | null;
   tra_loi?: ReviewItem[];
 }
 
-interface CourtStats {
-  ma_san: number;
-  ten_san: string;
+interface FacilityStats {
+  ma_co_so: number;
+  ten_co_so: string;
+  dia_chi: string;
+  quan_huyen?: string | null;
+  tinh_thanh?: string | null;
+  so_dien_thoai?: string | null;
   hinh_anh: string | null;
-  don_gia_phut: number;
-  trang_thai: string;
+  trang_thai: boolean;
+  gio_mo_cua?: string | null;
+  gio_dong_cua?: string | null;
   tien_ich?: string | null;
-  ma_loai_san: number;
-  ten_loai: string;
-  icon?: string | null;
+  mo_ta?: string | null;
+  loai_san_chinh?: string | null;
+  so_san_hoat_dong: number;
   diem_trung_binh: number;
   tong_danh_gia: number;
   sao_5: number;
@@ -58,39 +54,31 @@ interface CourtStats {
   sao_1: number;
 }
 
-interface CourtDetailModalProps {
+interface FacilityDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
-  sanId: number | null;
-  onBookNow?: (san: any, targetDate?: string, targetSlot?: any) => void;
+  coSoId: number | null;
   isDarkMode?: boolean;
+}
+
+interface ReviewUser {
+  id: number;
+  ho_ten?: string;
+  hoTen?: string;
+  vai_tro?: string;
+  MaVaiTro?: number;
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
-// Hàm helper lấy biểu tượng và màu sắc theo loại sân thi đấu (Hỗ trợ Custom URL ảnh/SVG hoặc Emoji)
-const getSportVisual = (courtData?: CourtStats | null) => {
-  const customIcon = (courtData?.icon || "").trim();
-  if (customIcon.startsWith("http://") || customIcon.startsWith("https://") || customIcon.startsWith("/") || customIcon.startsWith("data:image")) {
-    return {
-      icon: (
-        <img
-          src={customIcon}
-          alt={courtData?.ten_loai || "Icon"}
-          className="w-full h-full object-contain p-1"
-          onError={(e) => {
-            (e.currentTarget as HTMLElement).style.display = "none";
-          }}
-        />
-      ),
-      gradient: "from-slate-800 to-slate-900 text-white",
-      tagBg: "bg-emerald-500/15 border-emerald-500/30 text-emerald-400",
-    };
-  }
+const getErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
 
-  const loai = (courtData?.ten_loai || "").toLowerCase().replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-  const san = (courtData?.ten_san || "").toLowerCase().replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-  const text = `${loai} ${san}`;
+// Chọn biểu tượng hiển thị theo môn thể thao chính của cơ sở.
+const getSportVisual = (coSoData?: FacilityStats | null) => {
+  const loai = (coSoData?.loai_san_chinh || "").toLowerCase().replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const tenCoSo = (coSoData?.ten_co_so || "").toLowerCase().replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const text = `${loai} ${tenCoSo}`;
 
   if (text.includes("pickleball")) {
     return {
@@ -149,15 +137,14 @@ const getSportVisual = (courtData?: CourtStats | null) => {
   };
 };
 
-export default function CourtDetailModal({
+export default function FacilityDetailModal({
   isOpen,
   onClose,
-  sanId,
-  onBookNow,
+  coSoId,
   isDarkMode = true,
-}: CourtDetailModalProps) {
+}: FacilityDetailModalProps) {
   const [loading, setLoading] = useState<boolean>(true);
-  const [courtData, setCourtData] = useState<CourtStats | null>(null);
+  const [coSoData, setCoSoData] = useState<FacilityStats | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [totalReviewsCount, setTotalReviewsCount] = useState<number>(0);
 
@@ -165,7 +152,7 @@ export default function CourtDetailModal({
   const modalScrollRef = useRef<HTMLDivElement>(null);
 
   // Current logged in user
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [currentUser, setCurrentUser] = useState<ReviewUser | null>(null);
 
   // New review form states
   const [ratingInput, setRatingInput] = useState<number>(5);
@@ -226,33 +213,46 @@ export default function CourtDetailModal({
 
   // Sync current user from localStorage
   useEffect(() => {
-    try {
-      const savedAuth = localStorage.getItem("auth_user") || localStorage.getItem("soccer_current_user");
-      if (savedAuth) {
-        setCurrentUser(JSON.parse(savedAuth));
-      } else {
+    if (!isOpen) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const savedAuth = localStorage.getItem("auth_user") || localStorage.getItem("soccer_current_user");
+        setCurrentUser(savedAuth ? JSON.parse(savedAuth) as ReviewUser : null);
+      } catch {
         setCurrentUser(null);
       }
-    } catch {
-      setCurrentUser(null);
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
-  // Fetch court details and reviews (silent = true không hủy mount màn hình, giúp giữ nguyên vị trí cuộn)
-  const fetchCourtReviews = async (courtId: number, silent: boolean = false) => {
+  // Tải lại đánh giá mà không làm mất vị trí cuộn của modal.
+  const fetchFacilityReviews = async (facilityId: number, silent: boolean = false) => {
     try {
       if (!silent) {
         setLoading(true);
+        setCoSoData(null);
+        setReviews([]);
+        setReplyingToId(null);
+        setReplyInput("");
+        setFeedbackMsg({ type: "", text: "" });
+        setExpandedCommentIds({});
       }
-      const res = await fetch(`${API_BASE_URL}/reviews/san/${courtId}`);
+      const res = await fetch(`${API_BASE_URL}/reviews/co-so/${facilityId}`);
       const json = await res.json();
       if (json.success && json.data) {
-        setCourtData(json.data.san);
+        setCoSoData(json.data.co_so);
         setReviews(json.data.danh_sach || []);
         setTotalReviewsCount(json.data.tong_binh_luan || 0);
+      } else {
+        setFeedbackMsg({ type: "error", text: json.message || "Không thể tải thông tin cơ sở." });
       }
     } catch (err) {
-      console.error("Lỗi tải chi tiết sân & đánh giá:", err);
+      console.error("Lỗi tải chi tiết cơ sở & đánh giá:", err);
+      setFeedbackMsg({ type: "error", text: "Không thể kết nối để tải thông tin cơ sở." });
     } finally {
       if (!silent) {
         setLoading(false);
@@ -261,16 +261,12 @@ export default function CourtDetailModal({
   };
 
   useEffect(() => {
-    if (isOpen && sanId) {
-      fetchCourtReviews(sanId);
-      setReplyingToId(null);
-      setReplyInput("");
-      setFeedbackMsg({ type: "", text: "" });
-      setExpandedCommentIds({});
+    if (isOpen && coSoId) {
+      void Promise.resolve().then(() => fetchFacilityReviews(coSoId));
     }
-  }, [isOpen, sanId]);
+  }, [isOpen, coSoId]);
 
-  if (!isOpen || !sanId) return null;
+  if (!isOpen || !coSoId) return null;
 
   // Handle submit main review
   const handleSubmitReview = async (e: React.FormEvent) => {
@@ -294,17 +290,16 @@ export default function CourtDetailModal({
 
     try {
       const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
-      const res = await fetch(`${API_BASE_URL}/reviews`, {
+      const res = await fetch(`${API_BASE_URL}/reviews/co-so`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          ma_san: sanId,
+          ma_co_so: coSoId,
           so_sao: ratingInput,
           noi_dung: commentInput.trim(),
-          ma_nguoi_dung: currentUser.id,
         }),
       });
 
@@ -313,15 +308,15 @@ export default function CourtDetailModal({
         setFeedbackMsg({ type: "success", text: "🎉 Cảm ơn bạn đã gửi đánh giá!" });
         setCommentInput("");
         setRatingInput(5);
-        await fetchCourtReviews(sanId, true);
+        await fetchFacilityReviews(coSoId, true);
         if (modalScrollRef.current && savedScroll !== undefined) {
           modalScrollRef.current.scrollTop = savedScroll;
         }
       } else {
         setFeedbackMsg({ type: "error", text: json.message || "Gửi đánh giá thất bại!" });
       }
-    } catch (err: any) {
-      setFeedbackMsg({ type: "error", text: err.message || "Lỗi kết nối máy chủ!" });
+    } catch (err) {
+      setFeedbackMsg({ type: "error", text: getErrorMessage(err, "Lỗi kết nối máy chủ!") });
     } finally {
       setIsSubmitting(false);
     }
@@ -344,17 +339,16 @@ export default function CourtDetailModal({
 
     try {
       const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
-      const res = await fetch(`${API_BASE_URL}/reviews`, {
+      const res = await fetch(`${API_BASE_URL}/reviews/co-so`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          ma_san: sanId,
+          ma_co_so: coSoId,
           binh_luan_cha_id: parentId,
           noi_dung: replyInput.trim(),
-          ma_nguoi_dung: currentUser.id,
         }),
       });
 
@@ -370,15 +364,15 @@ export default function CourtDetailModal({
           [parentId]: true,
           ...(rootId ? { [rootId]: true } : {}),
         }));
-        await fetchCourtReviews(sanId, true);
+        await fetchFacilityReviews(coSoId, true);
         if (modalScrollRef.current && savedScroll !== undefined) {
           modalScrollRef.current.scrollTop = savedScroll;
         }
       } else {
         setFeedbackMsg({ type: "error", text: json.message || "Không thể gửi câu trả lời!" });
       }
-    } catch (err: any) {
-      setFeedbackMsg({ type: "error", text: "Lỗi khi gửi câu trả lời: " + err.message });
+    } catch (err) {
+      setFeedbackMsg({ type: "error", text: "Lỗi khi gửi câu trả lời: " + getErrorMessage(err, "Lỗi kết nối máy chủ!") });
     } finally {
       setIsSubmittingReply(false);
     }
@@ -425,14 +419,13 @@ export default function CourtDetailModal({
 
     try {
       const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
-      const res = await fetch(`${API_BASE_URL}/reviews/${commentId}`, {
+      const res = await fetch(`${API_BASE_URL}/reviews/co-so/${commentId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          ma_nguoi_dung: currentUser?.id,
           noi_dung: editContentInput.trim(),
           so_sao: isReply ? null : editRatingInput,
         }),
@@ -443,8 +436,8 @@ export default function CourtDetailModal({
         setFeedbackMsg({ type: "success", text: "🎉 Đã cập nhật bình luận thành công!" });
         setEditingCommentId(null);
         setEditContentInput("");
-        if (sanId) {
-          await fetchCourtReviews(sanId, true);
+        if (coSoId) {
+          await fetchFacilityReviews(coSoId, true);
           if (modalScrollRef.current && savedScroll !== undefined) {
             modalScrollRef.current.scrollTop = savedScroll;
           }
@@ -452,8 +445,8 @@ export default function CourtDetailModal({
       } else {
         setFeedbackMsg({ type: "error", text: json.message || "Không thể cập nhật bình luận!" });
       }
-    } catch (err: any) {
-      setFeedbackMsg({ type: "error", text: "Lỗi khi cập nhật bình luận: " + err.message });
+    } catch (err) {
+      setFeedbackMsg({ type: "error", text: "Lỗi khi cập nhật bình luận: " + getErrorMessage(err, "Lỗi kết nối máy chủ!") });
     } finally {
       setIsSubmittingEdit(false);
     }
@@ -473,22 +466,19 @@ export default function CourtDetailModal({
 
     try {
       const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
-      const res = await fetch(`${API_BASE_URL}/reviews/${commentToDelete}`, {
+      const res = await fetch(`${API_BASE_URL}/reviews/co-so/${commentToDelete}`, {
         method: "DELETE",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          ma_nguoi_dung: currentUser?.id,
-        }),
       });
 
       const json = await res.json();
       if (json.success) {
         setFeedbackMsg({ type: "success", text: "🎉 Đã xóa bình luận thành công!" });
-        if (sanId) {
-          await fetchCourtReviews(sanId, true);
+        if (coSoId) {
+          await fetchFacilityReviews(coSoId, true);
           if (modalScrollRef.current && savedScroll !== undefined) {
             modalScrollRef.current.scrollTop = savedScroll;
           }
@@ -496,8 +486,8 @@ export default function CourtDetailModal({
       } else {
         setFeedbackMsg({ type: "error", text: json.message || "Không thể xóa bình luận!" });
       }
-    } catch (err: any) {
-      setFeedbackMsg({ type: "error", text: "Lỗi khi xóa bình luận: " + err.message });
+    } catch (err) {
+      setFeedbackMsg({ type: "error", text: "Lỗi khi xóa bình luận: " + getErrorMessage(err, "Lỗi kết nối máy chủ!") });
     } finally {
       setIsDeletingComment(false);
       setCommentToDelete(null);
@@ -526,57 +516,18 @@ export default function CourtDetailModal({
     }
   };
 
-  // Default court banner if not present
-  const courtImage =
-    courtData?.hinh_anh ||
+  const facilityImage =
+    coSoData?.hinh_anh ||
     "https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&w=1000&q=80";
-
-  const hourlyPrice = (courtData?.don_gia_phut || 300) * 60;
-
-  const getCourtAmenities = (typeName?: string) => {
-    const lower = (typeName || "").toLowerCase();
-    if (lower.includes("bóng rổ") || lower.includes("basketball")) {
-      return [
-        "Mặt sân bóng rổ tiêu chuẩn thi đấu, chống trơn trượt",
-        "Hệ thống đèn LED cao áp chuẩn thi đấu ban đêm",
-        "Khán đài mini, phòng thay đồ, bãi xe ô tô/xe máy miễn phí",
-        "Có sẵn bóng rổ thi đấu, nước uống và bảng điểm",
-      ];
-    }
-    if (lower.includes("cầu lông") || lower.includes("badminton")) {
-      return [
-        "Thảm sàn Taraflex chuyên dụng êm ái, bám chân",
-        "Hệ thống đèn chống lóa đạt chuẩn thi đấu",
-        "Khán đài mini, phòng thay đồ, bãi xe ô tô/xe máy miễn phí",
-        "Có sẵn vợt, quả cầu lông và nước uống phục vụ",
-      ];
-    }
-    if (lower.includes("quần vợt") || lower.includes("tennis") || lower.includes("pickleball")) {
-      return [
-        "Mặt sân cứng tiêu chuẩn quốc tế, độ nảy bóng chuẩn",
-        "Hệ thống đèn LED cao áp chiếu sáng phủ đều sân",
-        "Khu vực nghỉ ngơi có mái che, bãi xe miễn phí",
-        "Có sẵn bóng thi đấu, nước uống giải khát",
-      ];
-    }
-    return [
-      "Mặt cỏ nhân tạo FIFA 2 sao êm ái, chống trơn trượt",
-      "Hệ thống đèn LED cao áp chuẩn thi đấu ban đêm",
-      "Khán đài mini, phòng thay đồ, bãi xe ô tô/xe máy miễn phí",
-      "Có sẵn bóng thi đấu, nước uống và áo tập",
-    ];
-  };
-
-  // Trích xuất danh sách tiện ích từ CSDL thật hoặc fallback thông minh
-  const parseAmenities = (rawTienIch?: string | null, typeName?: string): string[] => {
+  const parseAmenities = (rawTienIch?: string | null): string[] => {
     if (rawTienIch && typeof rawTienIch === "string" && rawTienIch.trim()) {
       const trimmed = rawTienIch.trim();
       // Parse JSON array nếu CSDL lưu dạng mảng chuỗi
       if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
         try {
-          const parsed = JSON.parse(trimmed);
+          const parsed: unknown = JSON.parse(trimmed);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.map((item: any) => String(item).trim()).filter(Boolean);
+            return parsed.map((item: unknown) => String(item).trim()).filter(Boolean);
           }
         } catch {}
       }
@@ -592,10 +543,10 @@ export default function CourtDetailModal({
       }
       return [trimmed];
     }
-    return getCourtAmenities(typeName);
+    return [];
   };
 
-  const courtAmenities = parseAmenities(courtData?.tien_ich, courtData?.ten_loai);
+  const facilityAmenities = parseAmenities(coSoData?.tien_ich);
 
   // Hàm hiển thị bình luận hoặc câu trả lời đệ quy nhiều lớp
   const renderCommentNode = (item: ReviewItem, depth: number = 0) => {
@@ -696,7 +647,7 @@ export default function CourtDetailModal({
                     }`}
                   >
                     <ShieldCheck className="w-2.5 h-2.5" />
-                    <span>{isRoot ? "Quản trị viên" : "BQL Sân bóng"}</span>
+                    <span>{isRoot ? "Quản trị viên" : "BQL Cơ sở"}</span>
                   </span>
                 ) : (
                   <span
@@ -1022,7 +973,7 @@ export default function CourtDetailModal({
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {(() => {
-              const visual = getSportVisual(courtData);
+              const visual = getSportVisual(coSoData);
               return (
                 <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr ${visual.gradient} flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 border border-white/20 select-none`}>
                   <span>{visual.icon}</span>
@@ -1033,19 +984,19 @@ export default function CourtDetailModal({
               <h2 className={`text-sm sm:text-base font-black truncate leading-tight flex items-center gap-2 ${
                 isDarkMode ? "text-white" : "text-slate-900"
               }`}>
-                <span>{courtData?.ten_san || "Chi Tiết Sân Bóng"}</span>
-                {courtData && (
+                <span>{coSoData?.ten_co_so || "Chi Tiết Cơ Sở"}</span>
+                {coSoData && (
                   <span className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
                     isDarkMode
                       ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
                       : "bg-emerald-50 border-emerald-200 text-emerald-700"
                   }`}>
-                    {courtData.ten_loai}
+                    {coSoData.loai_san_chinh || "Đa môn"}
                   </span>
                 )}
               </h2>
               <p className={`text-[11px] truncate ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
-                Xem hình ảnh, tiện ích, bảng giá và nhận xét từ người chơi
+                Thông tin cơ sở, tiện ích và đánh giá từ người chơi
               </p>
             </div>
           </div>
@@ -1075,92 +1026,71 @@ export default function CourtDetailModal({
             <div className="py-16 text-center space-y-3">
               <div className="w-10 h-10 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
               <p className={`text-xs font-semibold ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
-                Đang tải chi tiết và đánh giá sân...
+                Đang tải thông tin cơ sở và đánh giá...
+              </p>
+            </div>
+          ) : !coSoData ? (
+            <div className="py-16 text-center space-y-3">
+              <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
+              <p className={`text-sm font-semibold ${isDarkMode ? "text-slate-300" : "text-slate-700"}`}>
+                {feedbackMsg.text || "Không tìm thấy cơ sở."}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* CỘT TRÁI (COL-SPAN-5): THÔNG TIN SÂN, BẢNG GIÁ, TIỆN ÍCH & NÚT ĐẶT SÂN */}
+              {/* CỘT TRÁI: THÔNG TIN CƠ SỞ */}
               <div className="lg:col-span-5 flex flex-col gap-3.5">
-                {/* ẢNH THỰC TẾ SÂN DẠNG NGANG LANDSCAPE */}
                 <div className={`w-full aspect-[16/10] relative rounded-2xl overflow-hidden border group shadow-md shrink-0 ${
                   isDarkMode ? "border-slate-800" : "border-slate-200"
                 }`}>
                   <img
-                    src={courtImage}
-                    alt={courtData?.ten_san}
+                    src={facilityImage}
+                    alt={coSoData.ten_co_so}
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent flex flex-col justify-between p-3.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase shadow-sm ${
-                        courtData?.trang_thai === "SAN_SANG"
+                        Boolean(coSoData.trang_thai)
                           ? "bg-emerald-500 text-slate-950"
                           : "bg-amber-500 text-slate-950"
                       }`}>
-                        {courtData?.trang_thai === "SAN_SANG" ? "Sẵn sàng thi đấu" : "Đang bảo trì"}
+                        {Boolean(coSoData.trang_thai) ? "Đang hoạt động" : "Ngừng hoạt động"}
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-950/80 text-white backdrop-blur-sm border border-slate-700">
-                        {courtData?.ten_loai}
+                        {coSoData.loai_san_chinh || "Đa môn"}
                       </span>
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5 mb-1">
                         <div className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-sm text-amber-400 border border-amber-400/30 text-[11px] font-black">
                           <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                          <span>{courtData?.diem_trung_binh ? Number(courtData.diem_trung_binh).toFixed(1) : "5.0"}</span>
+                          <span>{Number(coSoData.diem_trung_binh || 0).toFixed(1)}</span>
                         </div>
                         <span className="text-[11px] text-slate-300 font-medium drop-shadow">
-                          ({courtData?.tong_danh_gia || 0} đánh giá)
+                          ({coSoData.tong_danh_gia || 0} đánh giá)
                         </span>
                       </div>
                       <h3 className="text-lg sm:text-xl font-black text-white drop-shadow-md">
-                        {courtData?.ten_san}
+                        {coSoData.ten_co_so}
                       </h3>
                     </div>
                   </div>
                 </div>
 
-                {/* BẢNG GIÁ THUÊ SÂN */}
                 <div className={`p-3.5 rounded-2xl border ${
-                  isDarkMode ? "bg-slate-950/60 border-slate-800" : "bg-emerald-50/50 border-emerald-100"
+                  isDarkMode ? "bg-slate-950/60 border-slate-800" : "bg-white border-slate-200"
                 }`}>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className={`text-[11px] font-bold uppercase tracking-wider ${
-                      isDarkMode ? "text-slate-400" : "text-slate-600"
-                    }`}>
-                      Bảng giá thuê sân
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
-                      Giá niêm yết
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className={`p-2.5 rounded-xl border ${
-                      isDarkMode ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200"
-                    }`}>
-                      <p className={`text-[10px] font-medium ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
-                        Theo giờ (60 phút)
-                      </p>
-                      <p className={`text-base sm:text-lg font-black mt-0.5 ${
-                        isDarkMode ? "text-emerald-400" : "text-emerald-600"
-                      }`}>
-                        {hourlyPrice.toLocaleString("vi-VN")} đ
-                      </p>
-                    </div>
-                    <div className={`p-2.5 rounded-xl border ${
-                      isDarkMode ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200"
-                    }`}>
-                      <p className={`text-[10px] font-medium ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
-                        Theo ca (30 phút)
-                      </p>
-                      <p className={`text-base sm:text-lg font-black mt-0.5 ${
-                        isDarkMode ? "text-teal-400" : "text-teal-600"
-                      }`}>
-                        {(hourlyPrice / 2).toLocaleString("vi-VN")} đ
-                      </p>
-                    </div>
-                  </div>
+                  <h3 className={`text-[11px] font-bold uppercase tracking-wider mb-2 ${isDarkMode ? "text-slate-400" : "text-slate-600"}`}>
+                    Thông tin cơ sở
+                  </h3>
+                  <dl className={`space-y-2 text-xs ${isDarkMode ? "text-slate-300" : "text-slate-700"}`}>
+                    <div><dt className="inline font-bold">Địa chỉ: </dt><dd className="inline">{[coSoData.dia_chi, coSoData.quan_huyen, coSoData.tinh_thanh].filter(Boolean).join(", ")}</dd></div>
+                    <div><dt className="inline font-bold">Giờ hoạt động: </dt><dd className="inline">{coSoData.gio_mo_cua || "06:00"} – {coSoData.gio_dong_cua || "23:00"}</dd></div>
+                    {coSoData.so_dien_thoai && <div><dt className="inline font-bold">Điện thoại: </dt><dd className="inline">{coSoData.so_dien_thoai}</dd></div>}
+                    <div><dt className="inline font-bold">Sân đang hoạt động: </dt><dd className="inline">{coSoData.so_san_hoat_dong || 0}</dd></div>
+                  </dl>
+                  {coSoData.mo_ta && <p className={`text-xs mt-3 whitespace-pre-line ${isDarkMode ? "text-slate-400" : "text-slate-600"}`}>{coSoData.mo_ta}</p>}
                 </div>
 
                 {/* TIỆN ÍCH & ĐẶC QUYỀN SÂN (DỮ LIỆU THẬT TỪ CSDL) */}
@@ -1171,18 +1101,11 @@ export default function CourtDetailModal({
                     <span className={`text-[11px] font-bold uppercase tracking-wider block ${
                       isDarkMode ? "text-slate-400" : "text-slate-600"
                     }`}>
-                      Tiện ích & Đặc quyền sân
-                    </span>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      isDarkMode
-                        ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                        : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    }`}>
-                      Chuẩn cơ sở vật chất
+                      Tiện ích cơ sở
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {courtAmenities.map((amenity, idx) => (
+                  {facilityAmenities.length > 0 ? <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {facilityAmenities.map((amenity, idx) => (
                       <div key={idx} className="flex items-start gap-1.5 text-xs">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                         <span className={`text-[11px] font-medium leading-snug break-words ${
@@ -1192,24 +1115,9 @@ export default function CourtDetailModal({
                         </span>
                       </div>
                     ))}
-                  </div>
+                  </div> : <p className="text-xs text-slate-500">Cơ sở chưa cập nhật tiện ích.</p>}
                 </div>
 
-                {/* NÚT ĐẶT SÂN NGAY */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onBookNow && courtData) {
-                      onBookNow(courtData);
-                    }
-                    onClose();
-                  }}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-95"
-                >
-                  <Zap className="w-4 h-4 fill-current" />
-                  <span>Chọn Giờ & Đặt Sân Này Ngay</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
               </div>
 
               {/* CỘT PHẢI (COL-SPAN-7): ĐÁNH GIÁ, FORM GỬI & DANH SÁCH BÌNH LUẬN */}
@@ -1226,13 +1134,13 @@ export default function CourtDetailModal({
                       isDarkMode ? "border-slate-800" : "border-slate-200"
                     }`}>
                       <span className="text-3xl sm:text-4xl font-black text-amber-500 leading-none">
-                        {courtData?.diem_trung_binh ? Number(courtData.diem_trung_binh).toFixed(1) : "5.0"}
+                        {Number(coSoData.diem_trung_binh || 0).toFixed(1)}
                       </span>
                       <div className="flex items-center gap-0.5 my-1.5">
                         {[1, 2, 3, 4, 5].map((s) => (
                           <Star
                             key={s}
-                            className={`w-3.5 h-3.5 ${s <= Math.round(courtData?.diem_trung_binh || 5)
+                            className={`w-3.5 h-3.5 ${s <= Math.round(coSoData.diem_trung_binh || 0)
                                 ? "text-amber-400 fill-amber-400"
                                 : isDarkMode ? "text-slate-700" : "text-slate-300"
                               }`}
@@ -1240,16 +1148,16 @@ export default function CourtDetailModal({
                         ))}
                       </div>
                       <span className={`text-[11px] ${isDarkMode ? "text-slate-400" : "text-slate-600"}`}>
-                        Dựa trên <strong>{courtData?.tong_danh_gia || 0}</strong> lượt đánh giá
+                        Dựa trên <strong>{coSoData.tong_danh_gia || 0}</strong> lượt đánh giá
                       </span>
                     </div>
 
                     {/* THANH PHÂN PHỐI SỐ SAO */}
                     <div className="col-span-8 space-y-1 pl-1">
                       {[5, 4, 3, 2, 1].map((starNum) => {
-                        const count = (courtData as any)?.[`sao_${starNum}`] || 0;
-                        const total = courtData?.tong_danh_gia || 1;
-                        const pct = Math.round((count / total) * 100);
+                        const count = Number(coSoData[`sao_${starNum}` as keyof FacilityStats] || 0);
+                        const total = Number(coSoData.tong_danh_gia || 0);
+                        const pct = total ? Math.round((count / total) * 100) : 0;
                         return (
                           <div key={starNum} className={`flex items-center gap-2 text-[11px] ${
                             isDarkMode ? "text-slate-400" : "text-slate-600"
@@ -1291,11 +1199,6 @@ export default function CourtDetailModal({
                       <MessageSquare className="w-3.5 h-3.5 text-emerald-500" />
                       <span>Viết Đánh Giá Của Bạn</span>
                     </h4>
-                    {currentUser && (
-                      <span className={`text-[11px] ${isDarkMode ? "text-slate-400" : "text-slate-600"}`}>
-                        Đang đánh giá với tên: <strong className={isDarkMode ? "text-emerald-400" : "text-emerald-700"}>{currentUser.ho_ten || currentUser.hoTen}</strong>
-                      </span>
-                    )}
                   </div>
 
                   {feedbackMsg.text && (
@@ -1359,7 +1262,7 @@ export default function CourtDetailModal({
                           rows={2}
                           value={commentInput}
                           onChange={(e) => setCommentInput(e.target.value)}
-                          placeholder="Chia sẻ trải nghiệm thi đấu tại sân này (mặt sân, đèn chiếu sáng, dịch vụ hỗ trợ...)"
+                          placeholder="Chia sẻ trải nghiệm tại cơ sở này (chất lượng sân, dịch vụ, tiện ích...)"
                           className={`w-full px-3 py-2 rounded-xl text-xs placeholder-slate-400 focus:outline-none focus:border-emerald-500 transition-colors border ${
                             isDarkMode
                               ? "bg-slate-900 border-slate-700 text-white"
@@ -1392,7 +1295,7 @@ export default function CourtDetailModal({
                         : "bg-slate-50 border-slate-200 text-slate-600"
                     }`}>
                       <p className="text-xs">
-                        Bạn cần đăng nhập tài khoản để có thể chấm điểm và gửi bình luận đánh giá cho sân này.
+                        Bạn cần đăng nhập tài khoản để chấm điểm và gửi bình luận đánh giá cơ sở.
                       </p>
                       <span className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
                         isDarkMode
@@ -1430,7 +1333,7 @@ export default function CourtDetailModal({
                       <MessageSquare className={`w-6 h-6 mx-auto mb-1.5 ${
                         isDarkMode ? "text-slate-700" : "text-slate-300"
                       }`} />
-                      <p>Chưa có bình luận nào cho sân này. Hãy là người đầu tiên đánh giá!</p>
+                      <p>Chưa có đánh giá nào cho cơ sở này. Hãy là người đầu tiên đánh giá!</p>
                     </div>
                   ) : (
                     <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">

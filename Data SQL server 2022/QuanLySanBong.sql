@@ -31,6 +31,7 @@ GO
 IF OBJECT_ID('Lich_Su_Dung_Voucher', 'U') IS NOT NULL DROP TABLE Lich_Su_Dung_Voucher;
 IF OBJECT_ID('Thong_Bao', 'U') IS NOT NULL DROP TABLE Thong_Bao;
 IF OBJECT_ID('Lich_Su_Doi_San', 'U') IS NOT NULL DROP TABLE Lich_Su_Doi_San;
+IF OBJECT_ID('Danh_Gia_Co_So', 'U') IS NOT NULL DROP TABLE Danh_Gia_Co_So;
 IF OBJECT_ID('Danh_Gia_San', 'U') IS NOT NULL DROP TABLE Danh_Gia_San;
 IF OBJECT_ID('Don_Thanh_Toan_Goi_Dich_Vu', 'U') IS NOT NULL DROP TABLE Don_Thanh_Toan_Goi_Dich_Vu;
 IF OBJECT_ID('Lich_Su_Cap_Goi_Co_So', 'U') IS NOT NULL DROP TABLE Lich_Su_Cap_Goi_Co_So;
@@ -598,6 +599,23 @@ CREATE TABLE Danh_Gia_San (
 );
 GO
 
+-- 3.19a. Bảng Danh_Gia_Co_So (Đánh giá và trả lời bình luận theo cơ sở)
+CREATE TABLE Danh_Gia_Co_So (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    ma_co_so INT NOT NULL,
+    ma_nguoi_dung INT NOT NULL,
+    binh_luan_cha_id INT NULL,
+    so_sao INT NULL CHECK (so_sao BETWEEN 1 AND 5),
+    noi_dung NVARCHAR(1000) NOT NULL,
+    ngay_tao DATETIME DEFAULT GETDATE(),
+    trang_thai BIT DEFAULT 1,
+    ma_danh_gia_san_cu INT NULL,
+    FOREIGN KEY (ma_co_so) REFERENCES Co_So(id),
+    FOREIGN KEY (ma_nguoi_dung) REFERENCES Nguoi_Dung(id) ON DELETE CASCADE,
+    FOREIGN KEY (binh_luan_cha_id) REFERENCES Danh_Gia_Co_So(id)
+);
+GO
+
 -- 3.20. Bảng Lich_Su_Doi_San (Ghi nhận lịch sử đổi sân & xử lý chênh lệch thanh toán)
 CREATE TABLE Lich_Su_Doi_San (
     id INT IDENTITY(1,1) PRIMARY KEY,
@@ -703,6 +721,9 @@ CREATE NONCLUSTERED INDEX IX_XacThucOTP_IP_NgayTao ON Xac_Thuc_OTP(ip_gui, ngay_
 CREATE NONCLUSTERED INDEX IX_DanhGiaSan_MaSan_TrangThai ON Danh_Gia_San(ma_san, trang_thai) INCLUDE (so_sao, ngay_tao);
 CREATE NONCLUSTERED INDEX IX_LichSuDoiSan_MaDonDat ON Lich_Su_Doi_San(ma_don_dat);
 CREATE NONCLUSTERED INDEX IX_DanhGiaSan_BinhLuanCha ON Danh_Gia_San(binh_luan_cha_id);
+CREATE NONCLUSTERED INDEX IX_DanhGiaCoSo_MaCoSo_TrangThai ON Danh_Gia_Co_So(ma_co_so, trang_thai) INCLUDE (so_sao, ngay_tao);
+CREATE NONCLUSTERED INDEX IX_DanhGiaCoSo_BinhLuanCha ON Danh_Gia_Co_So(binh_luan_cha_id);
+CREATE UNIQUE NONCLUSTERED INDEX UX_DanhGiaCoSo_MaDanhGiaSanCu ON Danh_Gia_Co_So(ma_danh_gia_san_cu) WHERE ma_danh_gia_san_cu IS NOT NULL;
 GO
 
 -- =====================================================================

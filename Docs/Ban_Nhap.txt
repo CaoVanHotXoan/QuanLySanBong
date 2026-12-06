@@ -68,6 +68,7 @@ File ThuTuc.sql thì chứa toàn bộ procedure
 Nếu có thay đổi csdl thì cũng nạp qua bên sql server luôn
 
 
+
 Khi đê
 Và deploy fontend trên vercel không bị lỗi
 

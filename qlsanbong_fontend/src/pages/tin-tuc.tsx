@@ -37,52 +37,14 @@ export default function TinTucPage() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [newsList, setNewsList] = useState<TinTucItem[]>([]);
   const [isListLoading, setIsListLoading] = useState<boolean>(true);
+  const [listError, setListError] = useState<string | null>(null);
 
   // Detail state
   const [article, setArticle] = useState<TinTucItem | null>(null);
   const [relatedArticles, setRelatedArticles] = useState<TinTucItem[]>([]);
   const [isDetailLoading, setIsDetailLoading] = useState<boolean>(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
-
-  // Fallback default news
-  const defaultNews: TinTucItem[] = [
-    {
-      id: 1,
-      ma_loai_tin: 1,
-      ten_loai: 'Sự kiện & Giải đấu',
-      tieu_de: 'Khởi tranh Giải Bóng Đá Tứ Hùng Sport247 Cup 2026',
-      tom_tat: 'Giải đấu thường niên quy tụ 16 đội bóng phong trào hàng đầu khu vực với tổng giải thưởng lên tới 50 triệu đồng.',
-      noi_dung: `Sport247 chính thức công bố thể lệ và danh sách đăng ký giải bóng đá Tứ Hùng mùa xuân 2026.\n\nGiải đấu quy tụ 16 đội bóng phong trào xuất sắc nhất trên địa bàn Biên Hòa và các khu vực lân cận. Các đội sẽ thi đấu theo thể thức loại trực tiếp kết hợp vòng bảng để tìm ra nhà vô địch nhận cúp và phần thưởng 50.000.000 VNĐ.\n\nĐặc quyền dành cho các đội tham gia:\n- Được cấp miễn phí trang phục thi đấu cao cấp mang thương hiệu Sport247.\n- Miễn phí toàn bộ nước uống điện giải trong suốt thời gian thi đấu.\n- Toàn bộ các trận đấu được truyền thông, quay phát trực tiếp với bình luận viên chuyên nghiệp.\n\nHãy nhanh tay đăng ký đội bóng của bạn tại quầy lễ tân trung tâm hoặc liên hệ Hotline: 0816344504!`,
-      hinh_anh: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1200&q=80',
-      luot_xem: 128,
-      ngay_dang: new Date().toISOString(),
-      trang_thai: 1
-    },
-    {
-      id: 2,
-      ma_loai_tin: 2,
-      ten_loai: 'Kinh nghiệm & Kỹ thuật',
-      tieu_de: 'Bí quyết chọn giày đá bóng sân cỏ nhân tạo chuẩn xác nhất',
-      tom_tat: 'Hướng dẫn chi tiết cách chọn form giày, đế TF phù hợp để hạn chế tối đa chấn thương lật cổ chân và tối ưu tốc độ.',
-      noi_dung: 'Mặt sân cỏ nhân tạo có đặc thù độ bám và độ lún khác với sân cỏ tự nhiên. Khi thi đấu trên sân cỏ nhân tạo mini 5 người hoặc 7 người, lựa chọn đúng loại giày đinh TF (Turf) cao su sẽ giúp bạn có những pha bứt tốc tự tin và bảo vệ cổ chân tốt nhất.',
-      hinh_anh: 'https://images.unsplash.com/photo-1511886929837-354d827aae26?auto=format&fit=crop&w=1200&q=80',
-      luot_xem: 89,
-      ngay_dang: new Date(Date.now() - 86400000 * 2).toISOString(),
-      trang_thai: 1
-    },
-    {
-      id: 3,
-      ma_loai_tin: 3,
-      ten_loai: 'Khuyến mãi & Ưu đãi',
-      tieu_de: 'Ưu Đãi Vàng Giờ Vàng: Giảm 20% Cho Khung Giờ Sáng Sớm & Đêm Muộn',
-      tom_tat: 'Áp dụng cho tất cả các khách hàng đặt sân trực tuyến qua hệ thống Sport247 vào các khung giờ từ 06:00 - 08:00 và sau 21:30.',
-      noi_dung: 'Nhằm khuyến khích tinh thần rèn luyện thể thao nâng cao sức khỏe, Sport247 tung chương trình ưu đãi cực khủng giảm ngay 20% tổng tiền sân khi đặt online.',
-      hinh_anh: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1200&q=80',
-      luot_xem: 256,
-      ngay_dang: new Date(Date.now() - 86400000 * 5).toISOString(),
-      trang_thai: 1
-    }
-  ];
 
   // Fetch list data
   useEffect(() => {
@@ -100,19 +62,14 @@ export default function TinTucPage() {
 
   const fetchListData = async () => {
     setIsListLoading(true);
+    setListError(null);
     try {
       // 1. Fetch categories
       const loaiRes = await contentService.getLoaiTin();
-      if (loaiRes?.success && loaiRes.data?.length > 0) {
-        setLoaiTinList(loaiRes.data);
-      } else {
-        setLoaiTinList([
-          { id: 1, ten_loai: 'Sự kiện & Giải đấu', trang_thai: 1 },
-          { id: 2, ten_loai: 'Kinh nghiệm & Kỹ thuật', trang_thai: 1 },
-          { id: 3, ten_loai: 'Khuyến mãi & Ưu đãi', trang_thai: 1 },
-          { id: 4, ten_loai: 'Thông báo nội bộ', trang_thai: 1 }
-        ]);
+      if (!loaiRes?.success || !Array.isArray(loaiRes.data)) {
+        throw new Error('Không thể tải danh mục tin tức từ cơ sở dữ liệu.');
       }
+      setLoaiTinList(loaiRes.data);
 
       // 2. Fetch news
       const newsRes = await contentService.getTinTucList({
@@ -120,28 +77,15 @@ export default function TinTucPage() {
         tu_khoa: searchQuery || undefined,
       });
 
-      if (newsRes?.success && newsRes.data?.length > 0) {
-        setNewsList(newsRes.data);
-      } else {
-        let filtered = defaultNews;
-        if (selectedLoaiId) {
-          filtered = filtered.filter((n) => n.ma_loai_tin === selectedLoaiId);
-        }
-        if (searchQuery) {
-          filtered = filtered.filter((n) =>
-            n.tieu_de.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (n.tom_tat && n.tom_tat.toLowerCase().includes(searchQuery.toLowerCase()))
-          );
-        }
-        setNewsList(filtered);
+      if (!newsRes?.success || !Array.isArray(newsRes.data)) {
+        throw new Error('Không thể tải bài viết từ cơ sở dữ liệu.');
       }
+      setNewsList(newsRes.data);
     } catch (error) {
       console.warn('Lỗi lấy dữ liệu tin tức:', error);
-      let filtered = defaultNews;
-      if (selectedLoaiId) {
-        filtered = filtered.filter((n) => n.ma_loai_tin === selectedLoaiId);
-      }
-      setNewsList(filtered);
+      setLoaiTinList([]);
+      setNewsList([]);
+      setListError('Không thể tải tin tức từ cơ sở dữ liệu. Vui lòng thử lại sau.');
     } finally {
       setIsListLoading(false);
     }
@@ -149,27 +93,30 @@ export default function TinTucPage() {
 
   const fetchArticleDetail = async (artId: string) => {
     setIsDetailLoading(true);
+    setDetailError(null);
+    setArticle(null);
+    setRelatedArticles([]);
     try {
       const res = await contentService.getTinTucDetail(artId);
       if (res?.success && res.data) {
         setArticle(res.data);
       } else {
-        const found = defaultNews.find((n) => String(n.id) === String(artId)) || defaultNews[0];
-        setArticle(found);
+        throw new Error('Không tìm thấy bài viết trong cơ sở dữ liệu.');
       }
 
-      // Fetch related news
-      const relatedRes = await contentService.getTinTucList({ limit: 4 });
-      if (relatedRes?.success && relatedRes.data) {
-        setRelatedArticles(relatedRes.data.filter((a) => String(a.id) !== String(artId)));
-      } else {
-        setRelatedArticles(defaultNews.filter((a) => String(a.id) !== String(artId)));
+      try {
+        const relatedRes = await contentService.getTinTucList({ limit: 4 });
+        if (relatedRes?.success && Array.isArray(relatedRes.data)) {
+          setRelatedArticles(relatedRes.data.filter((a) => String(a.id) !== String(artId)));
+        }
+      } catch (error) {
+        console.warn('Lỗi tải bài viết liên quan:', error);
       }
     } catch (error) {
       console.warn('Lỗi tải bài viết:', error);
-      const found = defaultNews.find((n) => String(n.id) === String(artId)) || defaultNews[0];
-      setArticle(found);
-      setRelatedArticles(defaultNews.filter((a) => String(a.id) !== String(artId)));
+      setArticle(null);
+      setRelatedArticles([]);
+      setDetailError('Không thể tải bài viết từ cơ sở dữ liệu. Vui lòng thử lại sau.');
     } finally {
       setIsDetailLoading(false);
     }
@@ -259,7 +206,10 @@ export default function TinTucPage() {
             </div>
           ) : !article ? (
             <div className="text-center py-20">
-              <h2 className="text-2xl font-bold">Không tìm thấy bài viết</h2>
+              <h2 className="text-2xl font-bold">
+                {detailError ? 'Không thể tải bài viết' : 'Không tìm thấy bài viết'}
+              </h2>
+              {detailError && <p className="mt-2 text-sm text-rose-500">{detailError}</p>}
               <button 
                 onClick={() => router.push('/tin-tuc')}
                 className="mt-4 inline-block text-emerald-500 hover:underline cursor-pointer font-bold"
@@ -273,10 +223,12 @@ export default function TinTucPage() {
             }`}>
               {/* Header bài viết */}
               <div className={`mb-6 border-b pb-6 ${isDarkMode ? 'border-slate-800/60' : 'border-slate-200'}`}>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 mb-4">
-                  <Tag className="w-3.5 h-3.5" />
-                  {article.ten_loai || 'Tin tức'}
-                </div>
+                {article.ten_loai && (
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 mb-4">
+                    <Tag className="w-3.5 h-3.5" />
+                    {article.ten_loai}
+                  </div>
+                )}
 
                 <h1 className="text-2xl sm:text-4xl font-black leading-tight mb-4">
                   {article.tieu_de}
@@ -343,16 +295,18 @@ export default function TinTucPage() {
                         : 'bg-white border-slate-200 hover:border-emerald-400'
                     }`}
                   >
-                    <div className="h-40 rounded-xl overflow-hidden mb-3 bg-slate-950 flex items-center justify-center">
-                      <img
-                        src={getOptimizedImageUrl(item.hinh_anh || 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=600&q=80', 500)}
-                        alt={item.tieu_de}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-contain hover:scale-105 transition-transform duration-300"
-                      />
-                    </div>
-                    <div className="text-[11px] text-emerald-400 font-bold mb-1">{item.ten_loai || 'Tin tức'}</div>
+                    {item.hinh_anh && (
+                      <div className="h-40 rounded-xl overflow-hidden mb-3 bg-slate-950 flex items-center justify-center">
+                        <img
+                          src={getOptimizedImageUrl(item.hinh_anh, 500)}
+                          alt={item.tieu_de}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-contain hover:scale-105 transition-transform duration-300"
+                        />
+                      </div>
+                    )}
+                    {item.ten_loai && <div className="text-[11px] text-emerald-400 font-bold mb-1">{item.ten_loai}</div>}
                     <h4 className="font-bold text-xs line-clamp-2 hover:text-emerald-400 transition-colors">
                       {item.tieu_de}
                     </h4>
@@ -435,8 +389,12 @@ export default function TinTucPage() {
           ) : newsList.length === 0 ? (
             <div className={`p-12 text-center rounded-2xl border ${isDarkMode ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
               <Sparkles className="w-10 h-10 text-emerald-500 mx-auto mb-3" />
-              <h3 className="text-lg font-bold">Không tìm thấy bài viết nào</h3>
-              <p className={`text-sm mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>Vui lòng thử chọn chuyên mục khác hoặc từ khóa tìm kiếm mới.</p>
+              <h3 className="text-lg font-bold">
+                {listError ? 'Không thể tải tin tức' : 'Chưa có bài viết nào'}
+              </h3>
+              <p className={`text-sm mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
+                {listError || 'Cơ sở dữ liệu hiện chưa có bài viết phù hợp.'}
+              </p>
             </div>
           ) : (
             <div className="space-y-12">
@@ -447,21 +405,25 @@ export default function TinTucPage() {
                   isDarkMode ? 'bg-slate-900/80 border-slate-800 hover:border-emerald-500/40' : 'bg-white border-slate-200 hover:border-emerald-400'
                 }`}>
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-0">
+                  {featuredArticle.hinh_anh && (
                     <div className="lg:col-span-7 relative h-64 sm:h-80 md:h-96 overflow-hidden bg-slate-950 flex items-center justify-center">
                       <img
-                        src={getOptimizedImageUrl(featuredArticle.hinh_anh || 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1200&q=80', 1000)}
+                        src={getOptimizedImageUrl(featuredArticle.hinh_anh, 1000)}
                         alt={featuredArticle.tieu_de}
                         loading="lazy"
                         decoding="async"
                         className="w-full h-full object-contain hover:scale-105 transition-transform duration-500"
                       />
-                      <div className="absolute top-4 left-4">
-                        <span className="px-3 py-1 rounded-full text-xs font-black bg-emerald-500 text-slate-950 shadow-md">
-                          {featuredArticle.ten_loai || 'Tin Mới Nhất'}
-                        </span>
+                      {featuredArticle.ten_loai && (
+                        <div className="absolute top-4 left-4">
+                          <span className="px-3 py-1 rounded-full text-xs font-black bg-emerald-500 text-slate-950 shadow-md">
+                            {featuredArticle.ten_loai}
+                          </span>
+                        </div>
+                      )}
                       </div>
-                    </div>
-                    <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between">
+                  )}
+                  <div className={`${featuredArticle.hinh_anh ? 'lg:col-span-5' : 'lg:col-span-12'} p-6 sm:p-8 flex flex-col justify-between`}>
                       <div>
                         <div className={`flex items-center gap-4 text-xs mb-3 ${isDarkMode ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
                           <span className="flex items-center gap-1.5">
@@ -512,18 +474,22 @@ export default function TinTucPage() {
                             : 'bg-white border-slate-200 hover:border-emerald-400'
                         }`}
                       >
-                        <div className="relative h-48 sm:h-52 overflow-hidden bg-slate-950 flex items-center justify-center">
-                          <img
-                            src={getOptimizedImageUrl(item.hinh_anh || 'https://images.unsplash.com/photo-1511886929837-354d827aae26?auto=format&fit=crop&w=800&q=80', 600)}
-                            alt={item.tieu_de}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-full h-full object-contain hover:scale-105 transition-transform duration-300"
-                          />
-                          <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-slate-950/80 text-emerald-400 backdrop-blur-md border border-slate-700">
-                            {item.ten_loai || 'Tin tức'}
-                          </span>
-                        </div>
+                        {item.hinh_anh && (
+                          <div className="relative h-48 sm:h-52 overflow-hidden bg-slate-950 flex items-center justify-center">
+                            <img
+                              src={getOptimizedImageUrl(item.hinh_anh, 600)}
+                              alt={item.tieu_de}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-contain hover:scale-105 transition-transform duration-300"
+                            />
+                            {item.ten_loai && (
+                              <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-slate-950/80 text-emerald-400 backdrop-blur-md border border-slate-700">
+                                {item.ten_loai}
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                         <div className="p-5 flex-1 flex flex-col justify-between">
                           <div>

@@ -165,11 +165,24 @@ describe('Yêu cầu cấp tài khoản chủ sân riêng', () => {
         expect(Number(reusedOrder.order_code)).toBe(orderCode);
         expect(firstOrder.ma_yeu_cau_chu_san).toBe(reusedOrder.ma_yeu_cau_chu_san);
 
+        const pendingClaims = await new sql.Request(transaction!)
+            .execute('sp_LayDanhSachYeuCauChuSan');
+        expect(pendingClaims.recordset.some(
+            (claim: any) => Number(claim.id) === Number(firstOrder.ma_yeu_cau_chu_san)
+        )).toBe(false);
+
         await new sql.Request(transaction!)
             .input('order_code', sql.BigInt, orderCode)
             .input('ma_nguoi_dung', sql.Int, fixture.buyerId)
             .input('so_tien', sql.Decimal(12, 0), Number(firstOrder.so_tien))
             .execute('sp_XacNhanDonDangKyGoiPayOS');
+
+        const paidClaims = await new sql.Request(transaction!)
+            .execute('sp_LayDanhSachYeuCauChuSan');
+        const paidClaim = paidClaims.recordset.find(
+            (claim: any) => Number(claim.id) === Number(firstOrder.ma_yeu_cau_chu_san)
+        );
+        expect(paidClaim?.da_thanh_toan).toBe(true);
 
         const state = await new sql.Request(transaction!)
             .input('claim_id', sql.Int, firstOrder.ma_yeu_cau_chu_san)

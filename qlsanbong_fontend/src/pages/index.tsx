@@ -70,7 +70,7 @@ import {
 } from 'lucide-react';
 import Login, { AuthUser } from './Login/login';
 import Profile from './profile';
-import CourtDetailModal from '../components/CourtDetailModal';
+import FacilityDetailModal from '../components/FacilityDetailModal';
 import SoccerLoader from '../components/SoccerLoader';
 import DateNavigationBar from '../components/DateNavigationBar';
 import Footer from '../components/Footer';
@@ -117,6 +117,7 @@ interface LoaiSan {
  */
 interface SanBong {
   id: number;
+  ma_co_so?: number | null;
   ma_loai_san: number;
   ten_san: string;
   ten_loai: string;
@@ -514,9 +515,8 @@ export default function HomePage() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
   const [loginInitialRegister, setLoginInitialRegister] = useState<boolean>(false);
 
-  // State Modal Chi tiết Sân & Đánh giá/Bình luận
-  const [selectedCourtDetailId, setSelectedCourtDetailId] = useState<number | null>(null);
-  const [isCourtDetailModalOpen, setIsCourtDetailModalOpen] = useState<boolean>(false);
+  const [selectedFacilityDetailId, setSelectedFacilityDetailId] = useState<number | null>(null);
+  const [isFacilityDetailModalOpen, setIsFacilityDetailModalOpen] = useState<boolean>(false);
 
   // State tìm kiếm nhanh tên sân tại Navbar
   const [searchCourtName, setSearchCourtName] = useState<string>('');
@@ -3982,19 +3982,23 @@ export default function HomePage() {
                   {filterSanId !== 'ALL' && (
                     <button
                       type="button"
+                      disabled={!sanBongList.find((san) => san.id === Number(filterSanId))?.ma_co_so}
                       onClick={() => {
-                        setSelectedCourtDetailId(Number(filterSanId));
-                        setIsCourtDetailModalOpen(true);
+                        const selectedCourt = sanBongList.find((san) => san.id === Number(filterSanId));
+                        if (selectedCourt?.ma_co_so) {
+                          setSelectedFacilityDetailId(Number(selectedCourt.ma_co_so));
+                          setIsFacilityDetailModalOpen(true);
+                        }
                       }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-xs ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed ${
                         isDarkMode
                           ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20'
                           : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
                       }`}
-                      title="Xem chi tiết, đánh giá & bình luận sân này"
+                      title="Xem thông tin và đánh giá cơ sở của sân này"
                     >
                       <Info className="w-3.5 h-3.5" />
-                      <span>Chi tiết sân</span>
+                      <span>Chi tiết cơ sở</span>
                     </button>
                   )}
                 </div>
@@ -4078,12 +4082,15 @@ export default function HomePage() {
                             >
                               <button
                                 type="button"
+                                disabled={!san.ma_co_so}
                                 onClick={() => {
-                                  setSelectedCourtDetailId(san.id);
-                                  setIsCourtDetailModalOpen(true);
+                                  if (san.ma_co_so) {
+                                    setSelectedFacilityDetailId(Number(san.ma_co_so));
+                                    setIsFacilityDetailModalOpen(true);
+                                  }
                                 }}
-                                title={`Bấm vào tên sân để xem chi tiết & đánh giá: ${san.ten_san}`}
-                                className="w-full group flex flex-col items-center justify-center focus:outline-none cursor-pointer py-1 px-1.5 rounded-xl transition-all hover:bg-emerald-500/10 hover:scale-[1.02]"
+                                title={`Xem thông tin và đánh giá cơ sở của ${san.ten_san}`}
+                                className="w-full group flex flex-col items-center justify-center focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 py-1 px-1.5 rounded-xl transition-all hover:bg-emerald-500/10 hover:scale-[1.02] disabled:hover:bg-transparent disabled:hover:scale-100"
                               >
                                 <div className="flex items-center gap-1.5 max-w-full">
                                   <span className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-400/50 shrink-0" />
@@ -6966,38 +6973,14 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* MODAL CHI TIẾT SÂN & ĐÁNH GIÁ, BÌNH LUẬN CÓ PHẢN HỒI */}
-      <CourtDetailModal
-        isOpen={isCourtDetailModalOpen}
-        sanId={selectedCourtDetailId}
+      <FacilityDetailModal
+        isOpen={isFacilityDetailModalOpen}
+        coSoId={selectedFacilityDetailId}
         onClose={() => {
-          setIsCourtDetailModalOpen(false);
-          setSelectedCourtDetailId(null);
+          setIsFacilityDetailModalOpen(false);
+          setSelectedFacilityDetailId(null);
         }}
         isDarkMode={isDarkMode}
-        onBookNow={(court, targetDate, targetSlot) => {
-          setIsCourtDetailModalOpen(false);
-          const targetCourtId = court.ma_san || court.id;
-          setFilterSanId(String(targetCourtId));
-          setCalendarSelectedCourtId(targetCourtId);
-          if (targetDate) {
-            setFilterNgayDa(targetDate);
-          }
-          if (!selectedCategory) {
-            const foundLoai = loaiSanList.find(
-              (l) => l.id === (court.ma_loai_san || court.maLoaiSan)
-            );
-            if (foundLoai) {
-              handleSelectCategory(foundLoai);
-            }
-          }
-          if (targetSlot) {
-            triggerToast({
-              type: 'success',
-              message: `⚡ Đã chuyển sang ngày ${formatDateDMY(targetDate || '')} cho ${court.ten_san}. Ca ${targetSlot.gio_bat_dau?.substring(0, 5)} - ${targetSlot.gio_ket_thuc?.substring(0, 5)} đã sẵn sàng trên lịch!`,
-            });
-          }
-        }}
       />
 
       {/* MODAL ĐĂNG NHẬP / ĐĂNG KÝ ROOT LEVEL */}

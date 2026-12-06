@@ -750,6 +750,31 @@ export const xoaCoSo = async (req: AuthRequest, res: Response) => {
     }
 };
 
+export const xoaVinhVienCoSoAdmin = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ success: false, message: 'Mã cơ sở không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .execute('dbo.sp_XoaVinhVienCoSoAdmin');
+
+        return res.status(200).json({
+            success: true,
+            data: result.recordset?.[0]
+        });
+    } catch (error: any) {
+        console.error('Lỗi xoaVinhVienCoSoAdmin:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể xóa vĩnh viễn cơ sở.'
+        });
+    }
+};
+
 /**
  * 14. Lấy danh sách Chủ Sân cho Dashboard Admin
  * GET /api/co-so/admin/chu-san
@@ -777,6 +802,20 @@ export const layDanhSachChuSan = async (req: AuthRequest, res: Response) => {
     }
 };
 
+export const layCoSoCoTheGanChuSanAdmin = async (_req: AuthRequest, res: Response) => {
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request().execute('dbo.sp_LayCoSoCoTheGanChuSanAdmin');
+        return res.status(200).json({ success: true, data: result.recordset || [] });
+    } catch (error: any) {
+        console.error('Lỗi layCoSoCoTheGanChuSanAdmin:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: error.message || 'Không thể tải danh sách cơ sở có thể liên kết.'
+        });
+    }
+};
+
 /**
  * 15. Cập nhật thông tin / trạng thái tài khoản Chủ Sân (Admin)
  * PUT /api/co-so/admin/chu-san/:id
@@ -787,12 +826,18 @@ export const capNhatChuSan = async (req: AuthRequest, res: Response) => {
         const { ho_ten, so_dien_thoai, dia_chi, ma_vai_tro } = req.body || {};
         const tenDangNhap = typeof req.body?.ten_dang_nhap === 'string' ? req.body.ten_dang_nhap.trim() : null;
         const matKhau = typeof req.body?.mat_khau === 'string' ? req.body.mat_khau : '';
+        const email = typeof req.body?.email === 'string' && req.body.email.trim()
+            ? req.body.email.trim().toLowerCase()
+            : null;
 
         if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ success: false, message: 'Tài khoản chủ sân không hợp lệ.' });
         }
         if (tenDangNhap !== null && !/^[A-Za-z0-9._-]{4,100}$/.test(tenDangNhap)) {
             return res.status(400).json({ success: false, message: 'Tên đăng nhập phải có 4-100 ký tự chữ/số hoặc . _ -.' });
+        }
+        if (email !== null && (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+            return res.status(400).json({ success: false, message: 'Địa chỉ Gmail/Email không hợp lệ.' });
         }
         if (matKhau && (matKhau.length < 8 || Buffer.byteLength(matKhau, 'utf8') > 72)) {
             return res.status(400).json({ success: false, message: 'Mật khẩu mới phải từ 8 ký tự và tối đa 72 byte.' });
@@ -804,6 +849,7 @@ export const capNhatChuSan = async (req: AuthRequest, res: Response) => {
             .input('ho_ten', sql.NVarChar(100), ho_ten || null)
             .input('so_dien_thoai', sql.VarChar(20), so_dien_thoai || null)
             .input('dia_chi', sql.NVarChar(255), dia_chi || null)
+            .input('email', sql.VarChar(255), email)
             .input('ma_vai_tro', sql.Int, ma_vai_tro ? Number(ma_vai_tro) : null)
             .input('ten_dang_nhap', sql.NVarChar(100), tenDangNhap)
             .input('mat_khau', sql.VarChar(255), matKhau ? await hashPassword(matKhau) : null);
@@ -841,6 +887,205 @@ export const capNhatChuSan = async (req: AuthRequest, res: Response) => {
         return res.status(400).json({
             success: false,
             message: error.message || 'Lỗi khi cập nhật chủ sân'
+        });
+    }
+};
+
+export const taoTaiKhoanChuSanChoCoSo = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = Number(req.params.id);
+        const hoTen = typeof req.body?.ho_ten === 'string' ? req.body.ho_ten.trim() : '';
+        const username = typeof req.body?.ten_dang_nhap === 'string' ? req.body.ten_dang_nhap.trim() : '';
+        const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        const phone = typeof req.body?.so_dien_thoai === 'string' ? req.body.so_dien_thoai.trim() : '';
+        const address = typeof req.body?.dia_chi === 'string' ? req.body.dia_chi.trim() : '';
+        const password = typeof req.body?.mat_khau === 'string' ? req.body.mat_khau : '';
+        const packageId = req.body?.ma_goi_dich_vu === undefined || req.body?.ma_goi_dich_vu === null || req.body?.ma_goi_dich_vu === ''
+            ? null
+            : Number(req.body.ma_goi_dich_vu);
+        const packageMonths = req.body?.so_thang === undefined || req.body?.so_thang === null || req.body?.so_thang === ''
+            ? 1
+            : Number(req.body.so_thang);
+
+        if (!Number.isInteger(coSoId) || coSoId <= 0) {
+            return res.status(400).json({ success: false, message: 'Cơ sở không hợp lệ.' });
+        }
+        if (!hoTen || hoTen.length > 100) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập họ tên chủ sân (tối đa 100 ký tự).' });
+        }
+        if (!/^[A-Za-z0-9._-]{4,100}$/.test(username)) {
+            return res.status(400).json({ success: false, message: 'Tên đăng nhập phải có 4-100 ký tự chữ/số hoặc . _ -.' });
+        }
+        if (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ Gmail/Email hợp lệ.' });
+        }
+        if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+            return res.status(400).json({ success: false, message: 'Mật khẩu phải có ít nhất 8 ký tự và tối đa 72 byte.' });
+        }
+        if (phone.length > 20 || address.length > 255) {
+            return res.status(400).json({ success: false, message: 'Số điện thoại hoặc địa chỉ vượt quá độ dài cho phép.' });
+        }
+        if (packageId !== null && (!Number.isInteger(packageId) || packageId <= 0 || !Number.isInteger(packageMonths) || packageMonths < 1 || packageMonths > 120)) {
+            return res.status(400).json({ success: false, message: 'Gói dịch vụ hoặc thời hạn gói không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const request = pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .input('ho_ten', sql.NVarChar(100), hoTen)
+            .input('ten_dang_nhap', sql.NVarChar(100), username)
+            .input('email', sql.VarChar(255), email)
+            .input('so_dien_thoai', sql.VarChar(20), phone || null)
+            .input('dia_chi', sql.NVarChar(255), address || null)
+            .input('mat_khau', sql.VarChar(255), await hashPassword(password));
+        if (packageId !== null) {
+            request.input('ma_goi_dich_vu', sql.Int, packageId)
+                .input('so_thang', sql.Int, packageMonths);
+        }
+        const result = await request.execute('dbo.sp_TaoTaiKhoanChuSanChoCoSo');
+        const recordsets = result.recordsets || [];
+        const owner = recordsets[recordsets.length - 1]?.[0] || result.recordset?.[0];
+        if (!owner) {
+            return res.status(500).json({ success: false, message: 'Không nhận được kết quả tạo tài khoản từ cơ sở dữ liệu.' });
+        }
+
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated');
+            io.emit('owner_claim_updated');
+        }
+
+        const emailSent = await sendOwnerAccountCredentialsEmail({
+            toEmail: email,
+            ownerName: hoTen,
+            username,
+            temporaryPassword: password,
+            packageName: String(owner.ten_goi || 'Chưa gán gói dịch vụ'),
+            trialDays: null
+        });
+        if (!emailSent) {
+            return res.status(502).json({
+                success: false,
+                accountCreated: true,
+                message: 'Tài khoản đã được tạo và gắn với cơ sở nhưng không gửi được Gmail. Hãy kiểm tra cấu hình email; không tạo lại tài khoản.'
+            });
+        }
+
+        return res.status(201).json({
+            success: true,
+            data: owner,
+            message: packageId
+                ? `Đã cấp tài khoản Chủ sân, gắn với cơ sở và gán ${owner.ten_goi} trong ${packageMonths} tháng.`
+                : 'Đã cấp tài khoản Chủ sân, gắn với cơ sở và gửi thông tin đăng nhập qua Gmail.'
+        });
+    } catch (error: any) {
+        console.error('Lỗi taoTaiKhoanChuSanChoCoSo:', error.message);
+        return res.status(Number(error?.number) >= 50000 || error?.number === 2601 || error?.number === 2627 ? 400 : 500).json({
+            success: false,
+            message: error.message || 'Không thể cấp tài khoản Chủ sân cho cơ sở.'
+        });
+    }
+};
+
+export const taoDoiTacChuSanAdmin = async (req: AuthRequest, res: Response) => {
+    try {
+        const facilityName = typeof req.body?.ten_co_so === 'string' ? req.body.ten_co_so.trim() : '';
+        const facilityAddress = typeof req.body?.dia_chi_co_so === 'string' ? req.body.dia_chi_co_so.trim() : '';
+        const province = typeof req.body?.tinh_thanh === 'string' ? req.body.tinh_thanh.trim() : '';
+        const ownerName = typeof req.body?.ho_ten === 'string' ? req.body.ho_ten.trim() : '';
+        const username = typeof req.body?.ten_dang_nhap === 'string' ? req.body.ten_dang_nhap.trim() : '';
+        const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        const phone = typeof req.body?.so_dien_thoai === 'string' ? req.body.so_dien_thoai.trim() : '';
+        const address = typeof req.body?.dia_chi === 'string' ? req.body.dia_chi.trim() : '';
+        const password = typeof req.body?.mat_khau === 'string' ? req.body.mat_khau : '';
+        const packageId = req.body?.ma_goi_dich_vu === undefined || req.body?.ma_goi_dich_vu === null || req.body?.ma_goi_dich_vu === ''
+            ? null
+            : Number(req.body.ma_goi_dich_vu);
+        const packageMonths = req.body?.so_thang === undefined || req.body?.so_thang === null || req.body?.so_thang === ''
+            ? 1
+            : Number(req.body.so_thang);
+
+        if (!facilityName || facilityName.length > 150) {
+            return res.status(400).json({ success: false, message: 'Tên cơ sở là bắt buộc và tối đa 150 ký tự.' });
+        }
+        if (!facilityAddress || facilityAddress.length > 255 || !province || province.length > 100) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ cơ sở và tỉnh/thành hợp lệ.' });
+        }
+        if (!ownerName || ownerName.length > 100) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập họ tên chủ sân (tối đa 100 ký tự).' });
+        }
+        if (!/^[A-Za-z0-9._-]{4,100}$/.test(username)) {
+            return res.status(400).json({ success: false, message: 'Tên đăng nhập phải có 4-100 ký tự chữ/số hoặc . _ -.' });
+        }
+        if (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ Gmail/Email hợp lệ.' });
+        }
+        if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+            return res.status(400).json({ success: false, message: 'Mật khẩu phải có ít nhất 8 ký tự và tối đa 72 byte.' });
+        }
+        if (phone.length > 20 || address.length > 255) {
+            return res.status(400).json({ success: false, message: 'Số điện thoại hoặc địa chỉ vượt quá độ dài cho phép.' });
+        }
+        if (packageId !== null && (!Number.isInteger(packageId) || packageId <= 0 || !Number.isInteger(packageMonths) || packageMonths < 1 || packageMonths > 120)) {
+            return res.status(400).json({ success: false, message: 'Gói dịch vụ hoặc thời hạn gói không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const request = pool.request()
+            .input('ten_co_so', sql.NVarChar(150), facilityName)
+            .input('dia_chi_co_so', sql.NVarChar(255), facilityAddress)
+            .input('tinh_thanh', sql.NVarChar(100), province)
+            .input('ho_ten', sql.NVarChar(100), ownerName)
+            .input('ten_dang_nhap', sql.NVarChar(100), username)
+            .input('email', sql.VarChar(255), email)
+            .input('so_dien_thoai', sql.VarChar(20), phone || null)
+            .input('dia_chi', sql.NVarChar(255), address || null)
+            .input('mat_khau', sql.VarChar(255), await hashPassword(password));
+        if (packageId !== null) {
+            request.input('ma_goi_dich_vu', sql.Int, packageId)
+                .input('so_thang', sql.Int, packageMonths);
+        }
+        const result = await request.execute('dbo.sp_TaoDoiTacChuSanAdmin');
+        const recordsets = result.recordsets || [];
+        const partner = recordsets[recordsets.length - 1]?.[0] || result.recordset?.[0];
+        if (!partner) {
+            return res.status(500).json({ success: false, message: 'Không nhận được kết quả tạo đối tác từ cơ sở dữ liệu.' });
+        }
+
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('data_updated');
+            io.emit('owner_claim_updated');
+        }
+
+        const emailSent = await sendOwnerAccountCredentialsEmail({
+            toEmail: email,
+            ownerName,
+            username,
+            temporaryPassword: password,
+            packageName: String(partner.ten_goi || 'Chưa gán gói dịch vụ'),
+            trialDays: null
+        });
+        if (!emailSent) {
+            return res.status(502).json({
+                success: false,
+                accountCreated: true,
+                message: 'Cơ sở và tài khoản đã được tạo nhưng gửi email thất bại. Hãy kiểm tra cấu hình email; không tạo lại đối tác.'
+            });
+        }
+
+        return res.status(201).json({
+            success: true,
+            data: partner,
+            message: packageId
+                ? `Đã tạo cơ sở, tài khoản Chủ sân và gán ${partner.ten_goi} trong ${packageMonths} tháng.`
+                : 'Đã tạo cơ sở và tài khoản Chủ sân, thông tin đăng nhập đã được gửi qua email.'
+        });
+    } catch (error: any) {
+        console.error('Lỗi taoDoiTacChuSanAdmin:', error.message);
+        return res.status(Number(error?.number) >= 50000 || error?.number === 2601 || error?.number === 2627 ? 400 : 500).json({
+            success: false,
+            message: error.message || 'Không thể tạo đối tác và tài khoản Chủ sân.'
         });
     }
 };

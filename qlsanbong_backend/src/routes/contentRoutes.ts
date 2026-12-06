@@ -7,6 +7,7 @@
 import express, { Router } from 'express';
 import * as contentController from '../controllers/contentController';
 import { invisibleCaptchaGuard } from '../middlewares/captchaGuard';
+import { authorizeRoles, verifyToken } from '../middlewares/authMiddleware';
 
 const router: Router = express.Router();
 
@@ -45,6 +46,8 @@ router.delete('/banner/:id', contentController.xoaBanner);
 
 // --- GÓI DỊCH VỤ PHẦN MỀM CHỦ SÂN ---
 router.get('/goi-dich-vu', contentController.layDanhSachGoiDichVu);
-router.put('/goi-dich-vu/:id', contentController.capNhatGoiDichVu);
+router.post('/goi-dich-vu', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.themGoiDichVu);
+router.put('/goi-dich-vu/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.capNhatGoiDichVu);
+router.delete('/goi-dich-vu/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.xoaGoiDichVu);
 
 export default router;

@@ -1,0 +1,175 @@
+import { Response } from 'express';
+import { sql, poolPromise } from '../config/db';
+import { AuthRequest } from '../types';
+
+const getAuthenticatedUserId = (req: AuthRequest): number | null => {
+    const userId = Number(req.user?.id);
+    return Number.isSafeInteger(userId) && userId > 0 ? userId : null;
+};
+
+const buildCommentTree = (comments: any[]) => {
+    const commentMap = new Map<number, any>();
+    comments.forEach((comment) => {
+        commentMap.set(comment.id, { ...comment, tra_loi: [] });
+    });
+
+    const rootComments: any[] = [];
+    comments.forEach((comment) => {
+        const item = commentMap.get(comment.id);
+        const parent = comment.binh_luan_cha_id
+            ? commentMap.get(comment.binh_luan_cha_id)
+            : null;
+        if (parent) {
+            parent.tra_loi.push(item);
+        } else {
+            rootComments.push(item);
+        }
+    });
+
+    rootComments.sort((a, b) => new Date(b.ngay_tao).getTime() - new Date(a.ngay_tao).getTime());
+    return rootComments;
+};
+
+export const layDanhGiaTheoCoSo = async (req: AuthRequest, res: Response) => {
+    const coSoId = Number(req.params.coSoId);
+    if (!Number.isSafeInteger(coSoId) || coSoId <= 0) {
+        return res.status(400).json({ success: false, message: 'Mã cơ sở không hợp lệ.' });
+    }
+
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .execute('sp_LayDanhGiaTheoCoSo');
+
+        const coSo = result.recordsets[0]?.[0] || null;
+        if (!coSo) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở.' });
+        }
+
+        const comments = result.recordsets[1] || [];
+        return res.status(200).json({
+            success: true,
+            data: {
+                co_so: coSo,
+                tong_binh_luan: comments.length,
+                danh_sach: buildCommentTree(comments)
+            }
+        });
+    } catch (error: any) {
+        console.error('Lỗi layDanhGiaTheoCoSo:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi khi lấy đánh giá cơ sở: ' + error.message
+        });
+    }
+};
+
+export const themDanhGiaCoSo = async (req: AuthRequest, res: Response) => {
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) {
+        return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để đánh giá cơ sở.' });
+    }
+
+    const coSoId = Number(req.body.ma_co_so);
+    const parentId = req.body.binh_luan_cha_id == null ? null : Number(req.body.binh_luan_cha_id);
+    const rating = req.body.so_sao == null ? null : Number(req.body.so_sao);
+    const content = typeof req.body.noi_dung === 'string' ? req.body.noi_dung.trim() : '';
+
+    if (!Number.isSafeInteger(coSoId) || coSoId <= 0) {
+        return res.status(400).json({ success: false, message: 'Mã cơ sở không hợp lệ.' });
+    }
+    if (parentId !== null && (!Number.isSafeInteger(parentId) || parentId <= 0)) {
+        return res.status(400).json({ success: false, message: 'Mã bình luận cần trả lời không hợp lệ.' });
+    }
+    if (!content || content.length > 1000) {
+        return res.status(400).json({ success: false, message: 'Nội dung phải có từ 1 đến 1000 ký tự.' });
+    }
+    if (parentId === null && (!Number.isInteger(rating) || rating! < 1 || rating! > 5)) {
+        return res.status(400).json({ success: false, message: 'Vui lòng chọn số sao từ 1 đến 5.' });
+    }
+
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .input('ma_nguoi_dung', sql.Int, userId)
+            .input('noi_dung', sql.NVarChar(1000), content)
+            .input('so_sao', sql.Int, parentId === null ? rating : null)
+            .input('binh_luan_cha_id', sql.Int, parentId)
+            .execute('sp_ThemDanhGiaCoSo');
+
+        return res.status(201).json({
+            success: true,
+            message: parentId === null ? 'Đã gửi đánh giá cơ sở.' : 'Đã gửi câu trả lời.',
+            data: result.recordset?.[0]
+        });
+    } catch (error: any) {
+        console.error('Lỗi themDanhGiaCoSo:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể gửi đánh giá cơ sở.'
+        });
+    }
+};
+
+export const xoaDanhGiaCoSo = async (req: AuthRequest, res: Response) => {
+    const userId = getAuthenticatedUserId(req);
+    const commentId = Number(req.params.id);
+    if (!userId) {
+        return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để xóa bình luận.' });
+    }
+    if (!Number.isSafeInteger(commentId) || commentId <= 0) {
+        return res.status(400).json({ success: false, message: 'Mã bình luận không hợp lệ.' });
+    }
+
+    try {
+        const pool = await poolPromise;
+        await pool.request()
+            .input('id', sql.Int, commentId)
+            .input('ma_nguoi_dung', sql.Int, userId)
+            .execute('sp_XoaDanhGiaCoSo');
+        return res.status(200).json({ success: true, message: 'Đã xóa bình luận.' });
+    } catch (error: any) {
+        console.error('Lỗi xoaDanhGiaCoSo:', error.message);
+        return res.status(400).json({ success: false, message: error.message || 'Không thể xóa bình luận.' });
+    }
+};
+
+export const suaDanhGiaCoSo = async (req: AuthRequest, res: Response) => {
+    const userId = getAuthenticatedUserId(req);
+    const commentId = Number(req.params.id);
+    const content = typeof req.body.noi_dung === 'string' ? req.body.noi_dung.trim() : '';
+    const rating = req.body.so_sao == null ? null : Number(req.body.so_sao);
+
+    if (!userId) {
+        return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để sửa bình luận.' });
+    }
+    if (!Number.isSafeInteger(commentId) || commentId <= 0) {
+        return res.status(400).json({ success: false, message: 'Mã bình luận không hợp lệ.' });
+    }
+    if (!content || content.length > 1000) {
+        return res.status(400).json({ success: false, message: 'Nội dung phải có từ 1 đến 1000 ký tự.' });
+    }
+    if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
+        return res.status(400).json({ success: false, message: 'Số sao phải nằm trong khoảng 1 đến 5.' });
+    }
+
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, commentId)
+            .input('ma_nguoi_dung', sql.Int, userId)
+            .input('noi_dung', sql.NVarChar(1000), content)
+            .input('so_sao', sql.Int, rating)
+            .execute('sp_SuaDanhGiaCoSo');
+        return res.status(200).json({
+            success: true,
+            message: 'Đã cập nhật bình luận.',
+            data: result.recordset?.[0]
+        });
+    } catch (error: any) {
+        console.error('Lỗi suaDanhGiaCoSo:', error.message);
+        return res.status(400).json({ success: false, message: error.message || 'Không thể sửa bình luận.' });
+    }
+};
