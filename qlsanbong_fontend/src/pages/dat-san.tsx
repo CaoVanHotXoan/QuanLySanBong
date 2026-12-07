@@ -1826,9 +1826,6 @@ export default function DatSanPage() {
                             </td>
                             {visibleCourts.map((san) => {
                               const st = getSlotStatus(san.id, slot.start, slot.end, san.trang_thai);
-                              if (onlyEmptySlots && st !== 'AVAILABLE' && st !== 'SELECTED') {
-                                return <td key={san.id} className="p-1.5 text-[10px] text-slate-500 whitespace-nowrap"><span className="md:hidden">{slot.label} </span>—</td>;
-                              }
                               const cls =
                                 st === 'SELECTED'
                                   ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 ring-2 ring-emerald-300'
