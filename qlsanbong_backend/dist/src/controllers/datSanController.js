@@ -967,6 +967,7 @@ const datSan = async (req, res) => {
             catch (serviceErr) {
                 console.error('Lỗi khi đồng bộ Chi_Tiet_Dich_Vu và kho:', serviceErr.message);
             }
+            cacheService_1.default.delPrefix('danh_sach_dich_vu');
         }
         const io = req.app.get('io');
         if (io) {
@@ -1731,7 +1732,7 @@ async function resolveCustomerUserId(pool, ten_khach_hang, so_dien_thoai, fallba
  */
 const themDonDatVaThanhToan = async (req, res) => {
     try {
-        const { ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia } = req.body;
+        const { ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia, thu_ho_web } = req.body;
         const pool = await db_1.poolPromise;
         if (String(req.originalUrl || req.path).includes('/pos/')) {
             const requestedCoSoId = parseInt(String(req.body.ma_co_so || ''), 10);
@@ -1794,6 +1795,7 @@ const themDonDatVaThanhToan = async (req, res) => {
             .input('so_dien_thoai', db_1.sql.VarChar(20), sdtKhach || null)
             .input('ma_voucher', db_1.sql.VarChar(30), ma_voucher || null)
             .input('tien_giam_gia', db_1.sql.Decimal(10, 2), tien_giam_gia ? parseFloat(tien_giam_gia) : 0)
+            .input('thu_ho_web', db_1.sql.Bit, thu_ho_web === true || thu_ho_web === 1)
             .execute('sp_ThemDonDatVaThanhToan');
         const orderData = result.recordset[0];
         const orderId = orderData?.id;
@@ -1812,6 +1814,7 @@ const themDonDatVaThanhToan = async (req, res) => {
                     }
                 }
             }
+            cacheService_1.default.delPrefix('danh_sach_dich_vu');
         }
         const io = req.app.get('io');
         if (io) {
@@ -1848,7 +1851,7 @@ const suaDonDatVaThanhToan = async (req, res) => {
                 message: 'ID đơn đặt không hợp lệ'
             });
         }
-        const { ma_san, ma_nguoi_dung, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia } = req.body;
+        const { ma_san, ma_nguoi_dung, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia, thu_ho_web } = req.body;
         const pool = await db_1.poolPromise;
         const isPosUpdate = String(req.originalUrl || req.path).includes('/pos/');
         if (isPosUpdate) {
@@ -1916,6 +1919,7 @@ const suaDonDatVaThanhToan = async (req, res) => {
             .input('ma_voucher', db_1.sql.VarChar(30), ma_voucher || null)
             .input('tien_giam_gia', db_1.sql.Decimal(10, 2), tien_giam_gia ? parseFloat(tien_giam_gia) : 0)
             .input('kenh_thu', db_1.sql.VarChar(20), isPosUpdate ? 'TAI_SAN' : null)
+            .input('thu_ho_web', db_1.sql.Bit, isPosUpdate || thu_ho_web === undefined || thu_ho_web === null ? null : (thu_ho_web === true || thu_ho_web === 1))
             .execute('sp_SuaDonDatVaThanhToan');
         if (Array.isArray(req.body.dich_vu_list)) {
             // Lấy danh sách dịch vụ hiện có của đơn
@@ -1958,6 +1962,7 @@ const suaDonDatVaThanhToan = async (req, res) => {
                     }
                 }
             }
+            cacheService_1.default.delPrefix('danh_sach_dich_vu');
         }
         // Lấy lại đơn đặt sau khi đã cập nhật dịch vụ từ CSDL SQL Server
         let finalData = result.recordset?.[0];

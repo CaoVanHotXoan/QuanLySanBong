@@ -319,6 +319,7 @@ export interface ThanhToan {
   so_tien: number;
   phuong_thuc: 'TIEN_MAT' | 'CHUYEN_KHOAN';
   loai_thanh_toan: 'DAT_COC' | 'TRA_HET';
+  kenh_thu?: string;
   ma_giao_dich?: string;
   ngay_thanh_toan: string;
 }
@@ -2257,7 +2258,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const [bookingModal, setBookingModal] = useState<{ isOpen: boolean; mode: 'ADD' | 'EDIT'; data: any }>({
     isOpen: false,
     mode: 'ADD',
-    data: { ma_san: 1, ma_nguoi_dung: 1, ngay_da: new Date().toISOString().split('T')[0], gio_bat_dau: '17:00', gio_ket_thuc: '18:30', tien_san: 350000, tong_tien: 350000, trang_thai: 'DA_CHOT', phuong_thuc: 'TIEN_MAT', loai_thanh_toan: 'TRA_HET', so_tien: 350000, trang_thai_gd: 'THANH_CONG' }
+    data: { ma_san: 1, ma_nguoi_dung: 1, ngay_da: new Date().toISOString().split('T')[0], gio_bat_dau: '17:00', gio_ket_thuc: '18:30', tien_san: 350000, tong_tien: 350000, trang_thai: 'DA_CHOT', phuong_thuc: 'TIEN_MAT', loai_thanh_toan: 'TRA_HET', so_tien: 350000, trang_thai_gd: 'THANH_CONG', thu_ho_web: false }
   });
   const [refundModal, setRefundModal] = useState<{ isOpen: boolean; mode: 'ADD' | 'EDIT'; data: Partial<LichSuHoanTien> }>({ isOpen: false, mode: 'ADD', data: { ty_le_hoan: 100, ly_do_huy: 'Báo hủy trước 24h' } });
   const [khungGioModal, setKhungGioModal] = useState<{ isOpen: boolean; mode: 'ADD' | 'EDIT'; data: Partial<KhungGio> }>({
@@ -4827,6 +4828,55 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     const cleanGioBatDau = (gio_bat_dau && gio_bat_dau.length === 5) ? `${gio_bat_dau}:00` : (gio_bat_dau || '17:00:00');
     const cleanGioKetThuc = (gio_ket_thuc && gio_ket_thuc.length === 5) ? `${gio_ket_thuc}:00` : (gio_ket_thuc || '18:30:00');
 
+    const timeSlotsToSave = selectedSanIds.map((courtId) => {
+      const courtDetails = Array.isArray(bookingModal.data.chi_tiet_san)
+        ? bookingModal.data.chi_tiet_san.find((detail: any) => Number(detail.ma_san) === courtId)
+        : undefined;
+      return {
+        courtId,
+        date: String(courtDetails?.ngay_da || cleanNgayDa).substring(0, 10),
+        start: String(courtDetails?.gio_bat_dau || gio_bat_dau || '17:00').substring(0, 5),
+        end: String(courtDetails?.gio_ket_thuc || gio_ket_thuc || '18:30').substring(0, 5),
+      };
+    });
+    const invalidTimeSlot = timeSlotsToSave.find((slot) => timeToMinutes(slot.start) >= timeToMinutes(slot.end));
+    if (invalidTimeSlot) {
+      setToastMessage({ type: 'error', message: 'Giờ bắt đầu phải sớm hơn giờ kết thúc.' });
+      return;
+    }
+
+    const currentBookingId = bookingModal.mode === 'EDIT' ? Number(id) : 0;
+    const occupiedTimeSlot = timeSlotsToSave.find((slot) => {
+      const startMinute = timeToMinutes(slot.start);
+      const endMinute = timeToMinutes(slot.end);
+      const hasBookingOverlap = bookingList.some((booking) => {
+        const status = String(booking.trang_thai || '').trim().toUpperCase();
+        if (currentBookingId && Number(booking.id) === currentBookingId) return false;
+        if (Number(booking.ma_san) !== slot.courtId) return false;
+        if (String(booking.ngay_da || '').substring(0, 10) !== slot.date) return false;
+        if (['DA_HUY', 'DA_HUY_DON', 'DA HUY', 'ĐÃ HỦY'].includes(status)) return false;
+
+        const bookingStart = timeToMinutes(booking.gio_bat_dau);
+        const bookingEnd = timeToMinutes(booking.gio_ket_thuc);
+        return startMinute < bookingEnd && endMinute > bookingStart;
+      });
+      const lockPrefix = `${slot.date}_${slot.courtId}_`;
+      const hasActiveHold = lockedSlots.some((lockedSlot) => {
+        if (!lockedSlot.startsWith(lockPrefix)) return false;
+        const lockedMinute = timeToMinutes(lockedSlot.slice(lockPrefix.length));
+        return lockedMinute >= startMinute && lockedMinute < endMinute;
+      });
+      return hasBookingOverlap || hasActiveHold;
+    });
+    if (occupiedTimeSlot) {
+      const courtName = courtList.find((court) => court.id === occupiedTimeSlot.courtId)?.ten_san || `Sân #${occupiedTimeSlot.courtId}`;
+      setToastMessage({
+        type: 'error',
+        message: `${courtName} đã có người đặt hoặc đang được chọn trong khung ${occupiedTimeSlot.start} - ${occupiedTimeSlot.end}. Vui lòng chọn giờ khác.`,
+      });
+      return;
+    }
+
     const totalTienSan = Number(tien_san || 0);
     const totalTongTien = Number(tong_tien || totalTienSan || 0);
     const statusVal = trang_thai || 'CHO_THANH_TOAN';
@@ -4874,6 +4924,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             loai_thanh_toan: finalLoaiTT,
             so_tien: finalSoTien,
             trang_thai_gd: finalTrangThaiGd,
+            thu_ho_web: bookingModal.data.thu_ho_web === true,
             dich_vu_list: dich_vu_list || [],
             ma_voucher: ma_voucher || null,
             tien_giam_gia: Number(tien_giam_gia || 0)
@@ -4936,6 +4987,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             loai_thanh_toan: finalLoaiTT,
             so_tien: finalSoTien,
             trang_thai_gd: finalTrangThaiGd,
+            thu_ho_web: bookingModal.data.thu_ho_web === true,
             dich_vu_list: dich_vu_list || [],
             ma_voucher: ma_voucher || null,
             tien_giam_gia: Number(tien_giam_gia || 0)
@@ -6229,6 +6281,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
         trang_thai: 'CHO_THANH_TOAN',
         phuong_thuc: 'TIEN_MAT',
         trang_thai_gd: 'DANG_CHO',
+        thu_ho_web: false,
         ghi_chu: `Tạo từ yêu cầu đặt hộ #${request.id}${request.ghi_chu ? `: ${request.ghi_chu}` : ''}`,
         dich_vu_list: [],
         ma_voucher: '',
@@ -11168,6 +11221,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             loai_thanh_toan: '',
                             so_tien: 0,
                             trang_thai_gd: 'DANG_CHO',
+                            thu_ho_web: false,
                             ghi_chu: 'Đặt trực tiếp tại quầy',
                             dich_vu_list: [],
                             ma_voucher: '',
@@ -11379,6 +11433,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                         phuong_thuc: b.phuong_thuc || 'TIEN_MAT',
                                         loai_thanh_toan: loaiTT,
                                         so_tien: soTien,
+                                        thu_ho_web: paymentList.some((payment) =>
+                                          Number(payment.ma_don_dat) === Number(b.id) && payment.kenh_thu === 'SAN_THU_HO'
+                                        ),
                                         dich_vu_list: currentServices.map((s: any) => ({
                                           ma_dich_vu: s.ma_dich_vu,
                                           ten_dich_vu: s.ten_dich_vu,
@@ -14595,6 +14652,21 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           : [Number(bookingModal.data.ma_san || courtList[0]?.id || 1)];
         const curStart = (bookingModal.data.gio_bat_dau || '17:00').substring(0, 5);
         const curEnd = (bookingModal.data.gio_ket_thuc || '18:30').substring(0, 5);
+        const loggedInBookingUserId = Number(currentAdminUser?.id || 0);
+        const loggedInBookingUserMatch = currentAdminUser
+          ? userList.find((user) =>
+              (loggedInBookingUserId > 0 && Number(user.id) === loggedInBookingUserId) ||
+              Boolean(user.email && currentAdminUser.email && user.email.toLowerCase() === currentAdminUser.email.toLowerCase())
+            )
+          : undefined;
+        const loggedInBookingUser = currentAdminUser && loggedInBookingUserId > 0
+          ? loggedInBookingUserMatch || {
+              id: loggedInBookingUserId,
+              ho_ten: currentAdminUser.ho_ten,
+              email: currentAdminUser.email,
+              so_dien_thoai: currentAdminUser.so_dien_thoai || ''
+            }
+          : loggedInBookingUserMatch;
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-md animate-fade-in">
@@ -14671,9 +14743,28 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             1. Thông Tin Sân Bóng & Khách Hàng
                           </h4>
                         </div>
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-                          {selectedCourtIds.length > 1 ? `Đã chọn: ${selectedCourtIds.length} sân` : '1 sân'}
-                        </span>
+                        <div className="flex items-center gap-3">
+                          <label
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                            title="Ghi nhận khoản thanh toán vào số dư thu hộ của website"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={bookingModal.data.thu_ho_web === true}
+                              onChange={(e) =>
+                                setBookingModal({
+                                  ...bookingModal,
+                                  data: { ...bookingModal.data, thu_ho_web: e.target.checked },
+                                })
+                              }
+                              className="w-3.5 h-3.5 accent-emerald-600 cursor-pointer"
+                            />
+                            Thu hộ qua web
+                          </label>
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                            {selectedCourtIds.length > 1 ? `Đã chọn: ${selectedCourtIds.length} sân` : '1 sân'}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -14746,6 +14837,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           <label className="block font-black uppercase mb-1">Người Đặt (Tài Khoản) *</label>
                           <select
                             value={bookingModal.data.ma_nguoi_dung || 1}
+                            disabled={bookingModal.data.use_current_account === true}
                             onChange={(e) =>
                               setBookingModal({
                                 ...bookingModal,
@@ -14758,12 +14850,45 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                 : 'bg-white border-slate-300 text-[#0f172a]'
                             }`}
                           >
+                            {loggedInBookingUser && !userList.some((user) => user.id === loggedInBookingUser.id) && (
+                              <option value={loggedInBookingUser.id}>
+                                {loggedInBookingUser.ho_ten} ({loggedInBookingUser.so_dien_thoai || loggedInBookingUser.email})
+                              </option>
+                            )}
                             {userList.map((u) => (
                               <option key={u.id} value={u.id}>
                                 {u.ho_ten} ({u.so_dien_thoai || u.email})
                               </option>
                             ))}
                           </select>
+                          <label className={`mt-2 flex items-center gap-2 text-[11px] font-bold ${
+                            loggedInBookingUser ? 'cursor-pointer text-slate-600 dark:text-slate-300' : 'text-slate-400'
+                          }`}>
+                            <input
+                              type="checkbox"
+                              checked={bookingModal.data.use_current_account === true}
+                              disabled={!loggedInBookingUser}
+                              onChange={(event) => {
+                                const useCurrentAccount = event.target.checked;
+                                setBookingModal((current) => ({
+                                  ...current,
+                                  data: {
+                                    ...current.data,
+                                    use_current_account: useCurrentAccount,
+                                    ...(useCurrentAccount && loggedInBookingUser
+                                      ? { ma_nguoi_dung: loggedInBookingUser.id }
+                                      : {}),
+                                  },
+                                }));
+                              }}
+                              className="h-4 w-4 accent-emerald-600"
+                            />
+                            <span>
+                              {loggedInBookingUser
+                                ? `Dùng tài khoản đang đăng nhập (${loggedInBookingUser.ho_ten})`
+                                : 'Không tìm thấy tài khoản đang đăng nhập trong danh sách'}
+                            </span>
+                          </label>
                         </div>
                         {bookingModal.data.yeu_cau_dat_ho_id && (
                           <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -15302,86 +15427,30 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                       </div>
                     </div>
 
-                    {/* KHỐI 3: TIỀN SÂN VÀ GHI CHÚ */}
+                    {/* KHỐI 3: GHI CHÚ ĐƠN */}
                     <div
                       className={`p-4 rounded-2xl border space-y-3.5 ${
                         isDarkMode ? 'bg-[#070d1e]/60 border-emerald-950/80' : 'bg-slate-50/70 border-slate-200'
                       }`}
                     >
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="block font-black uppercase">Tiền Sân (VNĐ) *</label>
-                            {bookingModal.data.ma_san && (
-                              <span className="text-[10px] text-emerald-500 font-mono font-bold flex items-center gap-1">
-                                <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />
-                                <span>{selectedCourtIds.length > 1 ? `Tự động tính (${selectedCourtIds.length} sân)` : 'Tự động tính'}</span>
-                              </span>
-                            )}
-                          </div>
-                          <div className="relative">
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={bookingModal.data.tien_san !== undefined && bookingModal.data.tien_san !== null ? bookingModal.data.tien_san : ''}
-                              onChange={(e) => {
-                                const tsVal = parseCleanNumberInput(e.target.value, true);
-                                const ts = tsVal === '' ? 0 : tsVal;
-                                const updated = updateBookingModalTotals(bookingModal.data, ts, undefined, undefined);
-                                setBookingModal({
-                                  ...bookingModal,
-                                  data: { ...updated, tien_san: tsVal },
-                                });
-                              }}
-                              className={`w-full p-2.5 rounded-xl border font-black font-mono text-sm ${
-                                isDarkMode
-                                  ? 'bg-[#0b132b] border-emerald-800/40 text-emerald-400'
-                                  : 'bg-white border-slate-300 text-emerald-600'
-                              }`}
-                            />
-                            <span className="absolute right-3 top-2.5 text-xs font-bold text-slate-400 pointer-events-none">
-                              đ
-                            </span>
-                          </div>
-
-                          {selectedCourtIds.length > 1 && (
-                            <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-1.5">
-                              {selectedCourtIds.map((cId) => {
-                                const court = courtList.find((c) => c.id === cId);
-                                const courtPrice = calculateBookingPitchPrice(cId, curStart, curEnd);
-                                return (
-                                  <span
-                                    key={cId}
-                                    className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#101c3d] border border-slate-200 dark:border-slate-800 font-mono text-[10px]"
-                                  >
-                                    {court?.ten_san || `Sân #${cId}`}: <b className="text-emerald-600 dark:text-emerald-400">{courtPrice.toLocaleString('vi-VN')} đ</b>
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <label className="block font-black uppercase mb-1">Ghi Chú Đơn</label>
-                          <input
-                            type="text"
-                            placeholder="Ghi chú thêm cho đơn..."
-                            value={bookingModal.data.ghi_chu || ''}
-                            onChange={(e) =>
-                              setBookingModal({
-                                ...bookingModal,
-                                data: { ...bookingModal.data, ghi_chu: e.target.value },
-                              })
-                            }
-                            className={`w-full p-2.5 rounded-xl border font-bold text-xs ${
-                              isDarkMode
-                                ? 'bg-[#0b132b] border-emerald-800/40 text-white placeholder-slate-500'
-                                : 'bg-white border-slate-300 text-[#0f172a] placeholder-slate-400'
-                            }`}
-                          />
-                        </div>
+                      <div>
+                        <label className="block font-black uppercase mb-1">Ghi Chú Đơn</label>
+                        <input
+                          type="text"
+                          placeholder="Ghi chú thêm cho đơn..."
+                          value={bookingModal.data.ghi_chu || ''}
+                          onChange={(e) =>
+                            setBookingModal({
+                              ...bookingModal,
+                              data: { ...bookingModal.data, ghi_chu: e.target.value },
+                            })
+                          }
+                          className={`w-full p-2.5 rounded-xl border font-bold text-xs ${
+                            isDarkMode
+                              ? 'bg-[#0b132b] border-emerald-800/40 text-white placeholder-slate-500'
+                              : 'bg-white border-slate-300 text-[#0f172a] placeholder-slate-400'
+                          }`}
+                        />
                       </div>
                     </div>
                   </div>

@@ -3407,7 +3407,8 @@ CREATE OR ALTER PROCEDURE sp_ThemDonDatVaThanhToan
     @so_dien_thoai VARCHAR(20) = NULL,
     @danh_sach_ma_san VARCHAR(500) = NULL,
     @ma_voucher VARCHAR(30) = NULL,
-    @tien_giam_gia DECIMAL(10, 2) = 0
+    @tien_giam_gia DECIMAL(10, 2) = 0,
+    @thu_ho_web BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -3474,6 +3475,27 @@ BEGIN
         DECLARE @tong_tien_val DECIMAL(10,2) = ISNULL(@tong_tien, @tien_san_val);
         DECLARE @trang_thai_chuan VARCHAR(30) = ISNULL(@trang_thai, 'CHO_THANH_TOAN');
 
+        IF @ma_san IS NOT NULL AND @trang_thai_chuan NOT IN ('DA_HUY', 'DA_HUY_DON')
+        BEGIN
+            IF @bd_time >= @kt_time
+            BEGIN
+                ;THROW 50091, N'Giờ bắt đầu phải sớm hơn giờ kết thúc.', 1;
+            END;
+
+            IF EXISTS (
+                SELECT 1
+                FROM Don_Dat_San WITH (UPDLOCK, HOLDLOCK)
+                WHERE ma_san = @ma_san
+                  AND ngay_da = @ngay_da
+                  AND ISNULL(trang_thai, '') NOT IN ('DA_HUY', 'DA_HUY_DON', 'DA HUY', N'ĐÃ HỦY')
+                  AND gio_bat_dau < @kt_time
+                  AND gio_ket_thuc > @bd_time
+            )
+            BEGIN
+                ;THROW 50092, N'Khung giờ này sân đã có người đặt. Vui lòng chọn khung giờ khác.', 1;
+            END;
+        END;
+
         INSERT INTO Don_Dat_San (
             ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc,
             tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai, ngay_tao,
@@ -3517,13 +3539,36 @@ BEGIN
         BEGIN
             DECLARE @ma_co_so_don INT = NULL;
             SELECT @ma_co_so_don = ma_co_so FROM San WHERE id = @ma_san;
+            DECLARE @kenh_thu_moi VARCHAR(20) = 'TAI_SAN';
+            DECLARE @phi_san_moi DECIMAL(10, 2) = 0;
+            DECLARE @tien_chu_san_moi DECIMAL(10, 2) = @so_tien;
+            DECLARE @trang_thai_doi_soat_moi VARCHAR(25) = 'TRUC_TIEP_CHU_SAN';
+
+            IF @thu_ho_web = 1
+            BEGIN
+                IF @ma_co_so_don IS NULL
+                BEGIN
+                    ;THROW 50093, N'Không xác định được cơ sở để ghi nhận khoản thu hộ qua web.', 1;
+                END;
+
+                DECLARE @ty_le_phi_web DECIMAL(5, 2) = 0;
+                SELECT @ty_le_phi_web = ISNULL(ty_le_phi_san, 0)
+                FROM Co_So
+                WHERE id = @ma_co_so_don;
+
+                SET @kenh_thu_moi = 'SAN_THU_HO';
+                SET @phi_san_moi = ROUND(@so_tien * @ty_le_phi_web / 100.0, 0);
+                SET @tien_chu_san_moi = @so_tien - @phi_san_moi;
+                SET @trang_thai_doi_soat_moi = 'CHUA_DOI_SOAT';
+            END;
+
             INSERT INTO Thanh_Toan (
                 ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien, ma_giao_dich, trang_thai_gd, ngay_thanh_toan,
                 ma_co_so, kenh_thu, so_tien_phi_san, so_tien_chu_san, trang_thai_doi_soat
             )
             VALUES (
                 @newId, @phuong_thuc, CASE WHEN @trang_thai_chuan = 'DA_THANH_TOAN' THEN 'TRA_HET' ELSE ISNULL(@loai_thanh_toan, 'DAT_COC') END, @so_tien, CONCAT('GD_', @newId, '_', DATEDIFF(SECOND, '2026-01-01', GETDATE())), @tt_gd_chuan, GETDATE(),
-                @ma_co_so_don, 'TAI_SAN', 0, @so_tien, 'TRUC_TIEP_CHU_SAN'
+                @ma_co_so_don, @kenh_thu_moi, @phi_san_moi, @tien_chu_san_moi, @trang_thai_doi_soat_moi
             );
         END;
 
@@ -3572,7 +3617,8 @@ CREATE OR ALTER PROCEDURE sp_SuaDonDatVaThanhToan
     @danh_sach_ma_san VARCHAR(500) = NULL,
     @ma_voucher VARCHAR(30) = NULL,
     @tien_giam_gia DECIMAL(10, 2) = 0,
-    @kenh_thu VARCHAR(20) = NULL
+    @kenh_thu VARCHAR(20) = NULL,
+    @thu_ho_web BIT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -3634,6 +3680,28 @@ BEGIN
 
         DECLARE @trang_thai_chuan VARCHAR(30) = ISNULL(@trang_thai, 'CHO_THANH_TOAN');
 
+        IF @ma_san IS NOT NULL AND @trang_thai_chuan NOT IN ('DA_HUY', 'DA_HUY_DON')
+        BEGIN
+            IF @bd_time >= @kt_time
+            BEGIN
+                ;THROW 50091, N'Giờ bắt đầu phải sớm hơn giờ kết thúc.', 1;
+            END;
+
+            IF EXISTS (
+                SELECT 1
+                FROM Don_Dat_San WITH (UPDLOCK, HOLDLOCK)
+                WHERE ma_san = @ma_san
+                  AND ngay_da = @ngay_da
+                  AND id <> @id
+                  AND ISNULL(trang_thai, '') NOT IN ('DA_HUY', 'DA_HUY_DON', 'DA HUY', N'ĐÃ HỦY')
+                  AND gio_bat_dau < @kt_time
+                  AND gio_ket_thuc > @bd_time
+            )
+            BEGIN
+                ;THROW 50092, N'Khung giờ này sân đã có người đặt. Vui lòng chọn khung giờ khác.', 1;
+            END;
+        END;
+
         UPDATE Don_Dat_San
         SET ma_san = @ma_san,
             ma_nguoi_dung = ISNULL(@final_user_id, ma_nguoi_dung),
@@ -3653,6 +3721,123 @@ BEGIN
         BEGIN
             -- Nếu chọn trạng thái Chưa thanh toán -> Xóa bản ghi thanh toán để số tiền đã trả = 0
             DELETE FROM Thanh_Toan WHERE ma_don_dat = @id;
+        END
+        ELSE IF @thu_ho_web IS NOT NULL AND @trang_thai_chuan IN ('DA_THANH_TOAN', 'DA_COC', 'DANG_DA')
+        BEGIN
+            DECLARE @modal_total DECIMAL(10, 2) = ISNULL(@tong_tien, (SELECT tong_tien FROM Don_Dat_San WHERE id = @id));
+            DECLARE @modal_amount DECIMAL(10, 2) = CASE
+                WHEN @trang_thai_chuan = 'DA_THANH_TOAN' THEN ISNULL(NULLIF(@so_tien, 0), @modal_total)
+                WHEN @trang_thai_chuan = 'DA_COC' THEN CASE
+                    WHEN @so_tien IS NOT NULL AND @so_tien > 0 THEN @so_tien
+                    ELSE ROUND(@modal_total * 0.3, 0)
+                END
+                ELSE ISNULL(@so_tien, 0)
+            END;
+            DECLARE @modal_facility_id INT = NULL;
+            DECLARE @modal_channel VARCHAR(20) = CASE WHEN @thu_ho_web = 1 THEN 'SAN_THU_HO' ELSE 'TAI_SAN' END;
+            DECLARE @modal_fee DECIMAL(10, 2) = 0;
+            DECLARE @modal_owner_amount DECIMAL(10, 2) = @modal_amount;
+            DECLARE @modal_reconciliation VARCHAR(25) = 'TRUC_TIEP_CHU_SAN';
+            DECLARE @modal_fee_rate DECIMAL(5, 2) = 0;
+
+            SELECT @modal_facility_id = ma_co_so FROM San WHERE id = @ma_san;
+
+            IF @thu_ho_web = 1
+            BEGIN
+                IF @modal_facility_id IS NULL
+                BEGIN
+                    ;THROW 50093, N'Không xác định được cơ sở để ghi nhận khoản thu hộ qua web.', 1;
+                END;
+
+                SELECT @modal_fee_rate = ISNULL(ty_le_phi_san, 0)
+                FROM Co_So
+                WHERE id = @modal_facility_id;
+
+                SET @modal_fee = ROUND(@modal_amount * @modal_fee_rate / 100.0, 0);
+                SET @modal_owner_amount = @modal_amount - @modal_fee;
+                SET @modal_reconciliation = 'CHUA_DOI_SOAT';
+            END;
+
+            DECLARE @modal_existing_count INT = 0;
+            DECLARE @modal_existing_total DECIMAL(10, 2) = 0;
+            SELECT
+                @modal_existing_count = COUNT(*),
+                @modal_existing_total = ISNULL(SUM(so_tien), 0)
+            FROM Thanh_Toan
+            WHERE ma_don_dat = @id AND trang_thai_gd = 'THANH_CONG';
+
+            IF @modal_existing_count > 1 AND ABS(@modal_existing_total - @modal_amount) > 0.01
+            BEGIN
+                ;THROW 50094, N'Đơn có nhiều giao dịch đã thu với tổng tiền khác số tiền mới. Vui lòng kiểm tra các giao dịch trước khi sửa.', 1;
+            END;
+
+            IF EXISTS (
+                SELECT 1
+                FROM Thanh_Toan
+                WHERE ma_don_dat = @id
+                  AND trang_thai_gd = 'THANH_CONG'
+                  AND (ma_yeu_cau_rut IS NOT NULL OR trang_thai_doi_soat IN ('CHO_CHI_TRA', 'DA_CHI_TRA'))
+                  AND (
+                      ISNULL(kenh_thu, CASE WHEN phuong_thuc = 'TIEN_MAT' THEN 'TAI_SAN' ELSE 'SAN_THU_HO' END) <> @modal_channel
+                      OR (@modal_existing_count = 1 AND ABS(so_tien - @modal_amount) > 0.01)
+                      OR ISNULL(ma_co_so, -1) <> ISNULL(@modal_facility_id, -1)
+                  )
+            )
+            BEGIN
+                ;THROW 50095, N'Không thể đổi kênh hoặc số tiền của giao dịch đã được đưa vào đối soát/rút tiền.', 1;
+            END;
+
+            IF @modal_amount > 0
+            BEGIN
+                IF @modal_existing_count > 0
+                BEGIN
+                    UPDATE tt
+                    SET so_tien = CASE WHEN @modal_existing_count = 1 THEN @modal_amount ELSE tt.so_tien END,
+                        phuong_thuc = CASE WHEN tt.ma_yeu_cau_rut IS NOT NULL OR tt.trang_thai_doi_soat IN ('CHO_CHI_TRA', 'DA_CHI_TRA') THEN tt.phuong_thuc ELSE @phuong_thuc END,
+                        loai_thanh_toan = CASE
+                            WHEN @modal_existing_count > 1 THEN tt.loai_thanh_toan
+                            WHEN @trang_thai_chuan = 'DA_THANH_TOAN' OR @modal_amount >= @modal_total THEN 'TRA_HET'
+                            ELSE 'DAT_COC'
+                        END,
+                        ngay_thanh_toan = CASE WHEN tt.ma_yeu_cau_rut IS NOT NULL OR tt.trang_thai_doi_soat IN ('CHO_CHI_TRA', 'DA_CHI_TRA') THEN tt.ngay_thanh_toan ELSE GETDATE() END,
+                        ma_co_so = CASE WHEN tt.ma_yeu_cau_rut IS NOT NULL OR tt.trang_thai_doi_soat IN ('CHO_CHI_TRA', 'DA_CHI_TRA') THEN tt.ma_co_so ELSE @modal_facility_id END,
+                        kenh_thu = CASE WHEN tt.ma_yeu_cau_rut IS NOT NULL OR tt.trang_thai_doi_soat IN ('CHO_CHI_TRA', 'DA_CHI_TRA') THEN tt.kenh_thu ELSE @modal_channel END,
+                        so_tien_phi_san = CASE
+                            WHEN tt.ma_yeu_cau_rut IS NOT NULL OR tt.trang_thai_doi_soat IN ('CHO_CHI_TRA', 'DA_CHI_TRA') THEN tt.so_tien_phi_san
+                            WHEN @thu_ho_web = 1 THEN ROUND((CASE WHEN @modal_existing_count = 1 THEN @modal_amount ELSE tt.so_tien END) * @modal_fee_rate / 100.0, 0)
+                            ELSE 0
+                        END,
+                        so_tien_chu_san = CASE
+                            WHEN tt.ma_yeu_cau_rut IS NOT NULL OR tt.trang_thai_doi_soat IN ('CHO_CHI_TRA', 'DA_CHI_TRA') THEN tt.so_tien_chu_san
+                            WHEN @thu_ho_web = 1 THEN (CASE WHEN @modal_existing_count = 1 THEN @modal_amount ELSE tt.so_tien END)
+                                - ROUND((CASE WHEN @modal_existing_count = 1 THEN @modal_amount ELSE tt.so_tien END) * @modal_fee_rate / 100.0, 0)
+                            ELSE CASE WHEN @modal_existing_count = 1 THEN @modal_amount ELSE tt.so_tien END
+                        END,
+                        trang_thai_doi_soat = CASE
+                            WHEN tt.ma_yeu_cau_rut IS NOT NULL OR tt.trang_thai_doi_soat IN ('CHO_CHI_TRA', 'DA_CHI_TRA') THEN tt.trang_thai_doi_soat
+                            ELSE @modal_reconciliation
+                        END
+                    FROM Thanh_Toan tt
+                    WHERE tt.ma_don_dat = @id AND tt.trang_thai_gd = 'THANH_CONG';
+                END
+                ELSE
+                BEGIN
+                    INSERT INTO Thanh_Toan (
+                        ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien, ma_giao_dich, trang_thai_gd, ngay_thanh_toan,
+                        ma_co_so, kenh_thu, so_tien_phi_san, so_tien_chu_san, trang_thai_doi_soat
+                    )
+                    VALUES (
+                        @id, @phuong_thuc,
+                        CASE WHEN @trang_thai_chuan = 'DA_THANH_TOAN' OR @modal_amount >= @modal_total THEN 'TRA_HET' ELSE 'DAT_COC' END,
+                        @modal_amount, CONCAT('GD_', @id, '_', DATEDIFF(SECOND, '2026-01-01', GETDATE())),
+                        'THANH_CONG', GETDATE(), @modal_facility_id, @modal_channel, @modal_fee, @modal_owner_amount, @modal_reconciliation
+                    );
+                END;
+            END
+            ELSE
+            BEGIN
+                DELETE FROM Thanh_Toan WHERE ma_don_dat = @id;
+            END;
         END
         ELSE IF @trang_thai_chuan = 'DA_THANH_TOAN'
         BEGIN

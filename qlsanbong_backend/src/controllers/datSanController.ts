@@ -967,6 +967,7 @@ export const datSan = async (req: AuthRequest, res: Response) => {
             } catch (serviceErr: any) {
                 console.error('Lỗi khi đồng bộ Chi_Tiet_Dich_Vu và kho:', serviceErr.message);
             }
+            memoryCache.delPrefix('danh_sach_dich_vu');
         }
 
         const io = req.app.get('io');
@@ -1787,7 +1788,7 @@ async function resolveCustomerUserId(pool: any, ten_khach_hang?: string, so_dien
  */
 export const themDonDatVaThanhToan = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia } = req.body;
+        const { ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia, thu_ho_web } = req.body;
 
         const pool = await poolPromise;
         if (String(req.originalUrl || req.path).includes('/pos/')) {
@@ -1853,6 +1854,7 @@ export const themDonDatVaThanhToan = async (req: AuthRequest, res: Response) => 
             .input('so_dien_thoai', sql.VarChar(20), sdtKhach || null)
             .input('ma_voucher', sql.VarChar(30), ma_voucher || null)
             .input('tien_giam_gia', sql.Decimal(10, 2), tien_giam_gia ? parseFloat(tien_giam_gia) : 0)
+            .input('thu_ho_web', sql.Bit, thu_ho_web === true || thu_ho_web === 1)
             .execute('sp_ThemDonDatVaThanhToan');
 
         const orderData = result.recordset[0];
@@ -1872,6 +1874,7 @@ export const themDonDatVaThanhToan = async (req: AuthRequest, res: Response) => 
                     }
                 }
             }
+            memoryCache.delPrefix('danh_sach_dich_vu');
         }
 
         const io = req.app.get('io');
@@ -1909,7 +1912,7 @@ export const suaDonDatVaThanhToan = async (req: AuthRequest, res: Response) => {
                 message: 'ID đơn đặt không hợp lệ'
             });
         }
-        const { ma_san, ma_nguoi_dung, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia } = req.body;
+        const { ma_san, ma_nguoi_dung, ngay_da, gio_bat_dau, gio_ket_thuc, tien_san, tong_tien, ghi_chu, trang_thai, phuong_thuc, loai_thanh_toan, so_tien, trang_thai_gd, ten_khach_hang, so_dien_thoai, ma_voucher, tien_giam_gia, thu_ho_web } = req.body;
 
         const pool = await poolPromise;
         const isPosUpdate = String(req.originalUrl || req.path).includes('/pos/');
@@ -1978,6 +1981,7 @@ export const suaDonDatVaThanhToan = async (req: AuthRequest, res: Response) => {
             .input('ma_voucher', sql.VarChar(30), ma_voucher || null)
             .input('tien_giam_gia', sql.Decimal(10, 2), tien_giam_gia ? parseFloat(tien_giam_gia) : 0)
             .input('kenh_thu', sql.VarChar(20), isPosUpdate ? 'TAI_SAN' : null)
+            .input('thu_ho_web', sql.Bit, isPosUpdate || thu_ho_web === undefined || thu_ho_web === null ? null : (thu_ho_web === true || thu_ho_web === 1))
             .execute('sp_SuaDonDatVaThanhToan');
 
         if (Array.isArray(req.body.dich_vu_list)) {
@@ -2021,6 +2025,7 @@ export const suaDonDatVaThanhToan = async (req: AuthRequest, res: Response) => {
                     }
                 }
             }
+            memoryCache.delPrefix('danh_sach_dich_vu');
         }
 
         // Lấy lại đơn đặt sau khi đã cập nhật dịch vụ từ CSDL SQL Server
