@@ -45,9 +45,9 @@ const express_1 = __importDefault(require("express"));
 const coSoController = __importStar(require("../controllers/coSoController"));
 const authMiddleware_1 = require("../middlewares/authMiddleware");
 const router = express_1.default.Router();
-// Dữ liệu tổng hợp Footer (About_Us, Loại sân, Top 10 tỉnh thành, Thống kê)
+// Dữ liệu tổng hợp Footer (About_Us, Loại sân, Top 10 tỉnh/thành, Thống kê)
 router.get('/footer', coSoController.layDuLieuFooter);
-// Danh mục 63 Tỉnh/Thành Việt Nam + Thống kê số lượng sân
+// Danh mục 34 đơn vị hành chính cấp tỉnh + Thống kê số lượng cơ sở
 router.get('/tinh-thanh', coSoController.layDanhSachTinhThanh);
 // Tìm kiếm nhanh cơ sở gần nhất theo GPS
 router.get('/gan-nhat', coSoController.timKiemSanTheoGPS);
@@ -76,7 +76,7 @@ router.delete('/admin/co-so/:id/vinh-vien', authMiddleware_1.verifyToken, (0, au
 router.delete('/admin/co-so/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.xoaCoSo);
 // Khách hàng đặt sân của Chủ Sân (/chusan-dashboard)
 router.get('/chu-san/khach-hang', coSoController.layKhachHangTheoChuSan);
-// Thống kê bản đồ 3 miền - 63 tỉnh thành - môn thể thao
+// Thống kê bản đồ 3 miền - 34 tỉnh/thành - môn thể thao
 router.get('/ban-do/thong-ke', coSoController.layDuLieuBanDoTongHop);
 // Kiểm tra quyền truy cập Màn hình quầy POS theo gói Cơ sở
 router.get('/kiem-tra-pos', coSoController.kiemTraQuyenPOS);

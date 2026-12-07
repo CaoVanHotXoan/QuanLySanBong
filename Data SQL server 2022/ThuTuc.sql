@@ -9849,7 +9849,7 @@ GO
 
 
 -- =====================================================================
--- 156. THỦ TỤC LẤY DANH SÁCH 63 TỈNH THÀNH VIỆT NAM (dbo.sp_LayDanhSachTinhThanh)
+-- 156. THỦ TỤC LẤY DANH SÁCH 34 ĐƠN VỊ HÀNH CHÍNH CẤP TỈNH (dbo.sp_LayDanhSachTinhThanh)
 -- =====================================================================
 CREATE OR ALTER PROCEDURE dbo.sp_LayDanhSachTinhThanh
     @vung_mien NVARCHAR(30) = NULL
@@ -10709,7 +10709,7 @@ END;
 GO
 
 -- =====================================================================
--- 166. THỦ TỤC THỐNG KÊ BẢN ĐỒ 3 MIỀN & 63 TỈNH THÀNH (dbo.sp_LayDuLieuBanDoTongHop)
+-- 166. THỦ TỤC THỐNG KÊ BẢN ĐỒ 3 MIỀN & 34 TỈNH/THÀNH (dbo.sp_LayDuLieuBanDoTongHop)
 -- =====================================================================
 CREATE OR ALTER PROCEDURE dbo.sp_LayDuLieuBanDoTongHop
     @loai_san_chinh NVARCHAR(100) = NULL,
@@ -10742,7 +10742,7 @@ BEGIN
             AND (@da_lien_ket IS NULL OR ISNULL(cs.da_lien_ket, 0) = @da_lien_ket)
         GROUP BY t.vung_mien;
 
-        -- 2. Danh sách 63 tỉnh/thành kèm số sân tương ứng
+        -- 2. Danh sách 34 tỉnh/thành kèm số cơ sở tương ứng
         SELECT
             t.id, t.ten_tinh, t.ten_ngan, t.vung_mien, t.vi_do, t.kinh_do,
             COUNT(DISTINCT cs.id) AS so_co_so_trong_tinh,
@@ -12771,4 +12771,165 @@ END;
 GO
 
 EXEC dbo.sp_DiChuyenDanhGiaSanSangCoSo;
+GO
+
+-- =====================================================================
+-- 182. CẬP NHẬT DANH MỤC 34 ĐƠN VỊ CẤP TỈNH VÀ CHUẨN HÓA TỈNH CŨ
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_CapNhatDanhMucTinhThanhHanhChinhMoi
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        DECLARE @TinhThanhMoi TABLE (
+            id INT NOT NULL PRIMARY KEY,
+            ten_tinh NVARCHAR(100) NOT NULL,
+            ten_ngan NVARCHAR(60) NOT NULL,
+            vung_mien NVARCHAR(30) NOT NULL,
+            vi_do DECIMAL(10,8) NOT NULL,
+            kinh_do DECIMAL(11,8) NOT NULL
+        );
+
+        INSERT INTO @TinhThanhMoi (id, ten_tinh, ten_ngan, vung_mien, vi_do, kinh_do) VALUES
+        (1, N'Tỉnh An Giang', N'An Giang', N'Miền Nam', 10.3864, 105.4352),
+        (2, N'Tỉnh Bắc Ninh', N'Bắc Ninh', N'Miền Bắc', 21.1861, 106.0763),
+        (3, N'Tỉnh Cà Mau', N'Cà Mau', N'Miền Nam', 9.1769, 105.1524),
+        (4, N'Tỉnh Cao Bằng', N'Cao Bằng', N'Miền Bắc', 22.6667, 106.2500),
+        (5, N'Tỉnh Đắk Lắk', N'Đắk Lắk', N'Miền Trung', 12.6667, 108.0500),
+        (6, N'Tỉnh Điện Biên', N'Điện Biên', N'Miền Bắc', 21.3860, 103.0230),
+        (7, N'Tỉnh Đồng Nai', N'Đồng Nai', N'Miền Nam', 10.9574, 106.8427),
+        (8, N'Tỉnh Đồng Tháp', N'Đồng Tháp', N'Miền Nam', 10.4590, 105.6363),
+        (9, N'Tỉnh Gia Lai', N'Gia Lai', N'Miền Trung', 13.9833, 108.0000),
+        (10, N'Tỉnh Hà Tĩnh', N'Hà Tĩnh', N'Miền Trung', 18.3428, 105.9057),
+        (11, N'Thành phố Hà Nội', N'Hà Nội', N'Miền Bắc', 21.0285, 105.8542),
+        (12, N'Thành phố Hải Phòng', N'Hải Phòng', N'Miền Bắc', 20.8449, 106.6881),
+        (13, N'Tỉnh Hưng Yên', N'Hưng Yên', N'Miền Bắc', 20.6464, 106.0511),
+        (14, N'Tỉnh Khánh Hòa', N'Khánh Hòa', N'Miền Trung', 12.2388, 109.1967),
+        (15, N'Tỉnh Lai Châu', N'Lai Châu', N'Miền Bắc', 22.3964, 103.4582),
+        (16, N'Tỉnh Lạng Sơn', N'Lạng Sơn', N'Miền Bắc', 21.8537, 106.7615),
+        (17, N'Tỉnh Lào Cai', N'Lào Cai', N'Miền Bắc', 22.4856, 103.9707),
+        (18, N'Tỉnh Lâm Đồng', N'Lâm Đồng', N'Miền Trung', 11.9404, 108.4583),
+        (19, N'Tỉnh Nghệ An', N'Nghệ An', N'Miền Trung', 18.6796, 105.6813),
+        (20, N'Tỉnh Ninh Bình', N'Ninh Bình', N'Miền Bắc', 20.2506, 105.9745),
+        (21, N'Tỉnh Phú Thọ', N'Phú Thọ', N'Miền Bắc', 21.3227, 105.4020),
+        (22, N'Tỉnh Quảng Ngãi', N'Quảng Ngãi', N'Miền Trung', 15.1214, 108.8044),
+        (23, N'Tỉnh Quảng Ninh', N'Quảng Ninh', N'Miền Bắc', 20.9712, 107.0448),
+        (24, N'Tỉnh Quảng Trị', N'Quảng Trị', N'Miền Trung', 16.8163, 107.1003),
+        (25, N'Tỉnh Sơn La', N'Sơn La', N'Miền Bắc', 21.3256, 103.9188),
+        (26, N'Tỉnh Tây Ninh', N'Tây Ninh', N'Miền Nam', 11.3100, 106.0983),
+        (27, N'Tỉnh Thái Nguyên', N'Thái Nguyên', N'Miền Bắc', 21.5942, 105.8482),
+        (28, N'Tỉnh Thanh Hóa', N'Thanh Hóa', N'Miền Trung', 19.8067, 105.7852),
+        (29, N'Tỉnh Tuyên Quang', N'Tuyên Quang', N'Miền Bắc', 21.8236, 105.2142),
+        (30, N'Tỉnh Vĩnh Long', N'Vĩnh Long', N'Miền Nam', 10.2537, 105.9722),
+        (31, N'Thành phố Cần Thơ', N'Cần Thơ', N'Miền Nam', 10.0452, 105.7469),
+        (32, N'Thành phố Đà Nẵng', N'Đà Nẵng', N'Miền Trung', 16.0544, 108.2022),
+        (33, N'Thành phố Huế', N'Huế', N'Miền Trung', 16.4637, 107.5909),
+        (34, N'Thành phố Hồ Chí Minh', N'Hồ Chí Minh', N'Miền Nam', 10.8231, 106.6297);
+
+        DECLARE @AliasTinhThanh TABLE (
+            ten_cu NVARCHAR(100) NOT NULL PRIMARY KEY,
+            ten_moi NVARCHAR(60) NOT NULL
+        );
+
+        INSERT INTO @AliasTinhThanh (ten_cu, ten_moi) VALUES
+        (N'An Giang', N'An Giang'),
+        (N'Bà Rịa - Vũng Tàu', N'Hồ Chí Minh'),
+        (N'Bắc Giang', N'Bắc Ninh'),
+        (N'Bắc Kạn', N'Thái Nguyên'),
+        (N'Bạc Liêu', N'Cà Mau'),
+        (N'Bắc Ninh', N'Bắc Ninh'),
+        (N'Bến Tre', N'Vĩnh Long'),
+        (N'Bình Định', N'Gia Lai'),
+        (N'Bình Dương', N'Hồ Chí Minh'),
+        (N'Bình Phước', N'Đồng Nai'),
+        (N'Bình Thuận', N'Lâm Đồng'),
+        (N'Cà Mau', N'Cà Mau'),
+        (N'Cần Thơ', N'Cần Thơ'),
+        (N'Cao Bằng', N'Cao Bằng'),
+        (N'Đà Nẵng', N'Đà Nẵng'),
+        (N'Đắk Lắk', N'Đắk Lắk'),
+        (N'Đắk Nông', N'Lâm Đồng'),
+        (N'Điện Biên', N'Điện Biên'),
+        (N'Đồng Nai', N'Đồng Nai'),
+        (N'Đồng Tháp', N'Đồng Tháp'),
+        (N'Gia Lai', N'Gia Lai'),
+        (N'Hà Giang', N'Tuyên Quang'),
+        (N'Hà Nam', N'Ninh Bình'),
+        (N'Hà Nội', N'Hà Nội'),
+        (N'Hà Tĩnh', N'Hà Tĩnh'),
+        (N'Hải Dương', N'Hải Phòng'),
+        (N'Hải Phòng', N'Hải Phòng'),
+        (N'Hậu Giang', N'Cần Thơ'),
+        (N'Hòa Bình', N'Phú Thọ'),
+        (N'Hồ Chí Minh', N'Hồ Chí Minh'),
+        (N'Hưng Yên', N'Hưng Yên'),
+        (N'Khánh Hòa', N'Khánh Hòa'),
+        (N'Kiên Giang', N'An Giang'),
+        (N'Kon Tum', N'Quảng Ngãi'),
+        (N'Lai Châu', N'Lai Châu'),
+        (N'Lâm Đồng', N'Lâm Đồng'),
+        (N'Lạng Sơn', N'Lạng Sơn'),
+        (N'Lào Cai', N'Lào Cai'),
+        (N'Long An', N'Tây Ninh'),
+        (N'Nam Định', N'Ninh Bình'),
+        (N'Nghệ An', N'Nghệ An'),
+        (N'Ninh Bình', N'Ninh Bình'),
+        (N'Ninh Thuận', N'Khánh Hòa'),
+        (N'Phú Thọ', N'Phú Thọ'),
+        (N'Phú Yên', N'Đắk Lắk'),
+        (N'Quảng Bình', N'Quảng Trị'),
+        (N'Quảng Nam', N'Đà Nẵng'),
+        (N'Quảng Ngãi', N'Quảng Ngãi'),
+        (N'Quảng Ninh', N'Quảng Ninh'),
+        (N'Quảng Trị', N'Quảng Trị'),
+        (N'Sóc Trăng', N'Cần Thơ'),
+        (N'Sơn La', N'Sơn La'),
+        (N'Tây Ninh', N'Tây Ninh'),
+        (N'Thái Bình', N'Hưng Yên'),
+        (N'Thái Nguyên', N'Thái Nguyên'),
+        (N'Thanh Hóa', N'Thanh Hóa'),
+        (N'Thừa Thiên Huế', N'Huế'),
+        (N'Tiền Giang', N'Đồng Tháp'),
+        (N'Trà Vinh', N'Vĩnh Long'),
+        (N'TP.HCM', N'Hồ Chí Minh'),
+        (N'Tuyên Quang', N'Tuyên Quang'),
+        (N'Vĩnh Long', N'Vĩnh Long'),
+        (N'Vĩnh Phúc', N'Phú Thọ'),
+        (N'Yên Bái', N'Lào Cai');
+
+        UPDATE cs
+        SET tinh_thanh = alias.ten_moi
+        FROM dbo.Co_So cs
+        CROSS APPLY (
+            SELECT TOP (1) a.ten_moi
+            FROM @AliasTinhThanh a
+            WHERE cs.tinh_thanh LIKE N'%' + a.ten_cu + N'%'
+            ORDER BY LEN(a.ten_cu) DESC
+        ) alias
+        WHERE cs.tinh_thanh IS NOT NULL;
+        DECLARE @so_co_so_da_chuan_hoa INT = @@ROWCOUNT;
+
+        DELETE FROM dbo.Tinh_Thanh;
+        INSERT INTO dbo.Tinh_Thanh (id, ten_tinh, ten_ngan, vung_mien, vi_do, kinh_do)
+        SELECT id, ten_tinh, ten_ngan, vung_mien, vi_do, kinh_do
+        FROM @TinhThanhMoi;
+
+        COMMIT TRANSACTION;
+
+        SELECT COUNT(*) AS so_don_vi_cap_tinh,
+               @so_co_so_da_chuan_hoa AS so_co_so_da_chuan_hoa
+        FROM dbo.Tinh_Thanh;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+EXEC dbo.sp_CapNhatDanhMucTinhThanhHanhChinhMoi;
 GO

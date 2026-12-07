@@ -91,7 +91,7 @@ export default function BanDoSanPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Tải thống kê 3 miền + 63 tỉnh + môn thể thao
+  // Tải thống kê 3 miền + 34 tỉnh/thành + môn thể thao
   const fetchMapSummary = useCallback(async () => {
     try {
       const params = new URLSearchParams();
@@ -284,7 +284,7 @@ export default function BanDoSanPage() {
     }`}>
       <Head>
         <title>Bản Đồ Sân Thể Thao Việt Nam - Sport247</title>
-        <meta name="description" content="Tìm kiếm sân thể thao theo 3 miền Bắc - Trung - Nam và 63 tỉnh thành Việt Nam trên bản đồ Sport247." />
+        <meta name="description" content="Tìm kiếm sân thể thao theo 3 miền Bắc - Trung - Nam và 34 tỉnh, thành phố Việt Nam trên bản đồ Sport247." />
       </Head>
 
       <HeaderNav activeTab="map" />
@@ -515,7 +515,7 @@ export default function BanDoSanPage() {
                   : 'bg-slate-50 border-slate-200 text-slate-900'
               }`}
             >
-              <option value="ALL">📍 63 tỉnh ({totalCount})</option>
+              <option value="ALL">📍 34 tỉnh, thành phố ({totalCount})</option>
               {tinhList.map((t) => (
                 <option key={t.id} value={t.ten_ngan}>
                   {t.ten_ngan} ({t.so_co_so_trong_tinh})

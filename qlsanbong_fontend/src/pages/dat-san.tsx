@@ -1098,7 +1098,7 @@ export default function DatSanPage() {
               href="/ban-do"
               className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition-colors"
             >
-              <MapPin className="w-3.5 h-3.5" /> Bản Đồ 63 Tỉnh
+              <MapPin className="w-3.5 h-3.5" /> Bản Đồ 34 Tỉnh, Thành
             </Link>
           </div>
 
@@ -1157,7 +1157,7 @@ export default function DatSanPage() {
                     <span className="flex items-center gap-1.5 truncate">
                       <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                       <span className="truncate">
-                        {activeTinh ? `${activeTinh.ten_tinh} (${activeTinh.so_co_so_trong_tinh})` : 'Tất cả 63 Tỉnh/TP'}
+                        {activeTinh ? `${activeTinh.ten_tinh} (${activeTinh.so_co_so_trong_tinh})` : 'Tất cả 34 Tỉnh/TP'}
                       </span>
                     </span>
                     <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${openFilterMenu === 'TINH' ? 'rotate-180' : ''}`} />
@@ -1199,7 +1199,7 @@ export default function DatSanPage() {
                               : isDarkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-700'
                           }`}
                         >
-                          <span>📍 Tất cả 63 Tỉnh / Thành phố</span>
+                          <span>📍 Tất cả 34 Tỉnh / Thành phố</span>
                           {selectedTinh === 'ALL' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
                         </button>
                         {filteredTinhs.map((t) => {

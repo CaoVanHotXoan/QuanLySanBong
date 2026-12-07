@@ -8,7 +8,7 @@
  *  - sp_ThemCoSo, sp_SuaCoSo, sp_XoaCoSo
  *  - sp_TimKiemSanTheoToaDoGPS
  *  - sp_LayDanhSachChuSan, sp_CapNhatTrangThaiChuSan
- *  - sp_LayDanhSachTinhThanh (63 tỉnh thành Việt Nam + số lượng sân)
+ *  - sp_LayDanhSachTinhThanh (34 đơn vị hành chính cấp tỉnh + số lượng cơ sở)
  *  - sp_GuiYeuCauDatHo, sp_LayDanhSachYeuCauDatHo, sp_CapNhatYeuCauDatHo (Nhóm 2 - Cách 2)
  *  - sp_GuiYeuCauChuSan, sp_LayDanhSachYeuCauChuSan, sp_DuyetYeuCauChuSan (Nhóm 2 - Cách 3)
  * =====================================================================
@@ -162,7 +162,7 @@ const layChiTietCoSo = async (req, res) => {
 };
 exports.layChiTietCoSo = layChiTietCoSo;
 /**
- * 3. Lấy danh sách 63 Tỉnh/Thành Việt Nam + số lượng sân thực tế
+ * 3. Lấy danh sách 34 đơn vị hành chính cấp tỉnh + số lượng cơ sở thực tế
  * GET /api/co-so/tinh-thanh
  */
 const layDanhSachTinhThanh = async (req, res) => {
@@ -1222,7 +1222,7 @@ const layThongKeSanAdmin = async (req, res) => {
 };
 exports.layThongKeSanAdmin = layThongKeSanAdmin;
 /**
- * 19. Dữ liệu thống kê bản đồ theo 3 Miền (Bắc - Trung - Nam), 63 Tỉnh/Thành & Môn thể thao
+ * 19. Dữ liệu thống kê bản đồ theo 3 Miền (Bắc - Trung - Nam), 34 tỉnh/thành & Môn thể thao
  * GET /api/co-so/ban-do/thong-ke
  */
 const layDuLieuBanDoTongHop = async (req, res) => {

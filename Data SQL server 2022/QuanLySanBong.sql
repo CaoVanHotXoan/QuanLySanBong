@@ -118,7 +118,7 @@ CREATE TABLE Loai_San (
 );
 GO
 
--- 3.4a. Bảng Tinh_Thanh (Danh mục 63 Tỉnh/Thành phố đất liền Việt Nam & Tọa độ trung tâm)
+-- 3.4a. Bảng Tinh_Thanh (Danh mục 34 đơn vị hành chính cấp tỉnh & Tọa độ trung tâm)
 CREATE TABLE Tinh_Thanh (
     id INT PRIMARY KEY,
     ten_tinh NVARCHAR(100) NOT NULL,
@@ -997,82 +997,50 @@ PRINT N'⚠️ LƯU Ý: File này TUYỆT ĐỐI KHÔNG CHỨA PROCEDURE. Hãy c
 GO
 
 
--- 5.4b. Dữ liệu 63 Tỉnh/Thành Việt Nam & Sân Thể Thao Toàn Quốc
+-- 5.4b. Dữ liệu 34 đơn vị hành chính cấp tỉnh Việt Nam & Sân Thể Thao Toàn Quốc
 -- Nguồn dữ liệu địa điểm thực tế từ bản đồ mở OpenStreetMap (Nominatim) - Thu hẹp trong phạm vi đất liền VN
-IF NOT EXISTS (SELECT 1 FROM Tinh_Thanh)
-BEGIN
-    INSERT INTO Tinh_Thanh (id, ten_tinh, ten_ngan, vung_mien, vi_do, kinh_do) VALUES
-    (1, N'Thành phố Hà Nội', N'Hà Nội', N'Miền Bắc', 21.0285, 105.8542),
-    (2, N'Thành phố Hồ Chí Minh', N'TP.HCM', N'Miền Nam', 10.7769, 106.7009),
-    (3, N'Thành phố Đà Nẵng', N'Đà Nẵng', N'Miền Trung', 16.0544, 108.2022),
-    (4, N'Thành phố Hải Phòng', N'Hải Phòng', N'Miền Bắc', 20.8449, 106.6881),
-    (5, N'Thành phố Cần Thơ', N'Cần Thơ', N'Miền Nam', 10.0452, 105.7469),
-    (6, N'Tỉnh Đồng Nai', N'Đồng Nai', N'Miền Nam', 10.9574, 106.8427),
-    (7, N'Tỉnh Bình Dương', N'Bình Dương', N'Miền Nam', 10.9804, 106.6519),
-    (8, N'Tỉnh Bà Rịa - Vũng Tàu', N'Bà Rịa - Vũng Tàu', N'Miền Nam', 10.4114, 107.1362),
-    (9, N'Tỉnh An Giang', N'An Giang', N'Miền Nam', 10.5216, 105.1259),
-    (10, N'Tỉnh Bắc Giang', N'Bắc Giang', N'Miền Bắc', 21.2819, 106.1975),
-    (11, N'Tỉnh Bắc Kạn', N'Bắc Kạn', N'Miền Bắc', 22.147, 105.8348),
-    (12, N'Tỉnh Bạc Liêu', N'Bạc Liêu', N'Miền Nam', 9.294, 105.7216),
-    (13, N'Tỉnh Bắc Ninh', N'Bắc Ninh', N'Miền Bắc', 21.1861, 106.0763),
-    (14, N'Tỉnh Bến Tre', N'Bến Tre', N'Miền Nam', 10.2434, 106.3756),
-    (15, N'Tỉnh Bình Định', N'Bình Định', N'Miền Trung', 13.783, 109.2197),
-    (16, N'Tỉnh Bình Phước', N'Bình Phước', N'Miền Nam', 11.535, 106.8906),
-    (17, N'Tỉnh Bình Thuận', N'Bình Thuận', N'Miền Trung', 10.9333, 108.1),
-    (18, N'Tỉnh Cà Mau', N'Cà Mau', N'Miền Nam', 9.1769, 105.1524),
-    (19, N'Tỉnh Cao Bằng', N'Cao Bằng', N'Miền Bắc', 22.6667, 106.25),
-    (20, N'Tỉnh Đắk Lắk', N'Đắk Lắk', N'Miền Trung', 12.6667, 108.05),
-    (21, N'Tỉnh Đắk Nông', N'Đắk Nông', N'Miền Trung', 12.0033, 107.6907),
-    (22, N'Tỉnh Điện Biên', N'Điện Biên', N'Miền Bắc', 21.386, 103.023),
-    (23, N'Tỉnh Đồng Tháp', N'Đồng Tháp', N'Miền Nam', 10.459, 105.6363),
-    (24, N'Tỉnh Gia Lai', N'Gia Lai', N'Miền Trung', 13.9833, 108),
-    (25, N'Tỉnh Hà Giang', N'Hà Giang', N'Miền Bắc', 22.8233, 104.9836),
-    (26, N'Tỉnh Hà Nam', N'Hà Nam', N'Miền Bắc', 20.5453, 105.9122),
-    (27, N'Tỉnh Hà Tĩnh', N'Hà Tĩnh', N'Miền Trung', 18.3428, 105.9057),
-    (28, N'Tỉnh Hải Dương', N'Hải Dương', N'Miền Bắc', 20.9373, 106.3146),
-    (29, N'Tỉnh Hậu Giang', N'Hậu Giang', N'Miền Nam', 9.7845, 105.4701),
-    (30, N'Tỉnh Hòa Bình', N'Hòa Bình', N'Miền Bắc', 20.8133, 105.3383),
-    (31, N'Tỉnh Hưng Yên', N'Hưng Yên', N'Miền Bắc', 20.6464, 106.0511),
-    (32, N'Tỉnh Khánh Hòa', N'Khánh Hòa', N'Miền Trung', 12.2388, 109.1967),
-    (33, N'Tỉnh Kiên Giang', N'Kiên Giang', N'Miền Nam', 10.0125, 105.0809),
-    (34, N'Tỉnh Kon Tum', N'Kon Tum', N'Miền Trung', 14.3497, 108.0005),
-    (35, N'Tỉnh Lai Châu', N'Lai Châu', N'Miền Bắc', 22.3964, 103.4582),
-    (36, N'Tỉnh Lâm Đồng', N'Lâm Đồng', N'Miền Trung', 11.9404, 108.4583),
-    (37, N'Tỉnh Lạng Sơn', N'Lạng Sơn', N'Miền Bắc', 21.8537, 106.7615),
-    (38, N'Tỉnh Lào Cai', N'Lào Cai', N'Miền Bắc', 22.4856, 103.9707),
-    (39, N'Tỉnh Long An', N'Long An', N'Miền Nam', 10.5359, 106.4137),
-    (40, N'Tỉnh Nam Định', N'Nam Định', N'Miền Bắc', 20.4388, 106.1621),
-    (41, N'Tỉnh Nghệ An', N'Nghệ An', N'Miền Trung', 18.6796, 105.6813),
-    (42, N'Tỉnh Ninh Bình', N'Ninh Bình', N'Miền Bắc', 20.2506, 105.9745),
-    (43, N'Tỉnh Ninh Thuận', N'Ninh Thuận', N'Miền Trung', 11.5752, 108.989),
-    (44, N'Tỉnh Phú Thọ', N'Phú Thọ', N'Miền Bắc', 21.3227, 105.402),
-    (45, N'Tỉnh Phú Yên', N'Phú Yên', N'Miền Trung', 13.0955, 109.3209),
-    (46, N'Tỉnh Quảng Bình', N'Quảng Bình', N'Miền Trung', 17.4689, 106.6223),
-    (47, N'Tỉnh Quảng Nam', N'Quảng Nam', N'Miền Trung', 15.5736, 108.474),
-    (48, N'Tỉnh Quảng Ngãi', N'Quảng Ngãi', N'Miền Trung', 15.1214, 108.8044),
-    (49, N'Tỉnh Quảng Ninh', N'Quảng Ninh', N'Miền Bắc', 20.9712, 107.0448),
-    (50, N'Tỉnh Quảng Trị', N'Quảng Trị', N'Miền Trung', 16.8163, 107.1003),
-    (51, N'Tỉnh Sóc Trăng', N'Sóc Trăng', N'Miền Nam', 9.6025, 105.9739),
-    (52, N'Tỉnh Sơn La', N'Sơn La', N'Miền Bắc', 21.3256, 103.9188),
-    (53, N'Tỉnh Tây Ninh', N'Tây Ninh', N'Miền Nam', 11.31, 106.0983),
-    (54, N'Tỉnh Thái Bình', N'Thái Bình', N'Miền Bắc', 20.4463, 106.3366),
-    (55, N'Tỉnh Thái Nguyên', N'Thái Nguyên', N'Miền Bắc', 21.5942, 105.8482),
-    (56, N'Tỉnh Thanh Hóa', N'Thanh Hóa', N'Miền Trung', 19.8067, 105.7852),
-    (57, N'Tỉnh Thừa Thiên Huế', N'Huế', N'Miền Trung', 16.4637, 107.5909),
-    (58, N'Tỉnh Tiền Giang', N'Tiền Giang', N'Miền Nam', 10.36, 106.36),
-    (59, N'Tỉnh Trà Vinh', N'Trà Vinh', N'Miền Nam', 9.9347, 106.3456),
-    (60, N'Tỉnh Tuyên Quang', N'Tuyên Quang', N'Miền Bắc', 21.8236, 105.2142),
-    (61, N'Tỉnh Vĩnh Long', N'Vĩnh Long', N'Miền Nam', 10.2537, 105.9722),
-    (62, N'Tỉnh Vĩnh Phúc', N'Vĩnh Phúc', N'Miền Bắc', 21.3089, 105.6049),
-    (63, N'Tỉnh Yên Bái', N'Yên Bái', N'Miền Bắc', 21.7229, 104.9113);
-END;
+INSERT INTO Tinh_Thanh (id, ten_tinh, ten_ngan, vung_mien, vi_do, kinh_do) VALUES
+(1, N'Tỉnh An Giang', N'An Giang', N'Miền Nam', 10.3864, 105.4352),
+(2, N'Tỉnh Bắc Ninh', N'Bắc Ninh', N'Miền Bắc', 21.1861, 106.0763),
+(3, N'Tỉnh Cà Mau', N'Cà Mau', N'Miền Nam', 9.1769, 105.1524),
+(4, N'Tỉnh Cao Bằng', N'Cao Bằng', N'Miền Bắc', 22.6667, 106.2500),
+(5, N'Tỉnh Đắk Lắk', N'Đắk Lắk', N'Miền Trung', 12.6667, 108.0500),
+(6, N'Tỉnh Điện Biên', N'Điện Biên', N'Miền Bắc', 21.3860, 103.0230),
+(7, N'Tỉnh Đồng Nai', N'Đồng Nai', N'Miền Nam', 10.9574, 106.8427),
+(8, N'Tỉnh Đồng Tháp', N'Đồng Tháp', N'Miền Nam', 10.4590, 105.6363),
+(9, N'Tỉnh Gia Lai', N'Gia Lai', N'Miền Trung', 13.9833, 108.0000),
+(10, N'Tỉnh Hà Tĩnh', N'Hà Tĩnh', N'Miền Trung', 18.3428, 105.9057),
+(11, N'Thành phố Hà Nội', N'Hà Nội', N'Miền Bắc', 21.0285, 105.8542),
+(12, N'Thành phố Hải Phòng', N'Hải Phòng', N'Miền Bắc', 20.8449, 106.6881),
+(13, N'Tỉnh Hưng Yên', N'Hưng Yên', N'Miền Bắc', 20.6464, 106.0511),
+(14, N'Tỉnh Khánh Hòa', N'Khánh Hòa', N'Miền Trung', 12.2388, 109.1967),
+(15, N'Tỉnh Lai Châu', N'Lai Châu', N'Miền Bắc', 22.3964, 103.4582),
+(16, N'Tỉnh Lạng Sơn', N'Lạng Sơn', N'Miền Bắc', 21.8537, 106.7615),
+(17, N'Tỉnh Lào Cai', N'Lào Cai', N'Miền Bắc', 22.4856, 103.9707),
+(18, N'Tỉnh Lâm Đồng', N'Lâm Đồng', N'Miền Trung', 11.9404, 108.4583),
+(19, N'Tỉnh Nghệ An', N'Nghệ An', N'Miền Trung', 18.6796, 105.6813),
+(20, N'Tỉnh Ninh Bình', N'Ninh Bình', N'Miền Bắc', 20.2506, 105.9745),
+(21, N'Tỉnh Phú Thọ', N'Phú Thọ', N'Miền Bắc', 21.3227, 105.4020),
+(22, N'Tỉnh Quảng Ngãi', N'Quảng Ngãi', N'Miền Trung', 15.1214, 108.8044),
+(23, N'Tỉnh Quảng Ninh', N'Quảng Ninh', N'Miền Bắc', 20.9712, 107.0448),
+(24, N'Tỉnh Quảng Trị', N'Quảng Trị', N'Miền Trung', 16.8163, 107.1003),
+(25, N'Tỉnh Sơn La', N'Sơn La', N'Miền Bắc', 21.3256, 103.9188),
+(26, N'Tỉnh Tây Ninh', N'Tây Ninh', N'Miền Nam', 11.3100, 106.0983),
+(27, N'Tỉnh Thái Nguyên', N'Thái Nguyên', N'Miền Bắc', 21.5942, 105.8482),
+(28, N'Tỉnh Thanh Hóa', N'Thanh Hóa', N'Miền Trung', 19.8067, 105.7852),
+(29, N'Tỉnh Tuyên Quang', N'Tuyên Quang', N'Miền Bắc', 21.8236, 105.2142),
+(30, N'Tỉnh Vĩnh Long', N'Vĩnh Long', N'Miền Nam', 10.2537, 105.9722),
+(31, N'Thành phố Cần Thơ', N'Cần Thơ', N'Miền Nam', 10.0452, 105.7469),
+(32, N'Thành phố Đà Nẵng', N'Đà Nẵng', N'Miền Trung', 16.0544, 108.2022),
+(33, N'Thành phố Huế', N'Huế', N'Miền Trung', 16.4637, 107.5909),
+(34, N'Thành phố Hồ Chí Minh', N'Hồ Chí Minh', N'Miền Nam', 10.8231, 106.6297);
 GO
 
 -- Đảm bảo 4 cơ sở ban đầu là Đối tác chính thức (Nhóm 1: da_lien_ket = 1)
 UPDATE Co_So SET da_lien_ket = 1 WHERE id <= 4;
 GO
 
--- Bổ sung dữ liệu sân thể thao tham khảo trên 63 tỉnh thành (Nhóm 2: da_lien_ket = 0, ma_chu_san = NULL)
+-- Bổ sung dữ liệu sân thể thao tham khảo trên 34 tỉnh/thành (Nhóm 2: da_lien_ket = 0, ma_chu_san = NULL)
 IF (SELECT COUNT(*) FROM Co_So) <= 10
 BEGIN
 
@@ -7206,7 +7174,7 @@ BEGIN
         199000,
         2,
         1, 1, 0, 0,
-        N'["Dashboard Chủ Sân riêng biệt","Quản lý tối đa 1 đến 2 sân con","Báo cáo doanh thu theo ngày / tuần / tháng","Nhận đặt sân Online & thanh toán VietQR tự động","Hiển thị trên Bản đồ 63 tỉnh Sport247"]',
+        N'["Dashboard Chủ Sân riêng biệt","Quản lý tối đa 1 đến 2 sân con","Báo cáo doanh thu theo ngày / tuần / tháng","Nhận đặt sân Online & thanh toán VietQR tự động","Hiển thị trên Bản đồ 34 tỉnh, thành phố Sport247"]',
         0, 1, 1
     ),
     (

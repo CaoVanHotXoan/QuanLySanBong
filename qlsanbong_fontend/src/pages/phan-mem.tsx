@@ -504,7 +504,7 @@ export default function PhanMemPage() {
     {
       icon: <Clock className="w-6 h-6 text-cyan-400" />,
       title: 'Đặt Sân Real-time & Chống Trùng Lịch',
-      desc: 'Khách tự xem ca trống theo thời gian thực trên web/bản đồ 63 tỉnh. Hệ thống tự khóa giữ chỗ 2 tiếng qua Socket, loại bỏ trùng ca.'
+      desc: 'Khách tự xem ca trống theo thời gian thực trên web/bản đồ 34 tỉnh, thành phố. Hệ thống tự khóa giữ chỗ 2 tiếng qua Socket, loại bỏ trùng ca.'
     },
     {
       icon: <MonitorSmartphone className="w-6 h-6 text-blue-400" />,
@@ -552,7 +552,7 @@ export default function PhanMemPage() {
     {
       label: 'Tìm kiếm khách hàng mới',
       traditional: 'Phụ thuộc khách quen hoặc đăng bài thủ công trên mạng xã hội',
-      sport247: 'Hiển thị trực tiếp trên Bản đồ 63 tỉnh & trang Đặt sân Sport247 miễn phí'
+      sport247: 'Hiển thị trực tiếp trên Bản đồ 34 tỉnh, thành phố & trang Đặt sân Sport247 miễn phí'
     }
   ];
 
@@ -591,7 +591,7 @@ export default function PhanMemPage() {
               <p className={`text-sm sm:text-base leading-relaxed font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                 Giúp chủ sân tự động hóa toàn bộ quy trình <strong>đặt sân online 24/7</strong>,{' '}
                 <strong>thu cọc VietQR tức thì</strong>, quản lý <strong>nhân viên quầy POS</strong>,{' '}
-                theo dõi <strong>báo cáo doanh thu minh bạch</strong> và kéo thêm khách mới mỗi ngày từ Bản đồ 63 tỉnh.
+                theo dõi <strong>báo cáo doanh thu minh bạch</strong> và kéo thêm khách mới mỗi ngày từ Bản đồ 34 tỉnh, thành phố.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -1421,7 +1421,7 @@ export default function PhanMemPage() {
                   isDarkMode ? 'border-slate-700 hover:border-emerald-500 text-white' : 'border-emerald-300 text-white hover:bg-emerald-700'
                 }`}
               >
-                <MapPin className="w-4 h-4" /> Xem Bản Đồ 63 Tỉnh
+                <MapPin className="w-4 h-4" /> Xem Bản Đồ 34 Tỉnh, Thành
               </Link>
             </div>
           </div>
