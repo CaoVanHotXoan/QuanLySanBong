@@ -6142,6 +6142,11 @@ BEGIN
             ELSE LTRIM(RTRIM(@gio_ket_thuc))
         END AS TIME);
 
+        IF @clean_gkt <= @clean_gbd
+        BEGIN
+            ;THROW 50004, N'Thời gian kết thúc phải lớn hơn thời gian bắt đầu.', 1;
+        END;
+
         -- Bảng tạm chứa danh sách ngày dự kiến
         CREATE TABLE #DanhSachNgayDuKien (
             ngay_da DATE,
@@ -6263,6 +6268,11 @@ BEGIN
             ELSE LTRIM(RTRIM(@gio_ket_thuc))
         END AS TIME);
 
+        IF @clean_gkt <= @clean_gbd
+        BEGIN
+            ;THROW 50004, N'Thời gian kết thúc phải lớn hơn thời gian bắt đầu.', 1;
+        END;
+
         -- Xác định hoặc tạo người dùng nếu cần
         DECLARE @final_user_id INT = @ma_nguoi_dung;
         IF @final_user_id IS NOT NULL
@@ -6365,9 +6375,9 @@ BEGIN
             @clean_gkt,
             @don_gia_moi_buoi,
             @don_gia_moi_buoi,
-            'TIEN_MAT',
+            CASE WHEN ISNULL(@tien_coc, 0) > 0 THEN 'PAYOS' ELSE 'TIEN_MAT' END,
             CONCAT(N'Lịch cố định: ', @ten_doi_bong, N' (HĐ #', @newId, N')'),
-            'DA_CHOT',
+            CASE WHEN ISNULL(@tien_coc, 0) >= @tong_tien_thuc_te AND @tong_tien_thuc_te > 0 THEN 'DA_THANH_TOAN' ELSE 'DA_CHOT' END,
             GETDATE()
         FROM #NgayTao nt
         WHERE nt.bi_trung = 0
@@ -6721,6 +6731,7 @@ BEGIN
         dg.binh_luan_cha_id,
         dg.so_sao,
         dg.noi_dung,
+        dg.media_urls,
         dg.ngay_tao,
         dg.trang_thai,
         nd.ho_ten,
@@ -6746,7 +6757,8 @@ CREATE OR ALTER PROCEDURE sp_ThemDanhGiaSan
     @ma_nguoi_dung INT,
     @noi_dung NVARCHAR(1000),
     @so_sao INT = NULL,
-    @binh_luan_cha_id INT = NULL
+    @binh_luan_cha_id INT = NULL,
+    @media_urls NVARCHAR(MAX) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -9223,6 +9235,7 @@ BEGIN
         cs.ten_co_so,
         cs.dia_chi,
         cs.tinh_thanh,
+        ISNULL(NULLIF(LTRIM(RTRIM(cs.loai_san_chinh)), ''), N'Bóng Đá') AS loai_san_chinh,
         cs.ma_goi_dich_vu,
         ISNULL(gdv.ten_goi, N'Chưa gán gói') AS ten_goi
     FROM Co_So cs
@@ -9551,15 +9564,14 @@ BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
-            IF NOT EXISTS (
-                SELECT 1 FROM Yeu_Cau_Chu_San
-                WHERE id = @id
-                  AND ma_tai_khoan_chu_san IS NULL
-                  AND trang_thai IN ('CHO_DUYET', 'TU_CHOI')
-            )
+            IF NOT EXISTS (SELECT 1 FROM Yeu_Cau_Chu_San WHERE id = @id)
             BEGIN
-                ;THROW 50086, N'Chỉ có thể xóa yêu cầu chưa được duyệt hoặc đã bị từ chối.', 1;
+                ;THROW 50086, N'Yêu cầu chủ sân không tồn tại.', 1;
             END;
+
+            UPDATE Don_Thanh_Toan_Goi_Dich_Vu
+            SET ma_yeu_cau_chu_san = NULL
+            WHERE ma_yeu_cau_chu_san = @id;
 
             DELETE FROM Yeu_Cau_Chu_San WHERE id = @id;
             SELECT @id AS id, N'Đã xóa yêu cầu chủ sân.' AS message;
@@ -9902,7 +9914,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_GuiYeuCauCoSoMoi
     @vi_do DECIMAL(10,8) = NULL,
     @ma_goi_dich_vu INT,
     @la_dung_thu BIT,
-    @ghi_chu_xac_minh NVARCHAR(500) = NULL
+    @ghi_chu_xac_minh NVARCHAR(500) = NULL,
+    @loai_san_chinh NVARCHAR(100) = N'Bóng Đá'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -9955,13 +9968,14 @@ BEGIN
             INSERT INTO Yeu_Cau_Chu_San (
                 ma_co_so, ma_nguoi_dung, ma_goi_dich_vu, loai_yeu_cau,
                 ten_co_so_moi, dia_chi_co_so_moi, quan_huyen_moi, tinh_thanh_moi,
-                kinh_do_moi, vi_do_moi, bat_buoc_thanh_toan, ho_ten, so_dien_thoai,
+                kinh_do_moi, vi_do_moi, loai_san_chinh_moi, bat_buoc_thanh_toan, ho_ten, so_dien_thoai,
                 email, ghi_chu_xac_minh, la_dung_thu, trang_thai
             )
             VALUES (
                 NULL, @ma_nguoi_dung, @ma_goi_dich_vu, 'CO_SO_MOI',
                 LTRIM(RTRIM(@ten_co_so)), LTRIM(RTRIM(@dia_chi)), NULLIF(LTRIM(RTRIM(@quan_huyen)), ''),
-                LTRIM(RTRIM(@tinh_thanh)), @kinh_do, @vi_do, CASE WHEN @la_dung_thu = 1 THEN 0 ELSE 1 END,
+                LTRIM(RTRIM(@tinh_thanh)), @kinh_do, @vi_do, ISNULL(NULLIF(LTRIM(RTRIM(@loai_san_chinh)), ''), N'Bóng Đá'),
+                CASE WHEN @la_dung_thu = 1 THEN 0 ELSE 1 END,
                 LTRIM(RTRIM(@ho_ten)), LTRIM(RTRIM(@so_dien_thoai)), @email,
                 @ghi_chu_xac_minh, @la_dung_thu, 'CHO_DUYET_CO_SO'
             );
@@ -9992,6 +10006,7 @@ BEGIN
                 @tinh_thanh NVARCHAR(100),
                 @kinh_do DECIMAL(11,8),
                 @vi_do DECIMAL(10,8),
+                @loai_san_chinh NVARCHAR(100),
                 @so_dien_thoai VARCHAR(20),
                 @ghi_chu NVARCHAR(500),
                 @la_dung_thu BIT,
@@ -10005,6 +10020,7 @@ BEGIN
                 @tinh_thanh = tinh_thanh_moi,
                 @kinh_do = kinh_do_moi,
                 @vi_do = vi_do_moi,
+                @loai_san_chinh = ISNULL(NULLIF(LTRIM(RTRIM(loai_san_chinh_moi)), ''), N'Bóng Đá'),
                 @so_dien_thoai = so_dien_thoai,
                 @ghi_chu = ghi_chu_xac_minh,
                 @la_dung_thu = la_dung_thu,
@@ -10034,11 +10050,11 @@ BEGIN
 
                 INSERT INTO Co_So (
                     ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do,
-                    so_dien_thoai, mo_ta, ma_chu_san, da_lien_ket, trang_thai
+                    loai_san_chinh, so_dien_thoai, mo_ta, ma_chu_san, da_lien_ket, trang_thai
                 )
                 VALUES (
                     @ten_co_so, @dia_chi, @quan_huyen, @tinh_thanh, @kinh_do, @vi_do,
-                    @so_dien_thoai, @ghi_chu, NULL, 0, 1
+                    @loai_san_chinh, @so_dien_thoai, @ghi_chu, NULL, 0, 1
                 );
                 SET @ma_co_so = SCOPE_IDENTITY();
 
@@ -10055,7 +10071,9 @@ BEGIN
             SELECT
                 yc.id, yc.ma_co_so, yc.ma_nguoi_dung, yc.email, yc.ho_ten,
                 yc.ten_co_so_moi AS ten_co_so, yc.dia_chi_co_so_moi AS dia_chi,
-                yc.tinh_thanh_moi AS tinh_thanh, yc.ma_goi_dich_vu, gdv.ma_goi,
+                yc.tinh_thanh_moi AS tinh_thanh,
+                ISNULL(NULLIF(LTRIM(RTRIM(yc.loai_san_chinh_moi)), ''), N'Bóng Đá') AS loai_san_chinh,
+                yc.ma_goi_dich_vu, gdv.ma_goi,
                 gdv.ten_goi, yc.la_dung_thu, yc.trang_thai
             FROM Yeu_Cau_Chu_San yc
             LEFT JOIN Goi_Dich_Vu gdv ON gdv.id = yc.ma_goi_dich_vu
@@ -10084,6 +10102,7 @@ BEGIN
             COALESCE(cs.ten_co_so, yc.ten_co_so_moi) AS ten_co_so,
             COALESCE(cs.dia_chi, yc.dia_chi_co_so_moi) AS dia_chi,
             COALESCE(cs.tinh_thanh, yc.tinh_thanh_moi) AS tinh_thanh,
+            COALESCE(cs.loai_san_chinh, yc.loai_san_chinh_moi, N'Bóng Đá') AS loai_san_chinh,
             yc.loai_yeu_cau,
             yc.bat_buoc_thanh_toan,
             CONVERT(BIT, CASE WHEN EXISTS (
@@ -12369,6 +12388,7 @@ BEGIN
         dg.binh_luan_cha_id,
         dg.so_sao,
         dg.noi_dung,
+        dg.media_urls,
         dg.ngay_tao,
         dg.trang_thai,
         nd.ho_ten,
@@ -12390,7 +12410,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_ThemDanhGiaCoSo
     @ma_nguoi_dung INT,
     @noi_dung NVARCHAR(1000),
     @so_sao INT = NULL,
-    @binh_luan_cha_id INT = NULL
+    @binh_luan_cha_id INT = NULL,
+    @media_urls NVARCHAR(MAX) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -12425,16 +12446,16 @@ BEGIN
     END;
 
     INSERT INTO dbo.Danh_Gia_Co_So (
-        ma_co_so, ma_nguoi_dung, binh_luan_cha_id, so_sao, noi_dung, ngay_tao, trang_thai
+        ma_co_so, ma_nguoi_dung, binh_luan_cha_id, so_sao, noi_dung, media_urls, ngay_tao, trang_thai
     )
     VALUES (
-        @ma_co_so, @ma_nguoi_dung, @binh_luan_cha_id, @so_sao, LTRIM(RTRIM(@noi_dung)), GETDATE(), 1
+        @ma_co_so, @ma_nguoi_dung, @binh_luan_cha_id, @so_sao, LTRIM(RTRIM(@noi_dung)), NULLIF(LTRIM(RTRIM(@media_urls)), ''), GETDATE(), 1
     );
 
     DECLARE @new_id INT = SCOPE_IDENTITY();
     SELECT
         dg.id, dg.ma_co_so, dg.ma_nguoi_dung, dg.binh_luan_cha_id,
-        dg.so_sao, dg.noi_dung, dg.ngay_tao, dg.trang_thai,
+        dg.so_sao, dg.noi_dung, dg.media_urls, dg.ngay_tao, dg.trang_thai,
         nd.ho_ten, nd.anh_dai_dien,
         ISNULL(vt.TenVaiTro, 'KHACH_HANG') AS vai_tro,
         cha_nd.ho_ten AS tra_loi_cho_ho_ten

@@ -12,7 +12,14 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  Image as ImageIcon,
+  Video,
 } from "lucide-react";
+
+interface ReviewMediaItem {
+  url: string;
+  type: "image" | "video";
+}
 
 interface ReviewItem {
   id: number;
@@ -21,6 +28,8 @@ interface ReviewItem {
   binh_luan_cha_id: number | null;
   so_sao: number | null;
   noi_dung: string;
+  media_urls?: string | null;
+  media_list?: ReviewMediaItem[];
   ngay_tao: string;
   trang_thai: boolean;
   ho_ten: string;
@@ -159,6 +168,10 @@ export default function FacilityDetailModal({
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [commentInput, setCommentInput] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isUploadingMedia, setIsUploadingMedia] = useState<boolean>(false);
+  const [pendingMedia, setPendingMedia] = useState<Array<{ id: string; file: File; previewUrl: string; type: "image" | "video" }>>([]);
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: "success" | "error" | ""; text: string }>({
     type: "",
     text: "",
@@ -268,6 +281,119 @@ export default function FacilityDetailModal({
 
   if (!isOpen || !coSoId) return null;
 
+  const compressImageIfNeeded = (file: File): Promise<File> =>
+    new Promise((resolve) => {
+      if (!file.type.startsWith("image/") || file.size <= 450 * 1024) {
+        resolve(file);
+        return;
+      }
+      const img = new Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+            } else {
+              resolve(new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: "image/jpeg" }));
+            }
+          },
+          "image/jpeg",
+          0.82
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(file);
+      };
+      img.src = objUrl;
+    });
+
+  const handleSelectMediaFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (files.length === 0) return;
+
+    let currentImages = pendingMedia.filter((m) => m.type === "image").length;
+    let currentVideos = pendingMedia.filter((m) => m.type === "video").length;
+    const added: Array<{ id: string; file: File; previewUrl: string; type: "image" | "video" }> = [];
+
+    for (const file of files) {
+      const isVideo = file.type.startsWith("video/");
+      const isImage = file.type.startsWith("image/");
+      if (!isImage && !isVideo) {
+        setFeedbackMsg({ type: "error", text: "Chỉ hỗ trợ file ảnh hoặc video (mp4, webm, mov)." });
+        continue;
+      }
+      if (isImage) {
+        if (currentImages >= 3) {
+          setFeedbackMsg({ type: "error", text: "Tối đa 3 ảnh cho mỗi đánh giá." });
+          continue;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          setFeedbackMsg({ type: "error", text: `Ảnh "${file.name}" vượt quá 5MB.` });
+          continue;
+        }
+        currentImages++;
+        added.push({
+          id: `${Date.now()}_${Math.random()}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+          type: "image",
+        });
+      } else if (isVideo) {
+        if (currentVideos >= 1) {
+          setFeedbackMsg({ type: "error", text: "Tối đa 1 video ngắn cho mỗi đánh giá." });
+          continue;
+        }
+        if (file.size > 20 * 1024 * 1024) {
+          setFeedbackMsg({ type: "error", text: `Video "${file.name}" vượt quá 20MB.` });
+          continue;
+        }
+        currentVideos++;
+        added.push({
+          id: `${Date.now()}_${Math.random()}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+          type: "video",
+        });
+      }
+    }
+
+    if (added.length > 0) {
+      setPendingMedia((prev) => [...prev, ...added].slice(0, 4));
+    }
+  };
+
+  const removePendingMedia = (id: string) => {
+    setPendingMedia((prev) => {
+      const target = prev.find((m) => m.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((m) => m.id !== id);
+    });
+  };
+
   // Handle submit main review
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -290,6 +416,31 @@ export default function FacilityDetailModal({
 
     try {
       const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
+      const uploadedMedia: ReviewMediaItem[] = [];
+
+      if (pendingMedia.length > 0) {
+        setIsUploadingMedia(true);
+        for (const item of pendingMedia) {
+          const fileToUpload = item.type === "image" ? await compressImageIfNeeded(item.file) : item.file;
+          const formData = new FormData();
+          formData.append("file", fileToUpload);
+          const upRes = await fetch(`${API_BASE_URL}/upload`, {
+            method: "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+            body: formData,
+          });
+          const upJson = await upRes.json();
+          if (!upRes.ok || !upJson?.success || !upJson?.url) {
+            throw new Error(upJson?.message || "Tải ảnh/video lên thất bại!");
+          }
+          uploadedMedia.push({
+            url: upJson.url,
+            type: upJson.resource_type === "video" || item.type === "video" ? "video" : "image",
+          });
+        }
+        setIsUploadingMedia(false);
+      }
+
       const res = await fetch(`${API_BASE_URL}/reviews/co-so`, {
         method: "POST",
         headers: {
@@ -300,6 +451,7 @@ export default function FacilityDetailModal({
           ma_co_so: coSoId,
           so_sao: ratingInput,
           noi_dung: commentInput.trim(),
+          media_urls: uploadedMedia,
         }),
       });
 
@@ -308,6 +460,8 @@ export default function FacilityDetailModal({
         setFeedbackMsg({ type: "success", text: "🎉 Cảm ơn bạn đã gửi đánh giá!" });
         setCommentInput("");
         setRatingInput(5);
+        pendingMedia.forEach((m) => URL.revokeObjectURL(m.previewUrl));
+        setPendingMedia([]);
         await fetchFacilityReviews(coSoId, true);
         if (modalScrollRef.current && savedScroll !== undefined) {
           modalScrollRef.current.scrollTop = savedScroll;
@@ -318,6 +472,7 @@ export default function FacilityDetailModal({
     } catch (err) {
       setFeedbackMsg({ type: "error", text: getErrorMessage(err, "Lỗi kết nối máy chủ!") });
     } finally {
+      setIsUploadingMedia(false);
       setIsSubmitting(false);
     }
   };
@@ -820,6 +975,45 @@ export default function FacilityDetailModal({
               {item.noi_dung}
             </p>
 
+            {(() => {
+              let mediaItems: ReviewMediaItem[] = Array.isArray(item.media_list) ? item.media_list : [];
+              if (mediaItems.length === 0 && item.media_urls) {
+                try {
+                  const parsed = JSON.parse(item.media_urls);
+                  if (Array.isArray(parsed)) mediaItems = parsed;
+                } catch {}
+              }
+              if (mediaItems.length === 0) return null;
+              return (
+                <div className={`${isRoot ? "pl-11" : "pl-8"} flex flex-wrap gap-2 pt-1`}>
+                  {mediaItems.map((m, idx) =>
+                    m.type === "video" ? (
+                      <video
+                        key={`${m.url}_${idx}`}
+                        src={m.url}
+                        controls
+                        preload="metadata"
+                        className="w-52 max-h-36 rounded-xl border border-slate-500/30 bg-black object-contain"
+                      />
+                    ) : (
+                      <button
+                        key={`${m.url}_${idx}`}
+                        type="button"
+                        onClick={() => setLightboxImage(m.url)}
+                        className="rounded-xl overflow-hidden border border-slate-500/30 hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        <img
+                          src={m.url}
+                          alt="Ảnh đánh giá"
+                          className="w-20 h-20 object-cover"
+                        />
+                      </button>
+                    )
+                  )}
+                </div>
+              );
+            })()}
+
             {/* NÚT BẤM TRẢ LỜI CỦA BÌNH LUẬN & TẤT CẢ CÂU TRẢ LỜI CON */}
             <div className={`${isRoot ? "pl-11" : "pl-8"} flex items-center gap-3 pt-0.5`}>
               <button
@@ -1273,7 +1467,60 @@ export default function FacilityDetailModal({
                         />
                       </div>
 
-                      <div className="flex justify-end">
+                      {pendingMedia.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {pendingMedia.map((m) => (
+                            <div
+                              key={m.id}
+                              className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-500/30 bg-slate-900"
+                            >
+                              {m.type === "video" ? (
+                                <video src={m.previewUrl} className="w-full h-full object-cover" muted />
+                              ) : (
+                                <img src={m.previewUrl} alt="Xem trước" className="w-full h-full object-cover" />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => removePendingMedia(m.id)}
+                                title="Xóa tệp này"
+                                className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-rose-600 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <input
+                        ref={mediaInputRef}
+                        type="file"
+                        accept="image/*,video/mp4,video/webm,video/quicktime"
+                        multiple
+                        onChange={handleSelectMediaFiles}
+                        className="hidden"
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isSubmitting || pendingMedia.length >= 4}
+                            onClick={() => mediaInputRef.current?.click()}
+                            className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 ${
+                              isDarkMode
+                                ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-emerald-500"
+                                : "bg-slate-50 border-slate-300 text-slate-700 hover:border-emerald-500"
+                            }`}
+                          >
+                            <ImageIcon className="w-3.5 h-3.5 text-emerald-500" />
+                            <Video className="w-3.5 h-3.5 text-sky-500" />
+                            <span>Thêm ảnh / video</span>
+                          </button>
+                          <span className="text-[10px] text-slate-400">
+                            Tối đa 3 ảnh (≤5MB) &amp; 1 video (≤20MB)
+                          </span>
+                        </div>
                         <button
                           type="submit"
                           disabled={isSubmitting}
@@ -1284,7 +1531,7 @@ export default function FacilityDetailModal({
                           ) : (
                             <Send className="w-3.5 h-3.5" />
                           )}
-                          <span>Gửi Đánh Giá</span>
+                          <span>{isUploadingMedia ? "Đang tải ảnh/video..." : "Gửi Đánh Giá"}</span>
                         </button>
                       </div>
                     </form>
@@ -1405,6 +1652,26 @@ export default function FacilityDetailModal({
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[200] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={lightboxImage}
+            alt="Phóng to ảnh đánh giá"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[88vh] rounded-2xl object-contain shadow-2xl"
+          />
         </div>
       )}
     </div>

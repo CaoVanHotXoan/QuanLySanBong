@@ -397,7 +397,7 @@ export const guiYeuCauCoSoMoi = async (req: AuthRequest, res: Response) => {
         const userId = Number(req.user?.id);
         const {
             ho_ten, so_dien_thoai, ten_co_so, dia_chi, quan_huyen, tinh_thanh,
-            kinh_do, vi_do, ma_goi_dich_vu, la_dung_thu, ghi_chu_xac_minh
+            kinh_do, vi_do, ma_goi_dich_vu, la_dung_thu, ghi_chu_xac_minh, loai_san_chinh
         } = req.body || {};
         if (!Number.isInteger(userId) || userId <= 0) {
             return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập trước khi gửi thông tin cơ sở.' });
@@ -434,6 +434,7 @@ export const guiYeuCauCoSoMoi = async (req: AuthRequest, res: Response) => {
             .input('ma_goi_dich_vu', sql.Int, Number(ma_goi_dich_vu))
             .input('la_dung_thu', sql.Bit, la_dung_thu ? 1 : 0)
             .input('ghi_chu_xac_minh', sql.NVarChar(500), ghi_chu_xac_minh ? String(ghi_chu_xac_minh).trim() : null)
+            .input('loai_san_chinh', sql.NVarChar(100), loai_san_chinh ? String(loai_san_chinh).trim() : 'Bóng Đá')
             .execute('dbo.sp_GuiYeuCauCoSoMoi');
 
         const io = req.app.get('io');

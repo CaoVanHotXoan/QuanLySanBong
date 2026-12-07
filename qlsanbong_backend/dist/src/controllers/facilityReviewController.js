@@ -6,10 +6,29 @@ const getAuthenticatedUserId = (req) => {
     const userId = Number(req.user?.id);
     return Number.isSafeInteger(userId) && userId > 0 ? userId : null;
 };
+const parseMediaList = (raw) => {
+    if (!raw)
+        return [];
+    try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!Array.isArray(parsed))
+            return [];
+        return parsed
+            .filter((m) => m && typeof m.url === 'string' && /^https?:\/\//i.test(m.url))
+            .slice(0, 4)
+            .map((m) => ({
+            url: m.url,
+            type: m.type === 'video' ? 'video' : 'image'
+        }));
+    }
+    catch {
+        return [];
+    }
+};
 const buildCommentTree = (comments) => {
     const commentMap = new Map();
     comments.forEach((comment) => {
-        commentMap.set(comment.id, { ...comment, tra_loi: [] });
+        commentMap.set(comment.id, { ...comment, media_list: parseMediaList(comment.media_urls), tra_loi: [] });
     });
     const rootComments = [];
     comments.forEach((comment) => {
@@ -69,6 +88,8 @@ const themDanhGiaCoSo = async (req, res) => {
     const parentId = req.body.binh_luan_cha_id == null ? null : Number(req.body.binh_luan_cha_id);
     const rating = req.body.so_sao == null ? null : Number(req.body.so_sao);
     const content = typeof req.body.noi_dung === 'string' ? req.body.noi_dung.trim() : '';
+    const mediaList = parseMediaList(req.body.media_urls);
+    const mediaJson = mediaList.length > 0 ? JSON.stringify(mediaList) : null;
     if (!Number.isSafeInteger(coSoId) || coSoId <= 0) {
         return res.status(400).json({ success: false, message: 'Mã cơ sở không hợp lệ.' });
     }
@@ -89,11 +110,13 @@ const themDanhGiaCoSo = async (req, res) => {
             .input('noi_dung', db_1.sql.NVarChar(1000), content)
             .input('so_sao', db_1.sql.Int, parentId === null ? rating : null)
             .input('binh_luan_cha_id', db_1.sql.Int, parentId)
+            .input('media_urls', db_1.sql.NVarChar(db_1.sql.MAX), mediaJson)
             .execute('sp_ThemDanhGiaCoSo');
+        const created = result.recordset?.[0];
         return res.status(201).json({
             success: true,
             message: parentId === null ? 'Đã gửi đánh giá cơ sở.' : 'Đã gửi câu trả lời.',
-            data: result.recordset?.[0]
+            data: created ? { ...created, media_list: parseMediaList(created.media_urls) } : null
         });
     }
     catch (error) {

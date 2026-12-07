@@ -232,6 +232,55 @@ export default function DatSanPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
 
+  // Đặt sân theo tháng (Lịch cố định)
+  const addMonthsISO = (dateStr: string, months: number) => {
+    const d = new Date(`${dateStr}T00:00:00`);
+    d.setMonth(d.getMonth() + months);
+    d.setDate(d.getDate() - 1);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const formatDateDMY = (iso: string) => {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso || '';
+    const [y, m, d] = iso.slice(0, 10).split('-');
+    return `${d}/${m}/${y}`;
+  };
+  const [bookingMode, setBookingMode] = useState<'DAILY' | 'MONTHLY'>('DAILY');
+  const [monthlyForm, setMonthlyForm] = useState(() => {
+    const start = toLocalDateISO();
+    return {
+      ma_san_list: [] as string[],
+      months: 1 as 1 | 2 | 3,
+      tu_ngay: start,
+      den_ngay: addMonthsISO(start, 1),
+      weekdays: ['2', '4', '6'] as string[],
+      gio_bat_dau: '',
+      gio_ket_thuc: '',
+      ten_doi_bong: '',
+      so_dien_thoai: '',
+      loai_thanh_toan: 'COC_30' as 'COC_30' | 'TOAN_BO',
+      bo_qua_ngay_trung: true
+    };
+  });
+  const [monthlyPreview, setMonthlyPreview] = useState<{
+    isLoading: boolean;
+    error: string;
+    tong_quan: any;
+    chi_tiet_ngay: any[];
+  }>({ isLoading: false, error: '', tong_quan: null, chi_tiet_ngay: [] });
+  const [monthlyQrModal, setMonthlyQrModal] = useState<{
+    isOpen: boolean;
+    isCreating: boolean;
+    isChecking: boolean;
+    isPaid: boolean;
+    data: any;
+    error: string;
+  }>({ isOpen: false, isCreating: false, isChecking: false, isPaid: false, data: null, error: '' });
+  const [monthlyHoldSecondsLeft, setMonthlyHoldSecondsLeft] = useState<number>(0);
+  const [monthlyHoldKeys, setMonthlyHoldKeys] = useState<string[]>([]);
+
   useEffect(() => {
     if (!isMobileDetailModalOpen || typeof window === 'undefined') return;
     const isMobile = window.innerWidth < 768;
@@ -324,6 +373,11 @@ export default function DatSanPage() {
             ...p,
             ho_ten: u.ho_ten || '',
             so_dien_thoai: u.so_dien_thoai || ''
+          }));
+          setMonthlyForm((p) => ({
+            ...p,
+            ten_doi_bong: p.ten_doi_bong || u.ho_ten || '',
+            so_dien_thoai: p.so_dien_thoai || u.so_dien_thoai || ''
           }));
         } else {
           setCurrentUser(null);
@@ -585,6 +639,54 @@ export default function DatSanPage() {
       console.error('Lỗi tải lịch sân:', e);
     }
   }, []);
+
+  useEffect(() => {
+    if (!monthlyQrModal.isOpen || monthlyQrModal.isPaid || !monthlyQrModal.data?.orderCode) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/dat-san/lich-co-dinh/kiem-tra-thanh-toan/${monthlyQrModal.data.orderCode}`);
+        const json = await res.json();
+        if (active && json?.status === 'PAID') {
+          if (monthlyHoldKeys.length > 0) {
+            socketRef.current?.emit('unlock_slots', monthlyHoldKeys);
+            setMonthlyHoldKeys([]);
+          }
+          setMonthlyHoldSecondsLeft(0);
+          setMonthlyQrModal((p) => ({ ...p, isPaid: true, isChecking: false, error: '' }));
+          showToast('success', 'Thanh toán thành công! Đã tạo hợp đồng đặt sân theo tháng.');
+          fetchLichSan(selectedDate);
+        }
+      } catch (_e) {}
+    };
+    const timer = setInterval(poll, 4000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [monthlyQrModal.isOpen, monthlyQrModal.isPaid, monthlyQrModal.data?.orderCode, selectedDate, showToast, fetchLichSan]);
+
+  // Đếm ngược 10 phút giữ chỗ khi đang mở QR thanh toán đặt tháng
+  useEffect(() => {
+    if (!monthlyQrModal.isOpen || monthlyQrModal.isPaid || !monthlyQrModal.data) return;
+    if (monthlyHoldSecondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setMonthlyHoldSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          if (monthlyHoldKeys.length > 0) {
+            socketRef.current?.emit('unlock_slots', monthlyHoldKeys);
+            setMonthlyHoldKeys([]);
+          }
+          setMonthlyQrModal({ isOpen: false, isCreating: false, isChecking: false, isPaid: false, data: null, error: '' });
+          showToast('error', 'Đã hết 10 phút giữ chỗ thanh toán đặt tháng. Vui lòng tạo lại mã mới!');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [monthlyQrModal.isOpen, monthlyQrModal.isPaid, monthlyQrModal.data, monthlyHoldSecondsLeft, monthlyHoldKeys, showToast]);
 
   useEffect(() => {
     fetchLichSan(selectedDate);
@@ -1562,6 +1664,39 @@ export default function DatSanPage() {
               {/* Nội dung đặt sân trực tiếp HOẶC nút liên hệ / chủ sân */}
               {isSelectedOnline ? (
                 <div className="p-3 sm:p-5 md:p-7 space-y-3 md:space-y-5">
+                  {/* Nút chuyển chế độ Đặt theo ngày / Đặt theo tháng */}
+                  <div className="inline-flex rounded-xl border p-1 gap-1 bg-slate-500/10 border-slate-500/20">
+                    <button
+                      type="button"
+                      onClick={() => setBookingMode('DAILY')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                        bookingMode === 'DAILY'
+                          ? 'bg-emerald-600 text-white shadow'
+                          : isDarkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-white'
+                      }`}
+                    >
+                      Đặt theo ngày (Lẻ)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBookingMode('MONTHLY');
+                        if (monthlyForm.ma_san_list.length === 0 && childCourts.length > 0) {
+                          setMonthlyForm((p) => ({ ...p, ma_san_list: [String(childCourts[0].id)] }));
+                        }
+                      }}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                        bookingMode === 'MONTHLY'
+                          ? 'bg-indigo-600 text-white shadow'
+                          : isDarkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-white'
+                      }`}
+                    >
+                      Đặt theo tháng (Cố định)
+                    </button>
+                  </div>
+
+                  {bookingMode === 'DAILY' ? (
+                  <>
                   {/* Thanh điều khiển ngày & lọc sân con (kiểu layout đặt sân chuẩn) */}
                   <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-1.5 sm:gap-2">
@@ -1588,17 +1723,22 @@ export default function DatSanPage() {
                       >
                         <ChevronRight className="w-4 h-4" />
                       </button>
-                      <input
-                        type="date"
-                        value={selectedDate}
-                        min={toLocalDateISO()}
-                        onChange={(e) => {
-                          if (e.target.value) setSelectedDate(e.target.value);
-                        }}
-                        className={`flex-1 min-w-0 sm:flex-initial px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-bold outline-none ${
-                          isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
-                        }`}
-                      />
+                      <div className={`relative flex-1 min-w-0 sm:flex-initial inline-flex items-center justify-between gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-bold ${
+                        isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                      }`}>
+                        <span>{formatDateDMY(selectedDate)}</span>
+                        <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <input
+                          type="date"
+                          value={selectedDate}
+                          min={toLocalDateISO()}
+                          onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                          onChange={(e) => {
+                            if (e.target.value) setSelectedDate(e.target.value);
+                          }}
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -1732,6 +1872,499 @@ export default function DatSanPage() {
                       </tbody>
                     </table>
                   </div>
+                  </>
+                  ) : (() => {
+                    const toMinutes = (hhmm: string) => {
+                      if (!hhmm) return -1;
+                      const [h, m] = hhmm.split(':').map(Number);
+                      return (h || 0) * 60 + (m || 0);
+                    };
+                    const resetMonthlyPreview = () =>
+                      setMonthlyPreview({ isLoading: false, error: '', tong_quan: null, chi_tiet_ngay: [] });
+
+                    const selectedCourtIds = monthlyForm.ma_san_list.length > 0
+                      ? monthlyForm.ma_san_list
+                      : (childCourts[0] ? [String(childCourts[0].id)] : []);
+                    const selectedCourts = childCourts.filter((c) => selectedCourtIds.includes(String(c.id)));
+                    const startMin = toMinutes(monthlyForm.gio_bat_dau);
+                    const endMin = toMinutes(monthlyForm.gio_ket_thuc);
+                    const durationHours = startMin >= 0 && endMin > startMin ? (endMin - startMin) / 60 : 1;
+                    const getCourtSessionPrice = (c: SanConItem) => {
+                      const hr = Number(c.don_gia_gio || (c.don_gia_phut ? c.don_gia_phut * 60 : 60000));
+                      return Math.round(hr * durationHours);
+                    };
+
+                    const runMonthlyCheck = async () => {
+                      const f = monthlyForm;
+                      if (selectedCourts.length === 0) {
+                        setMonthlyPreview({ isLoading: false, error: 'Vui lòng chọn ít nhất 1 sân.', tong_quan: null, chi_tiet_ngay: [] });
+                        return;
+                      }
+                      if (f.weekdays.length === 0) {
+                        setMonthlyPreview({ isLoading: false, error: 'Vui lòng chọn ít nhất 1 thứ trong tuần.', tong_quan: null, chi_tiet_ngay: [] });
+                        return;
+                      }
+                      if (!f.gio_bat_dau) {
+                        setMonthlyPreview({ isLoading: false, error: 'Vui lòng chọn thời gian bắt đầu trước.', tong_quan: null, chi_tiet_ngay: [] });
+                        return;
+                      }
+                      if (!f.gio_ket_thuc || toMinutes(f.gio_ket_thuc) <= toMinutes(f.gio_bat_dau)) {
+                        setMonthlyPreview({ isLoading: false, error: 'Thời gian kết thúc phải lớn hơn thời gian bắt đầu.', tong_quan: null, chi_tiet_ngay: [] });
+                        return;
+                      }
+                      setMonthlyPreview((prev) => ({ ...prev, isLoading: true, error: '' }));
+                      try {
+                        const responses = await Promise.all(
+                          selectedCourts.map(async (c) => {
+                            const perSession = getCourtSessionPrice(c);
+                            const res = await fetch(`${API_BASE_URL}/dat-san/lich-co-dinh/kiem-tra`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                ma_san: Number(c.id),
+                                cac_thu_trong_tuan: f.weekdays.join(','),
+                                gio_bat_dau: f.gio_bat_dau,
+                                gio_ket_thuc: f.gio_ket_thuc,
+                                tu_ngay: f.tu_ngay,
+                                den_ngay: f.den_ngay,
+                                don_gia_moi_buoi: perSession
+                              })
+                            });
+                            const json = await res.json();
+                            if (!res.ok || !json.success) throw new Error(json.message || `Không thể kiểm tra lịch sân ${c.ten_san}.`);
+                            return { court: c, perSession, tq: json.data?.tong_quan || {}, details: json.data?.chi_tiet_ngay || [] };
+                          })
+                        );
+                        const agg = responses.reduce(
+                          (acc, r) => ({
+                            tong_so_buoi_du_kien: acc.tong_so_buoi_du_kien + Number(r.tq.tong_so_buoi_du_kien || 0),
+                            so_buoi_hop_le: acc.so_buoi_hop_le + Number(r.tq.so_buoi_hop_le || 0),
+                            so_buoi_bi_trung: acc.so_buoi_bi_trung + Number(r.tq.so_buoi_bi_trung || 0),
+                            tong_tien_du_kien: acc.tong_tien_du_kien + Number(r.tq.tong_tien_du_kien || 0),
+                            per_court: [
+                              ...acc.per_court,
+                              {
+                                id: r.court.id,
+                                ten_san: r.court.ten_san,
+                                perSession: r.perSession,
+                                hop_le: Number(r.tq.so_buoi_hop_le || 0),
+                                bi_trung: Number(r.tq.so_buoi_bi_trung || 0),
+                                tong_tien: Number(r.tq.tong_tien_du_kien || 0)
+                              }
+                            ]
+                          }),
+                          { tong_so_buoi_du_kien: 0, so_buoi_hop_le: 0, so_buoi_bi_trung: 0, tong_tien_du_kien: 0, per_court: [] as any[] }
+                        );
+                        setMonthlyPreview({
+                          isLoading: false,
+                          error: '',
+                          tong_quan: agg,
+                          chi_tiet_ngay: responses[0]?.details || []
+                        });
+                      } catch (err: any) {
+                        setMonthlyPreview({ isLoading: false, error: err.message || 'Lỗi kiểm tra lịch', tong_quan: null, chi_tiet_ngay: [] });
+                      }
+                    };
+
+                    const handleCreateMonthlyQr = async (e: React.FormEvent) => {
+                      e.preventDefault();
+                      if (!currentUser?.id) {
+                        showToast('error', 'Vui lòng đăng nhập tài khoản trước khi đặt sân theo tháng!');
+                        return;
+                      }
+                      if (selectedCourts.length === 0) {
+                        showToast('error', 'Vui lòng chọn ít nhất 1 sân.');
+                        return;
+                      }
+                      if (monthlyForm.weekdays.length === 0) {
+                        showToast('error', 'Vui lòng chọn ít nhất 1 thứ trong tuần.');
+                        return;
+                      }
+                      if (!monthlyForm.gio_bat_dau || !monthlyForm.gio_ket_thuc || toMinutes(monthlyForm.gio_ket_thuc) <= toMinutes(monthlyForm.gio_bat_dau)) {
+                        showToast('error', 'Vui lòng chọn giờ bắt đầu và giờ kết thúc hợp lệ (giờ kết thúc > giờ bắt đầu).');
+                        return;
+                      }
+                      if (!monthlyPreview.tong_quan) {
+                        showToast('error', 'Vui lòng nhấn "Kiểm tra lịch trống" trước khi thanh toán.');
+                        return;
+                      }
+                      if (!monthlyForm.ten_doi_bong.trim() || !monthlyForm.so_dien_thoai.trim()) {
+                        showToast('error', 'Vui lòng nhập tên đội / người đặt và số điện thoại.');
+                        return;
+                      }
+                      setMonthlyQrModal({ isOpen: true, isCreating: true, isChecking: false, isPaid: false, data: null, error: '' });
+                      try {
+                        const token = localStorage.getItem('auth_token') || localStorage.getItem('token') || '';
+                        const res = await fetch(`${API_BASE_URL}/dat-san/lich-co-dinh/tao-qr`, {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            ...(token ? { Authorization: `Bearer ${token}` } : {})
+                          },
+                          body: JSON.stringify({
+                            ma_nguoi_dung: currentUser.id,
+                            courts: selectedCourts.map((c) => ({
+                              ma_san: Number(c.id),
+                              don_gia_moi_buoi: getCourtSessionPrice(c)
+                            })),
+                            ten_doi_bong: monthlyForm.ten_doi_bong.trim(),
+                            so_dien_thoai: monthlyForm.so_dien_thoai.trim(),
+                            cac_thu_trong_tuan: monthlyForm.weekdays.join(','),
+                            gio_bat_dau: monthlyForm.gio_bat_dau,
+                            gio_ket_thuc: monthlyForm.gio_ket_thuc,
+                            tu_ngay: monthlyForm.tu_ngay,
+                            den_ngay: monthlyForm.den_ngay,
+                            loai_thanh_toan: monthlyForm.loai_thanh_toan,
+                            bo_qua_ngay_trung: monthlyForm.bo_qua_ngay_trung
+                          })
+                        });
+                        const json = await res.json();
+                        if (!res.ok || !json.success) throw new Error(json.message || 'Không thể tạo mã thanh toán.');
+                        const rawValidCourtDates: Array<{ ma_san: number; dates: string[] }> = Array.isArray(json.data?.valid_court_dates) && json.data.valid_court_dates.length > 0
+                          ? json.data.valid_court_dates
+                          : selectedCourts.map((c) => ({
+                              ma_san: Number(c.id),
+                              dates: (monthlyPreview.chi_tiet_ngay || [])
+                                .filter((d: any) => !d.bi_trung && d.ngay_da)
+                                .map((d: any) => String(d.ngay_da).slice(0, 10))
+                            }));
+                        const slotStartsToHold = timeSlots
+                          .filter((t) => toMinutes(t.start) >= toMinutes(monthlyForm.gio_bat_dau) && toMinutes(t.start) < toMinutes(monthlyForm.gio_ket_thuc))
+                          .map((t) => t.start);
+                        const newHoldKeys: string[] = [];
+                        for (const vc of rawValidCourtDates) {
+                          for (const dStr of vc.dates) {
+                            for (const st of slotStartsToHold) {
+                              newHoldKeys.push(`${dStr}_${vc.ma_san}_${st}`);
+                            }
+                          }
+                        }
+                        if (newHoldKeys.length > 0) {
+                          socketRef.current?.emit('lock_slots', newHoldKeys);
+                          setLockedSlots((prev) => Array.from(new Set([...prev, ...newHoldKeys])));
+                        }
+                        setMonthlyHoldKeys(newHoldKeys);
+                        setMonthlyHoldSecondsLeft(600);
+                        setMonthlyQrModal({
+                          isOpen: true,
+                          isCreating: false,
+                          isChecking: false,
+                          isPaid: false,
+                          data: {
+                            ...json.data,
+                            ten_san: selectedCourts.map((c) => c.ten_san).join(', '),
+                            co_so: selectedCoSo?.ten_co_so
+                          },
+                          error: ''
+                        });
+                      } catch (err: any) {
+                        setMonthlyQrModal({ isOpen: false, isCreating: false, isChecking: false, isPaid: false, data: null, error: '' });
+                        showToast('error', err.message || 'Không thể tạo thanh toán đặt tháng.');
+                      }
+                    };
+
+                    const weekdayOptions = [
+                      { id: '2', label: 'T2' },
+                      { id: '3', label: 'T3' },
+                      { id: '4', label: 'T4' },
+                      { id: '5', label: 'T5' },
+                      { id: '6', label: 'T6' },
+                      { id: '7', label: 'T7' },
+                      { id: 'CN', label: 'CN' }
+                    ];
+                    const tq = monthlyPreview.tong_quan;
+                    const totalEst = tq ? Number(tq.tong_tien_du_kien || 0) : 0;
+                    const payNow = monthlyForm.loai_thanh_toan === 'TOAN_BO' ? totalEst : Math.round(totalEst * 0.3);
+
+                    return (
+                      <form onSubmit={handleCreateMonthlyQr} className="space-y-4 text-xs">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <label className="block font-bold">1. Chọn sân (có thể chọn nhiều sân) *</label>
+                              {childCourts.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const allSelected = selectedCourts.length === childCourts.length;
+                                    setMonthlyForm({
+                                      ...monthlyForm,
+                                      ma_san_list: allSelected ? [String(childCourts[0].id)] : childCourts.map((c) => String(c.id))
+                                    });
+                                    resetMonthlyPreview();
+                                  }}
+                                  className="text-[11px] font-bold text-indigo-400 hover:underline cursor-pointer"
+                                >
+                                  {selectedCourts.length === childCourts.length ? 'Bỏ chọn bớt' : 'Chọn tất cả sân'}
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {childCourts.map((s) => {
+                                const active = selectedCourtIds.includes(String(s.id));
+                                const rate = Number(s.don_gia_gio || (s.don_gia_phut ? s.don_gia_phut * 60 : 60000));
+                                return (
+                                  <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => {
+                                      const idStr = String(s.id);
+                                      const nextList = active
+                                        ? (selectedCourtIds.length > 1 ? selectedCourtIds.filter((x) => x !== idStr) : selectedCourtIds)
+                                        : [...selectedCourtIds, idStr];
+                                      setMonthlyForm({ ...monthlyForm, ma_san_list: nextList });
+                                      resetMonthlyPreview();
+                                    }}
+                                    className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                                      active
+                                        ? 'border-indigo-500 bg-indigo-500/15 text-indigo-400 font-black'
+                                        : isDarkMode ? 'border-slate-700 bg-slate-950/60 text-slate-300' : 'border-slate-300 bg-slate-50 text-slate-700'
+                                    }`}
+                                  >
+                                    <div>{active ? '✓ ' : ''}{s.ten_san}</div>
+                                    <div className="text-[10px] opacity-80">{s.ten_loai} • {rate.toLocaleString('vi-VN')} đ/h</div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block font-bold mb-1.5">2. Thời hạn gói tháng *</label>
+                            <div className="flex flex-wrap gap-2 mb-2">
+                              {([1, 2, 3] as const).map((m) => (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => {
+                                    setMonthlyForm({ ...monthlyForm, months: m, den_ngay: addMonthsISO(monthlyForm.tu_ngay, m) });
+                                    resetMonthlyPreview();
+                                  }}
+                                  className={`px-3 py-1.5 rounded-xl border font-bold cursor-pointer ${
+                                    monthlyForm.months === m
+                                      ? 'border-indigo-500 bg-indigo-500/15 text-indigo-400'
+                                      : isDarkMode ? 'border-slate-700 text-slate-300' : 'border-slate-300 text-slate-600'
+                                  }`}
+                                >
+                                  {m} tháng
+                                </button>
+                              ))}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className={`relative flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border font-bold ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}>
+                                <span>{formatDateDMY(monthlyForm.tu_ngay)}</span>
+                                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <input
+                                  type="date"
+                                  value={monthlyForm.tu_ngay}
+                                  min={toLocalDateISO()}
+                                  onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                                  onChange={(e) => {
+                                    setMonthlyForm({ ...monthlyForm, tu_ngay: e.target.value, den_ngay: addMonthsISO(e.target.value, monthlyForm.months) });
+                                    resetMonthlyPreview();
+                                  }}
+                                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                />
+                              </div>
+                              <div className={`relative flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border font-bold ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}>
+                                <span>{formatDateDMY(monthlyForm.den_ngay)}</span>
+                                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <input
+                                  type="date"
+                                  value={monthlyForm.den_ngay}
+                                  min={monthlyForm.tu_ngay}
+                                  onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                                  onChange={(e) => {
+                                    setMonthlyForm({ ...monthlyForm, den_ngay: e.target.value });
+                                    resetMonthlyPreview();
+                                  }}
+                                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block font-bold mb-1.5">3. Chọn các thứ lặp lại trong tuần *</label>
+                            <div className="flex flex-wrap gap-1.5">
+                              {weekdayOptions.map((d) => {
+                                const active = monthlyForm.weekdays.includes(d.id);
+                                return (
+                                  <button
+                                    key={d.id}
+                                    type="button"
+                                    onClick={() => {
+                                      const nextDays = active
+                                        ? monthlyForm.weekdays.filter((x) => x !== d.id)
+                                        : [...monthlyForm.weekdays, d.id];
+                                      setMonthlyForm({ ...monthlyForm, weekdays: nextDays });
+                                      resetMonthlyPreview();
+                                    }}
+                                    className={`px-3 py-1.5 rounded-xl border font-black cursor-pointer ${
+                                      active
+                                        ? 'border-indigo-500 bg-indigo-600 text-white'
+                                        : isDarkMode ? 'border-slate-700 bg-slate-950 text-slate-300' : 'border-slate-300 bg-slate-50 text-slate-700'
+                                    }`}
+                                  >
+                                    {d.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block font-bold mb-1.5">4. Khung giờ cố định *</label>
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                value={monthlyForm.gio_bat_dau}
+                                onChange={(e) => {
+                                  const newStart = e.target.value;
+                                  const keepEnd = newStart && monthlyForm.gio_ket_thuc && toMinutes(monthlyForm.gio_ket_thuc) > toMinutes(newStart)
+                                    ? monthlyForm.gio_ket_thuc
+                                    : '';
+                                  setMonthlyForm({ ...monthlyForm, gio_bat_dau: newStart, gio_ket_thuc: keepEnd });
+                                  resetMonthlyPreview();
+                                }}
+                                className={`px-3 py-2 rounded-xl border font-bold outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                              >
+                                <option value="">-- Giờ bắt đầu --</option>
+                                {timeSlots.map((t) => (
+                                  <option key={t.start} value={t.start}>{t.start}</option>
+                                ))}
+                              </select>
+                              <select
+                                value={monthlyForm.gio_ket_thuc}
+                                disabled={!monthlyForm.gio_bat_dau}
+                                onChange={(e) => {
+                                  setMonthlyForm({ ...monthlyForm, gio_ket_thuc: e.target.value });
+                                  resetMonthlyPreview();
+                                }}
+                                className={`px-3 py-2 rounded-xl border font-bold outline-none disabled:opacity-50 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                              >
+                                <option value="">
+                                  {monthlyForm.gio_bat_dau ? '-- Giờ kết thúc --' : 'Chọn giờ bắt đầu trước'}
+                                </option>
+                                {timeSlots
+                                  .filter((t) => monthlyForm.gio_bat_dau && toMinutes(t.end) > toMinutes(monthlyForm.gio_bat_dau))
+                                  .map((t) => (
+                                    <option key={t.end} value={t.end}>{t.end}</option>
+                                  ))}
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block font-bold mb-1">Tên đội / Người đặt *</label>
+                            <input
+                              required
+                              value={monthlyForm.ten_doi_bong}
+                              onChange={(e) => setMonthlyForm((p) => ({ ...p, ten_doi_bong: e.target.value }))}
+                              placeholder="VD: FC Lạc Hồng"
+                              className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-bold mb-1">Số điện thoại *</label>
+                            <input
+                              required
+                              value={monthlyForm.so_dien_thoai}
+                              onChange={(e) => setMonthlyForm((p) => ({ ...p, so_dien_thoai: e.target.value }))}
+                              placeholder="09xxxxxxxx"
+                              className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                            />
+                          </div>
+                        </div>
+
+                        <div className={`rounded-2xl border p-4 space-y-2.5 ${isDarkMode ? 'bg-slate-950/70 border-indigo-500/30' : 'bg-indigo-50/60 border-indigo-200'}`}>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-black text-indigo-400">Xem trước lịch & Chi phí tháng</span>
+                            <button
+                              type="button"
+                              onClick={() => runMonthlyCheck()}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-400 font-bold hover:bg-indigo-500/25 cursor-pointer"
+                            >
+                              {monthlyPreview.isLoading ? 'Đang kiểm tra...' : 'Kiểm tra lịch trống'}
+                            </button>
+                          </div>
+
+                          {monthlyPreview.error && <p className="text-rose-500 font-bold">{monthlyPreview.error}</p>}
+
+                          {tq ? (
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap gap-4">
+                                <span>Tổng dự kiến: <strong>{tq.tong_so_buoi_du_kien} buổi</strong></span>
+                                <span className="text-emerald-500">Hợp lệ: <strong>{tq.so_buoi_hop_le} buổi</strong></span>
+                                {Number(tq.so_buoi_bi_trung) > 0 && (
+                                  <span className="text-amber-500">Bị trùng: <strong>{tq.so_buoi_bi_trung} buổi</strong></span>
+                                )}
+                              </div>
+                              {Number(tq.so_buoi_bi_trung) > 0 && (
+                                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-amber-500">
+                                  <input
+                                    type="checkbox"
+                                    checked={monthlyForm.bo_qua_ngay_trung}
+                                    onChange={(e) => setMonthlyForm((p) => ({ ...p, bo_qua_ngay_trung: e.target.checked }))}
+                                  />
+                                  Tự động bỏ qua các buổi bị trùng lịch
+                                </label>
+                              )}
+                              {Array.isArray(tq.per_court) && tq.per_court.length > 1 && (
+                                <div className="flex flex-wrap gap-2 pt-1">
+                                  {tq.per_court.map((pc: any) => (
+                                    <span key={pc.id} className="px-2 py-1 rounded-lg bg-indigo-500/10 text-[11px] font-semibold">
+                                      {pc.ten_san}: {pc.hop_le} buổi ({Number(pc.tong_tien).toLocaleString('vi-VN')} đ)
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-500/20">
+                                <div>
+                                  <span className="text-slate-400">Tổng tiền ({selectedCourts.length} sân): </span>
+                                  <strong className="text-sm">{totalEst.toLocaleString('vi-VN')} đ</strong>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setMonthlyForm((p) => ({ ...p, loai_thanh_toan: 'COC_30' }))}
+                                    className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${monthlyForm.loai_thanh_toan === 'COC_30' ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : 'border-slate-600 text-slate-400'}`}
+                                  >
+                                    Đặt cọc 30% ({Math.round(totalEst * 0.3).toLocaleString('vi-VN')} đ)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setMonthlyForm((p) => ({ ...p, loai_thanh_toan: 'TOAN_BO' }))}
+                                    className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${monthlyForm.loai_thanh_toan === 'TOAN_BO' ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : 'border-slate-600 text-slate-400'}`}
+                                  >
+                                    Trả 100% ({totalEst.toLocaleString('vi-VN')} đ)
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-slate-400">Nhấn "Kiểm tra lịch trống" hoặc chọn thứ/giờ để xem số buổi hợp lệ và tổng tiền.</p>
+                          )}
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={monthlyQrModal.isCreating}
+                          className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black flex items-center justify-center gap-2 shadow-lg cursor-pointer disabled:opacity-50"
+                        >
+                          <QrCode className="w-4 h-4" />
+                          <span>
+                            {monthlyQrModal.isCreating
+                              ? 'Đang tạo mã PayOS...'
+                              : `Thanh toán ${tq ? `(${payNow.toLocaleString('vi-VN')} đ) ` : ''}& Tạo hợp đồng tháng`}
+                          </span>
+                        </button>
+                      </form>
+                    );
+                  })()}
                 </div>
               ) : (
                 <div className="p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -1898,7 +2531,7 @@ export default function DatSanPage() {
                       <div className="min-w-0">
                         <div className="font-black text-sm truncate">{item.san.ten_san}</div>
                         <div className="text-slate-400">
-                          {item.ngay_da} • {item.slotStart} – {item.gioKetThuc}
+                          {formatDateDMY(item.ngay_da)} • {item.slotStart} – {item.gioKetThuc}
                         </div>
                       </div>
                       <div className="flex items-center justify-between sm:justify-end gap-2">
@@ -2317,6 +2950,140 @@ export default function DatSanPage() {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+        );
+      })()}
+
+      {monthlyQrModal.isOpen && (() => {
+        const closeMonthlyQrModal = () => {
+          if (monthlyQrModal.isCreating) return;
+          if (!monthlyQrModal.isPaid && monthlyHoldKeys.length > 0) {
+            socketRef.current?.emit('unlock_slots', monthlyHoldKeys);
+            setMonthlyHoldKeys([]);
+          }
+          setMonthlyHoldSecondsLeft(0);
+          setMonthlyQrModal((p) => ({ ...p, isOpen: false }));
+        };
+        const mm = String(Math.floor(monthlyHoldSecondsLeft / 60)).padStart(2, '0');
+        const ss = String(monthlyHoldSecondsLeft % 60).padStart(2, '0');
+        return (
+        <div
+          className="fixed inset-0 z-[130] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeMonthlyQrModal();
+          }}
+        >
+          <div className={`w-full max-w-2xl rounded-3xl border p-6 shadow-2xl relative ${isDarkMode ? 'bg-[#0b132b] border-indigo-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
+            <div className="flex items-start justify-between gap-3 mb-1">
+              <h3 className="text-lg font-black">Thanh toán đặt sân theo tháng</h3>
+              <div className="flex items-center gap-2 shrink-0">
+                {!monthlyQrModal.isCreating && !monthlyQrModal.isPaid && monthlyQrModal.data && (
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border ${
+                    monthlyHoldSecondsLeft <= 120
+                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-500 animate-pulse'
+                      : 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                  }`}>
+                    <Clock className="w-3.5 h-3.5" />
+                    Giữ chỗ: {mm}:{ss}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={closeMonthlyQrModal}
+                  className="p-2 rounded-full hover:bg-slate-500/15 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-slate-400 mb-4">Quét mã QR để thanh toán. Hợp đồng tháng sẽ tự động được tạo và gửi vào Dashboard Chủ sân ngay khi PayOS xác nhận.</p>
+
+            {monthlyQrModal.isCreating ? (
+              <div className="py-12 text-center text-sm font-bold text-indigo-400">Đang khởi tạo mã QR PayOS...</div>
+            ) : monthlyQrModal.isPaid ? (
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-center space-y-3">
+                <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+                <div className="text-base font-black text-emerald-500">Thanh toán & Tạo hợp đồng tháng thành công!</div>
+                <p className="text-xs text-slate-400">Toàn bộ các buổi trong tháng đã được giữ lịch và đồng bộ tới Chủ sân.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonthlyQrModal({ isOpen: false, isCreating: false, isChecking: false, isPaid: false, data: null, error: '' });
+                    setBookingMode('DAILY');
+                  }}
+                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+                >
+                  Hoàn tất
+                </button>
+              </div>
+            ) : monthlyQrModal.data && (() => {
+              const d = monthlyQrModal.data;
+              const qrSrc = `https://img.vietqr.io/image/${d.bin || '970422'}-${d.accountNumber || 'VQRQAMKSW8778'}-compact2.png?amount=${d.amount}&addInfo=${encodeURIComponent(d.description || 'DATTHANG')}&accountName=${encodeURIComponent(d.accountName || 'CAO VAN HOT XOAN')}`;
+              const downloadHref = `${API_BASE_URL}/thanh-toan/tai-qr?url=${encodeURIComponent(qrSrc)}&fileName=${encodeURIComponent(`Sport247_DatThang_${d.orderCode}.png`)}`;
+              const checkMonthlyPaid = async () => {
+                setMonthlyQrModal((p) => ({ ...p, isChecking: true, error: '' }));
+                try {
+                  const res = await fetch(`${API_BASE_URL}/dat-san/lich-co-dinh/kiem-tra-thanh-toan/${d.orderCode}`);
+                  const json = await res.json();
+                  if (json?.status === 'PAID') {
+                    if (monthlyHoldKeys.length > 0) {
+                      socketRef.current?.emit('unlock_slots', monthlyHoldKeys);
+                      setMonthlyHoldKeys([]);
+                    }
+                    setMonthlyHoldSecondsLeft(0);
+                    setMonthlyQrModal((p) => ({ ...p, isChecking: false, isPaid: true }));
+                    showToast('success', 'Thanh toán thành công! Đã tạo hợp đồng đặt sân theo tháng.');
+                    fetchLichSan(selectedDate);
+                  } else {
+                    setMonthlyQrModal((p) => ({ ...p, isChecking: false, error: 'PayOS chưa ghi nhận khoản tiền này. Vui lòng chuyển khoản đúng số tiền và thử lại.' }));
+                  }
+                } catch (_e) {
+                  setMonthlyQrModal((p) => ({ ...p, isChecking: false, error: 'Không thể kiểm tra trạng thái thanh toán.' }));
+                }
+              };
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-center text-xs">
+                  <div className="flex flex-col items-center p-4 rounded-2xl border border-slate-500/20 bg-slate-500/5">
+                    <div className="p-2 bg-white rounded-2xl shadow">
+                      <img src={qrSrc} alt="QR PayOS" className="w-48 h-auto rounded-xl" />
+                    </div>
+                    <a
+                      href={downloadHref}
+                      className="mt-3 w-full py-2 px-3 rounded-xl border border-emerald-500/30 text-emerald-500 font-bold flex items-center justify-center gap-1.5 hover:bg-emerald-500/10"
+                    >
+                      <Download className="w-4 h-4" /> Tải ảnh mã QR
+                    </a>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="rounded-2xl border border-slate-500/20 p-4 space-y-2">
+                      <div className="flex justify-between"><span className="text-slate-400">Cơ sở:</span><strong>{d.co_so}</strong></div>
+                      <div className="flex justify-between"><span className="text-slate-400">Sân:</span><strong>{d.ten_san}</strong></div>
+                      <div className="flex justify-between"><span className="text-slate-400">Số buổi hợp lệ:</span><strong>{d.so_buoi_hop_le} buổi</strong></div>
+                      <div className="flex justify-between"><span className="text-slate-400">Tổng giá trị tháng:</span><strong>{Number(d.tong_tien).toLocaleString('vi-VN')} đ</strong></div>
+                      <div className="flex justify-between border-t border-slate-500/20 pt-2">
+                        <span className="text-slate-400">{d.loai_thanh_toan === 'TOAN_BO' ? 'Thanh toán 100%:' : 'Tiền cọc (30%):'}</span>
+                        <strong className="text-base text-emerald-500">{Number(d.amount).toLocaleString('vi-VN')} đ</strong>
+                      </div>
+                      <div className="pt-1">
+                        <span className="text-slate-400 block">Nội dung chuyển khoản:</span>
+                        <strong className="font-mono text-amber-500">{d.description}</strong>
+                      </div>
+                    </div>
+                    {monthlyQrModal.error && <p className="text-amber-500 font-semibold">{monthlyQrModal.error}</p>}
+                    <button
+                      type="button"
+                      onClick={checkMonthlyPaid}
+                      disabled={monthlyQrModal.isChecking}
+                      className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${monthlyQrModal.isChecking ? 'animate-spin' : ''}`} />
+                      <span>{monthlyQrModal.isChecking ? 'Đang kiểm tra PayOS...' : 'Tôi đã chuyển khoản'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
         );

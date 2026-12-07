@@ -85,6 +85,17 @@ export default function PhanMemPage() {
   const [authToken, setAuthToken] = useState<string>('');
   const [selectedCoSo, setSelectedCoSo] = useState<any>(null);
   const [unlinkedList, setUnlinkedList] = useState<any[]>([]);
+  const [loaiSanList, setLoaiSanList] = useState<string[]>([
+    'Bóng Đá',
+    'Quần Vợt',
+    'Cầu Lông',
+    'Bóng Rổ',
+    'Bóng Bàn',
+    'Pickleball',
+    'Bóng Chuyền'
+  ]);
+  const [tinhList, setTinhList] = useState<string[]>([]);
+  const [selectedExistingSport, setSelectedExistingSport] = useState<string>('ALL');
   const [facilitySearch, setFacilitySearch] = useState<string>('');
   const [isFacilityDropdownOpen, setIsFacilityDropdownOpen] = useState<boolean>(false);
   const facilityPickerRef = useRef<HTMLDivElement>(null);
@@ -99,11 +110,18 @@ export default function PhanMemPage() {
   const [paymentQrError, setPaymentQrError] = useState('');
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isCheckingPayment, setIsCheckingPayment] = useState(false);
+
+  useEffect(() => {
+    if (!paymentError) return;
+    const timer = setTimeout(() => setPaymentError(''), 5000);
+    return () => clearTimeout(timer);
+  }, [paymentError]);
   const [newFacility, setNewFacility] = useState({
     ten_co_so: '',
     dia_chi: '',
     quan_huyen: '',
-    tinh_thanh: ''
+    tinh_thanh: '',
+    loai_san_chinh: 'Bóng Đá'
   });
   const [form, setForm] = useState({
     ma_co_so: '',
@@ -126,6 +144,36 @@ export default function PhanMemPage() {
       })
       .catch((error: Error) => setPackagesError(error.message))
       .finally(() => setIsLoadingPackages(false));
+  }, []);
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/dat-san/loai-san`)
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data)) {
+          const names = res.data
+            .map((l: any) => String(l.ten_loai || '').trim())
+            .filter((name: string) => name && !name.toLowerCase().includes('dự bị'));
+          if (names.length > 0) setLoaiSanList(names);
+        }
+      })
+      .catch(() => {});
+    fetch(`${API_BASE_URL}/co-so/ban-do/thong-ke`)
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data?.tinhThanh)) {
+          const names = Array.from(
+            new Set(
+              res.data.tinhThanh
+                .map((t: any) => String(t.ten_ngan || t.ten_tinh || '').trim())
+                .filter(Boolean)
+            )
+          ) as string[];
+          names.sort((a, b) => a.localeCompare(b, 'vi'));
+          setTinhList(names);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   // Đồng bộ tài khoản đang đăng nhập
@@ -185,12 +233,16 @@ export default function PhanMemPage() {
     (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
   const filteredFacilities = useMemo(() => {
+    const sportNorm = selectedExistingSport === 'ALL' ? '' : normalizeText(selectedExistingSport);
+    const bySport = sportNorm
+      ? unlinkedList.filter((cs) => normalizeText(cs.loai_san_chinh || 'Bóng Đá') === sportNorm)
+      : unlinkedList;
     const q = normalizeText(facilitySearch.trim());
-    if (!q) return unlinkedList;
-    return unlinkedList.filter((cs) =>
-      normalizeText(`${cs.ten_co_so} ${cs.dia_chi} ${cs.tinh_thanh || ''}`).includes(q)
+    if (!q) return bySport;
+    return bySport.filter((cs) =>
+      normalizeText(`${cs.ten_co_so} ${cs.dia_chi} ${cs.tinh_thanh || ''} ${cs.loai_san_chinh || ''}`).includes(q)
     );
-  }, [unlinkedList, facilitySearch]);
+  }, [unlinkedList, selectedExistingSport, facilitySearch]);
 
   // Nạp cơ sở từ ?co_so_id=... (khi bấm "Bạn là chủ sân" từ Bản đồ / Đặt sân)
   useEffect(() => {
@@ -1039,7 +1091,40 @@ export default function PhanMemPage() {
                 )}
 
                 {facilityMode === 'EXISTING' && !router.query.co_so_id && (
-                  <div ref={facilityPickerRef} className="relative">
+                  <div ref={facilityPickerRef} className="relative space-y-3">
+                    <div>
+                      <label className="block font-bold mb-1.5">Loại sân thể thao</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {['ALL', ...loaiSanList].map((sport) => {
+                          const isAll = sport === 'ALL';
+                          const active = selectedExistingSport === sport;
+                          return (
+                            <button
+                              key={sport}
+                              type="button"
+                              onClick={() => {
+                                setSelectedExistingSport(sport);
+                                if (!isAll && selectedCoSo && normalizeText(selectedCoSo.loai_san_chinh || 'Bóng Đá') !== normalizeText(sport)) {
+                                  setSelectedCoSo(null);
+                                  setForm((prev) => ({ ...prev, ma_co_so: '' }));
+                                }
+                              }}
+                              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500'
+                                  : isDarkMode
+                                    ? 'border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500'
+                                    : 'border-slate-300 bg-slate-50 text-slate-600 hover:border-slate-400'
+                              }`}
+                            >
+                              {isAll ? 'Tất cả môn' : sport}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="font-bold">Chọn cơ sở sân thể thao *</label>
                       <span className="text-[11px] font-semibold text-slate-400">
@@ -1135,23 +1220,55 @@ export default function PhanMemPage() {
                                     <span className="truncate">{cs.dia_chi}</span>
                                   </div>
                                 </div>
-                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
-                                  isDarkMode ? 'bg-slate-800 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
-                                }`}>
-                                  {cs.tinh_thanh || 'VN'}
-                                </span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                    isDarkMode ? 'bg-cyan-500/15 text-cyan-300' : 'bg-cyan-50 text-cyan-700'
+                                  }`}>
+                                    {cs.loai_san_chinh || 'Bóng Đá'}
+                                  </span>
+                                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
+                                    isDarkMode ? 'bg-slate-800 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
+                                  }`}>
+                                    {cs.tinh_thanh || 'VN'}
+                                  </span>
+                                </div>
                               </button>
                             );
                           })
                         )}
                       </div>
                     )}
+                    </div>
                   </div>
                 )}
 
                 {facilityMode === 'NEW' && (
                   <div className="space-y-3 rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-4">
                     <p className="font-black text-cyan-500">Thông tin cơ sở cần Admin duyệt</p>
+                    <div>
+                      <label className="block font-bold mb-1.5">Loại sân thể thao *</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {loaiSanList.map((sport) => {
+                          const active = newFacility.loai_san_chinh === sport;
+                          return (
+                            <button
+                              key={sport}
+                              type="button"
+                              onClick={() => setNewFacility((prev) => ({ ...prev, loai_san_chinh: sport }))}
+                              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
+                                  : isDarkMode
+                                    ? 'border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500'
+                                    : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+                              }`}
+                            >
+                              {sport}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                     <div>
                       <label className="block font-bold mb-1">Tên cơ sở *</label>
                       <input
@@ -1183,13 +1300,17 @@ export default function PhanMemPage() {
                       </div>
                       <div>
                         <label className="block font-bold mb-1">Tỉnh/thành *</label>
-                        <input
+                        <select
                           required
                           value={newFacility.tinh_thanh}
                           onChange={(e) => setNewFacility((prev) => ({ ...prev, tinh_thanh: e.target.value }))}
-                          placeholder="Ví dụ: Đồng Nai"
-                          className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
-                        />
+                          className={`w-full px-3.5 py-2.5 rounded-xl border outline-none cursor-pointer ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                        >
+                          <option value="">-- Chọn tỉnh / thành phố --</option>
+                          {tinhList.map((tinh) => (
+                            <option key={tinh} value={tinh}>{tinh}</option>
+                          ))}
+                        </select>
                       </div>
                     </div>
                     <p className="text-[11px] text-slate-400">Sau khi Admin duyệt, bạn sẽ nhận email hướng dẫn mua gói hoặc tiếp tục xét duyệt dùng thử.</p>
@@ -1307,6 +1428,31 @@ export default function PhanMemPage() {
         </section>
       </main>
 
+      {paymentError && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-5 right-5 z-[150] flex max-w-sm items-start gap-3 rounded-2xl border px-4 py-3.5 shadow-2xl backdrop-blur-md transition-all animate-in fade-in slide-in-from-top-3 ${
+            isDarkMode
+              ? 'border-amber-500/40 bg-slate-900/95 text-amber-300'
+              : 'border-amber-300 bg-white/95 text-amber-700'
+          }`}
+        >
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+          <div className="min-w-0 flex-1 text-xs font-semibold leading-relaxed">
+            {paymentError}
+          </div>
+          <button
+            type="button"
+            onClick={() => setPaymentError('')}
+            aria-label="Đóng thông báo"
+            className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-500/15 hover:text-current cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {paymentData && isPaymentModalOpen && (
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6"
@@ -1334,9 +1480,6 @@ export default function PhanMemPage() {
             </button>
 
             <div className="mb-5 pr-10">
-              <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-black text-emerald-500">
-                <QrCode className="h-3.5 w-3.5" /> PAYOS VIETQR
-              </div>
               <h2 id="package-payment-title" className="text-xl font-black sm:text-2xl">
                 {paymentPaid ? 'Đã nhận thanh toán' : 'Thanh toán gói phần mềm'}
               </h2>
@@ -1396,16 +1539,6 @@ export default function PhanMemPage() {
                       )}
                     </div>
                   )}
-                  {paymentData.checkoutUrl && paymentQrDataUrl && (
-                    <a
-                      href={paymentData.checkoutUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-3 text-xs font-bold text-slate-400 underline underline-offset-4 hover:text-emerald-500"
-                    >
-                      Hoặc mở trang thanh toán PayOS
-                    </a>
-                  )}
                 </div>
 
                 <div className="space-y-4">
@@ -1450,16 +1583,6 @@ export default function PhanMemPage() {
                       Mã đơn: <strong className="text-current">{paymentData.orderCode}</strong>
                     </div>
                   </div>
-
-                  {paymentError && (
-                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-500" role="status">
-                      {paymentError}
-                    </div>
-                  )}
-
-                  <p className="text-xs leading-relaxed text-slate-400">
-                    Nhấn nút bên dưới chỉ yêu cầu kiểm tra lại với PayOS. Đơn chỉ được xác nhận khi PayOS báo đã nhận đủ tiền; nhấn trước khi chuyển khoản sẽ không xác nhận thanh toán.
-                  </p>
 
                   <button
                     type="button"

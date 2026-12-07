@@ -56,10 +56,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.timKiemCaTrong = exports.xoaLichCoDinh = exports.capNhatLichCoDinh = exports.huyLichCoDinh = exports.doiTrangThaiLichCoDinh = exports.themLichCoDinh = exports.kiemTraTrungLichCoDinh = exports.layChiTietLichCoDinh = exports.layDanhSachLichCoDinh = exports.banLeDichVu = exports.chuyenSanDaTiep = exports.xacNhanGiaHan = exports.kiemTraGiaHan = exports.vaoSan = exports.xoaDonDatVaThanhToan = exports.suaDonDatVaThanhToan = exports.themDonDatVaThanhToan = exports.resetKhungGio = exports.xoaKhungGio = exports.suaKhungGio = exports.themKhungGio = exports.layTatCaKhungGioAdmin = exports.layDanhSachKhungGio = exports.ketThucTranDau = exports.ketThucDaLinhHoat = exports.batDauDaLinhHoat = exports.datSanLinhHoat = exports.tinhGiaLinhHoat = exports.xacNhanDoiSan = exports.kiemTraDoiSan = exports.huyDonVaHoanCoc = exports.layLichSuKhachHang = exports.datSan = exports.datNhieuSan = exports.layLichSan = exports.layTatCaDonDat = exports.xoaKhungGioGia = exports.suaKhungGioGia = exports.themKhungGioGia = exports.layKhungGioGia = exports.xoaSanBong = exports.suaSanBong = exports.themSanBong = exports.xoaLoaiSan = exports.suaLoaiSan = exports.themLoaiSan = exports.layDanhSachLoaiSan = exports.layDanhSachSan = exports.cleanDateForSql = exports.cleanTimeForSql = void 0;
-exports.xoaDoiSanAdmin = exports.suaDoiSanAdmin = exports.themDoiSanAdmin = exports.layDanhSachDoiSan = void 0;
+exports.kiemTraThanhToanLichCoDinh = exports.taoQrThanhToanLichCoDinh = exports.xoaDoiSanAdmin = exports.suaDoiSanAdmin = exports.themDoiSanAdmin = exports.layDanhSachDoiSan = void 0;
 const db_1 = require("../config/db");
 const cacheService_1 = __importDefault(require("../services/cacheService"));
 const datSanService = __importStar(require("../services/datSanService"));
+const payos_1 = __importDefault(require("../config/payos"));
 const emailService = __importStar(require("../services/emailService"));
 const checkPosFacilityAccess = async (pool, userId, coSoId) => {
     const result = await pool.request()
@@ -2824,3 +2825,199 @@ const xoaDoiSanAdmin = async (req, res) => {
     }
 };
 exports.xoaDoiSanAdmin = xoaDoiSanAdmin;
+// =====================================================================
+// ĐẶT SÂN THEO THÁNG (LỊCH CỐ ĐỊNH) - THANH TOÁN PAYOS TRƯỚC KHI TẠO HỢP ĐỒNG
+// =====================================================================
+const pendingMonthlyContractMap = new Map();
+const cleanupExpiredMonthlyPending = () => {
+    const now = Date.now();
+    for (const [key, val] of pendingMonthlyContractMap.entries()) {
+        if (now - val.createdAt > 45 * 60 * 1000) {
+            pendingMonthlyContractMap.delete(key);
+        }
+    }
+};
+const taoQrThanhToanLichCoDinh = async (req, res) => {
+    try {
+        cleanupExpiredMonthlyPending();
+        const { ma_nguoi_dung, ma_san, courts: rawCourts, ten_doi_bong, so_dien_thoai, cac_thu_trong_tuan, gio_bat_dau, gio_ket_thuc, tu_ngay, den_ngay, don_gia_moi_buoi, loai_thanh_toan, bo_qua_ngay_trung, ghi_chu } = req.body || {};
+        const courtList = Array.isArray(rawCourts) && rawCourts.length > 0
+            ? rawCourts.map((c) => ({
+                ma_san: Number(c.ma_san),
+                don_gia_moi_buoi: Math.max(0, Number(c.don_gia_moi_buoi) || 0)
+            })).filter((c) => Number.isInteger(c.ma_san) && c.ma_san > 0)
+            : (ma_san ? [{ ma_san: Number(ma_san), don_gia_moi_buoi: Math.max(0, Number(don_gia_moi_buoi) || 0) }] : []);
+        if (courtList.length === 0 || !ten_doi_bong || !so_dien_thoai || !cac_thu_trong_tuan || !gio_bat_dau || !gio_ket_thuc || !tu_ngay || !den_ngay) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ thông tin đặt lịch tháng và chọn ít nhất 1 sân.' });
+        }
+        let totalValidSessions = 0;
+        let totalTien = 0;
+        const verifiedCourts = [];
+        const validCourtDates = [];
+        for (const c of courtList) {
+            const checkResult = await datSanService.kiemTraTrungLichCoDinh({
+                ma_san: c.ma_san,
+                cac_thu_trong_tuan: String(cac_thu_trong_tuan),
+                gio_bat_dau: String(gio_bat_dau),
+                gio_ket_thuc: String(gio_ket_thuc),
+                tu_ngay: String(tu_ngay),
+                den_ngay: String(den_ngay),
+                don_gia_moi_buoi: c.don_gia_moi_buoi
+            });
+            const tongQuan = checkResult.tong_quan || {};
+            const soBuoiHopLe = Number(tongQuan.so_buoi_hop_le || 0);
+            const soBuoiTrung = Number(tongQuan.so_buoi_bi_trung || 0);
+            if (!bo_qua_ngay_trung && soBuoiTrung > 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Sân #${c.ma_san} có ${soBuoiTrung} buổi bị trùng lịch. Vui lòng bật bỏ qua buổi trùng hoặc đổi khung giờ.`
+                });
+            }
+            if (soBuoiHopLe > 0) {
+                const courtTotal = Math.round(Number(tongQuan.tong_tien_du_kien || soBuoiHopLe * c.don_gia_moi_buoi));
+                totalValidSessions += soBuoiHopLe;
+                totalTien += courtTotal;
+                verifiedCourts.push({
+                    ma_san: c.ma_san,
+                    don_gia_moi_buoi: c.don_gia_moi_buoi,
+                    so_buoi_hop_le: soBuoiHopLe,
+                    tong_tien: courtTotal
+                });
+                const dates = (checkResult.chi_tiet_ngay || [])
+                    .filter((d) => !d.bi_trung && d.ngay_da)
+                    .map((d) => {
+                    const raw = d.ngay_da instanceof Date ? d.ngay_da.toISOString() : String(d.ngay_da);
+                    return raw.slice(0, 10);
+                });
+                validCourtDates.push({ ma_san: c.ma_san, dates });
+            }
+        }
+        if (verifiedCourts.length === 0 || totalValidSessions <= 0) {
+            return res.status(400).json({ success: false, message: 'Không có buổi trống nào hợp lệ cho các sân đã chọn.' });
+        }
+        const payMode = loai_thanh_toan === 'TOAN_BO' ? 'TOAN_BO' : 'COC_30';
+        const amount = payMode === 'TOAN_BO' ? Math.max(2000, totalTien) : Math.max(2000, Math.round(totalTien * 0.3));
+        if (!payos_1.default) {
+            return res.status(500).json({ success: false, message: 'Cổng thanh toán PayOS chưa được cấu hình.' });
+        }
+        const orderCode = Number(`${Date.now().toString().slice(-7)}${Math.floor(100 + Math.random() * 900)}`);
+        const description = verifiedCourts.length > 1
+            ? `DAT THANG ${verifiedCourts.length}SAN ${String(orderCode).slice(-4)}`.slice(0, 25)
+            : `DAT THANG S${verifiedCourts[0].ma_san} ${String(orderCode).slice(-4)}`.slice(0, 25);
+        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        const paymentPayload = {
+            orderCode,
+            amount,
+            description,
+            returnUrl: `${frontendUrl}/dat-san`,
+            cancelUrl: `${frontendUrl}/dat-san`
+        };
+        const paymentRes = payos_1.default.paymentRequests?.create
+            ? await payos_1.default.paymentRequests.create(paymentPayload)
+            : await payos_1.default.createPaymentLink(paymentPayload);
+        pendingMonthlyContractMap.set(orderCode, {
+            payload: {
+                ma_nguoi_dung: Number(ma_nguoi_dung || req.user?.id || 0) || undefined,
+                ten_doi_bong: String(ten_doi_bong).trim(),
+                so_dien_thoai: String(so_dien_thoai).trim(),
+                cac_thu_trong_tuan: String(cac_thu_trong_tuan),
+                gio_bat_dau: String(gio_bat_dau),
+                gio_ket_thuc: String(gio_ket_thuc),
+                tu_ngay: String(tu_ngay),
+                den_ngay: String(den_ngay),
+                bo_qua_ngay_trung: Boolean(bo_qua_ngay_trung),
+                ghi_chu: ghi_chu ? String(ghi_chu).trim() : undefined
+            },
+            courts: verifiedCourts,
+            amount,
+            tong_tien: totalTien,
+            loai_thanh_toan: payMode,
+            createdAt: Date.now()
+        });
+        return res.status(200).json({
+            success: true,
+            data: {
+                orderCode,
+                amount,
+                tong_tien: totalTien,
+                so_buoi_hop_le: totalValidSessions,
+                so_san: verifiedCourts.length,
+                valid_court_dates: validCourtDates,
+                loai_thanh_toan: payMode,
+                description: paymentRes?.description || description,
+                checkoutUrl: paymentRes?.checkoutUrl || null,
+                bin: paymentRes?.bin || null,
+                accountNumber: paymentRes?.accountNumber || null,
+                accountName: paymentRes?.accountName || null,
+                status: paymentRes?.status || 'PENDING'
+            }
+        });
+    }
+    catch (error) {
+        console.error('Lỗi taoQrThanhToanLichCoDinh:', error.message);
+        return res.status(400).json({ success: false, message: error.message || 'Không thể tạo mã thanh toán lịch tháng.' });
+    }
+};
+exports.taoQrThanhToanLichCoDinh = taoQrThanhToanLichCoDinh;
+const kiemTraThanhToanLichCoDinh = async (req, res) => {
+    try {
+        const orderCode = Number(req.params.orderCode);
+        if (!Number.isInteger(orderCode) || orderCode <= 0) {
+            return res.status(400).json({ success: false, message: 'Mã đơn thanh toán không hợp lệ.' });
+        }
+        const entry = pendingMonthlyContractMap.get(orderCode);
+        if (!entry) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy phiên thanh toán lịch tháng hoặc đã hết hạn.' });
+        }
+        if (entry.createdContract) {
+            return res.status(200).json({ success: true, status: 'PAID', data: entry.createdContract });
+        }
+        if (!payos_1.default) {
+            return res.status(500).json({ success: false, message: 'Cổng thanh toán PayOS chưa sẵn sàng.' });
+        }
+        const info = payos_1.default.paymentRequests?.get
+            ? await payos_1.default.paymentRequests.get(orderCode)
+            : await payos_1.default.getPaymentLinkInformation(orderCode);
+        const status = String(info?.status || '').toUpperCase();
+        if (status === 'PAID') {
+            const notePrefix = entry.loai_thanh_toan === 'TOAN_BO'
+                ? `Đã thanh toán 100% qua PayOS (#${orderCode})`
+                : `Đã đặt cọc 30% qua PayOS (#${orderCode})`;
+            const groupTag = entry.courts.length > 1 ? ` [Nhóm ${entry.courts.length} sân]` : '';
+            const mergedNote = entry.payload.ghi_chu
+                ? `${notePrefix}${groupTag} | ${entry.payload.ghi_chu}`
+                : `${notePrefix}${groupTag}`;
+            const createdContracts = [];
+            for (const c of entry.courts) {
+                const courtDeposit = entry.loai_thanh_toan === 'TOAN_BO'
+                    ? c.tong_tien
+                    : Math.round(c.tong_tien * 0.3);
+                const created = await datSanService.themLichCoDinh({
+                    ...entry.payload,
+                    ma_san: c.ma_san,
+                    don_gia_moi_buoi: c.don_gia_moi_buoi,
+                    tien_coc: courtDeposit,
+                    ghi_chu: mergedNote
+                });
+                createdContracts.push(created);
+            }
+            entry.createdContract = createdContracts;
+            cacheService_1.default.delPrefix('lich_san_');
+            const io = req.app.get('io');
+            if (io)
+                io.emit('booking_updated');
+            return res.status(200).json({
+                success: true,
+                status: 'PAID',
+                data: createdContracts,
+                message: `Thanh toán thành công và đã tạo ${createdContracts.length} hợp đồng đặt sân theo tháng!`
+            });
+        }
+        return res.status(200).json({ success: true, status });
+    }
+    catch (error) {
+        console.error('Lỗi kiemTraThanhToanLichCoDinh:', error.message);
+        return res.status(400).json({ success: false, message: error.message || 'Không thể kiểm tra trạng thái thanh toán.' });
+    }
+};
+exports.kiemTraThanhToanLichCoDinh = kiemTraThanhToanLichCoDinh;
