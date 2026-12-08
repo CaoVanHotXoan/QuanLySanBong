@@ -7,6 +7,10 @@ describe('Kiểm tra toàn bộ chức năng CRUD của Dashboard trên SQL Serv
     let testLoaiSanId: number | null = null;
     let testDichVuId: number | null = null;
     let testKhungGioId: number | null = null;
+    let testCoSoId: number | null = null;
+    let testAdminCoSoId: number | null = null;
+    let testOwnerId: number | null = null;
+    let testAdminId: number | null = null;
 
     beforeAll(async () => {
         try {
@@ -36,6 +40,34 @@ describe('Kiểm tra toàn bộ chức năng CRUD của Dashboard trên SQL Serv
         if (testKhungGioId) {
             try {
                 await pool.request().input('id', sql.Int, testKhungGioId).execute('sp_XoaKhungGio');
+            } catch (e) {}
+        }
+        if (testCoSoId) {
+            try {
+                await pool.request()
+                    .input('id', sql.Int, testCoSoId)
+                    .query('DELETE FROM dbo.Co_So WHERE id = @id');
+            } catch (e) {}
+        }
+        if (testAdminCoSoId) {
+            try {
+                await pool.request()
+                    .input('id', sql.Int, testAdminCoSoId)
+                    .query('DELETE FROM dbo.Co_So WHERE id = @id');
+            } catch (e) {}
+        }
+        if (testOwnerId) {
+            try {
+                await pool.request()
+                    .input('id', sql.Int, testOwnerId)
+                    .query('DELETE FROM dbo.Nguoi_Dung WHERE id = @id');
+            } catch (e) {}
+        }
+        if (testAdminId) {
+            try {
+                await pool.request()
+                    .input('id', sql.Int, testAdminId)
+                    .query('DELETE FROM dbo.Nguoi_Dung WHERE id = @id');
             } catch (e) {}
         }
     });
@@ -173,5 +205,152 @@ describe('Kiểm tra toàn bộ chức năng CRUD của Dashboard trên SQL Serv
             .input('id', sql.Int, testKhungGioId)
             .execute('sp_XoaKhungGio');
         testKhungGioId = null;
+    });
+
+    it('5. CRUD cơ sở hỗ trợ môn, liên kết, trạng thái và danh sách Admin', async () => {
+        if (!pool) return;
+
+        const addRes = await pool.request()
+            .input('ten_co_so', sql.NVarChar(150), 'Cơ sở test Admin')
+            .input('dia_chi', sql.NVarChar(255), 'Địa chỉ kiểm thử')
+            .input('tinh_thanh', sql.NVarChar(100), 'Đồng Nai')
+            .input('loai_san_chinh', sql.NVarChar(100), 'Bóng Đá')
+            .input('da_lien_ket', sql.Bit, 1)
+            .execute('dbo.sp_ThemCoSo');
+
+        testCoSoId = Number(addRes.recordset?.[0]?.id);
+        expect(testCoSoId).toBeGreaterThan(0);
+
+        const editRes = await pool.request()
+            .input('id', sql.Int, testCoSoId)
+            .input('ten_co_so', sql.NVarChar(150), 'Cơ sở test Admin đã sửa')
+            .input('dia_chi', sql.NVarChar(255), 'Địa chỉ kiểm thử cập nhật')
+            .input('tinh_thanh', sql.NVarChar(100), 'Đồng Nai')
+            .input('loai_san_chinh', sql.NVarChar(100), 'Pickleball')
+            .input('ma_chu_san', sql.Int, null)
+            .input('da_lien_ket', sql.Bit, 0)
+            .input('trang_thai', sql.Bit, 0)
+            .execute('dbo.sp_SuaCoSo');
+        expect(editRes.recordset?.[0]?.id).toBe(testCoSoId);
+
+        const listRes = await pool.request().execute('dbo.sp_LayDanhSachCoSoAdmin');
+        const testFacility = listRes.recordset?.find((facility: { id: number }) => Number(facility.id) === testCoSoId);
+        expect(testFacility).toMatchObject({
+            ten_co_so: 'Cơ sở test Admin đã sửa',
+            loai_san_chinh: 'Pickleball',
+            da_lien_ket: false,
+            trang_thai: false
+        });
+
+        const ownerRoleRes = await pool.request().query(`
+            SELECT TOP 1 MaVaiTro
+            FROM dbo.Vai_Tro
+            WHERE UPPER(TenVaiTro) = 'CHU_SAN'
+        `);
+        const ownerRoleId = Number(ownerRoleRes.recordset?.[0]?.MaVaiTro);
+        expect(ownerRoleId).toBeGreaterThan(0);
+
+        const ownerRes = await pool.request()
+            .input('ho_ten', sql.NVarChar(100), 'Chủ sân test purge')
+            .input('MaVaiTro', sql.Int, ownerRoleId)
+            .query(`
+                INSERT INTO dbo.Nguoi_Dung (ho_ten, MaVaiTro)
+                OUTPUT INSERTED.id
+                VALUES (@ho_ten, @MaVaiTro)
+            `);
+        testOwnerId = Number(ownerRes.recordset?.[0]?.id);
+        expect(testOwnerId).toBeGreaterThan(0);
+
+        await pool.request()
+            .input('id', sql.Int, testCoSoId)
+            .input('ma_chu_san', sql.Int, testOwnerId)
+            .query(`
+                UPDATE dbo.Co_So
+                SET ma_chu_san = @ma_chu_san, da_lien_ket = 1, trang_thai = 1
+                WHERE id = @id
+            `);
+
+        const purgeRes = await pool.request()
+            .input('id', sql.Int, testCoSoId)
+            .execute('dbo.sp_XoaVinhVienCoSoAdmin');
+        expect(purgeRes.recordset?.[0]).toMatchObject({
+            id: testCoSoId,
+            action_result: 'DELETED'
+        });
+
+        const deletedFacilityRes = await pool.request()
+            .input('id', sql.Int, testCoSoId)
+            .query('SELECT id FROM dbo.Co_So WHERE id = @id');
+        expect(deletedFacilityRes.recordset).toHaveLength(0);
+        const facilityListAfterDelete = await pool.request().execute('dbo.sp_LayDanhSachCoSoAdmin');
+        expect(facilityListAfterDelete.recordset?.some(
+            (facility: { id: number }) => Number(facility.id) === testCoSoId
+        )).toBe(false);
+        testCoSoId = null;
+
+        const deletedOwnerRes = await pool.request()
+            .input('id', sql.Int, testOwnerId)
+            .query('SELECT id FROM dbo.Nguoi_Dung WHERE id = @id');
+        expect(deletedOwnerRes.recordset).toHaveLength(0);
+
+        const adminRoleRes = await pool.request().query(`
+            SELECT TOP 1 MaVaiTro
+            FROM dbo.Vai_Tro
+            WHERE UPPER(TenVaiTro) = 'ADMIN'
+        `);
+        const adminRoleId = Number(adminRoleRes.recordset?.[0]?.MaVaiTro);
+        expect(adminRoleId).toBeGreaterThan(0);
+
+        const adminRes = await pool.request()
+            .input('ho_ten', sql.NVarChar(100), 'Admin test purge')
+            .input('MaVaiTro', sql.Int, adminRoleId)
+            .query(`
+                INSERT INTO dbo.Nguoi_Dung (ho_ten, MaVaiTro)
+                OUTPUT INSERTED.id
+                VALUES (@ho_ten, @MaVaiTro)
+            `);
+        testAdminId = Number(adminRes.recordset?.[0]?.id);
+        expect(testAdminId).toBeGreaterThan(0);
+
+        const adminFacilityRes = await pool.request()
+            .input('ten_co_so', sql.NVarChar(150), 'Cơ sở test Admin cần giữ tài khoản')
+            .input('dia_chi', sql.NVarChar(255), 'Địa chỉ kiểm thử')
+            .input('tinh_thanh', sql.NVarChar(100), 'Đồng Nai')
+            .execute('dbo.sp_ThemCoSo');
+        testAdminCoSoId = Number(adminFacilityRes.recordset?.[0]?.id);
+        expect(testAdminCoSoId).toBeGreaterThan(0);
+
+        await pool.request()
+            .input('id', sql.Int, testAdminCoSoId)
+            .input('ma_chu_san', sql.Int, testAdminId)
+            .query(`
+                UPDATE dbo.Co_So
+                SET ma_chu_san = @ma_chu_san, da_lien_ket = 1, trang_thai = 1
+                WHERE id = @id
+            `);
+
+        const adminPurgeRes = await pool.request()
+            .input('id', sql.Int, testAdminCoSoId)
+            .execute('dbo.sp_XoaVinhVienCoSoAdmin');
+        expect(adminPurgeRes.recordset?.[0]).toMatchObject({
+            id: testAdminCoSoId,
+            action_result: 'DELETED'
+        });
+        const deletedAdminFacilityRes = await pool.request()
+            .input('id', sql.Int, testAdminCoSoId)
+            .query('SELECT id FROM dbo.Co_So WHERE id = @id');
+        expect(deletedAdminFacilityRes.recordset).toHaveLength(0);
+        testAdminCoSoId = null;
+
+        const preservedAdminRes = await pool.request()
+            .input('id', sql.Int, testAdminId)
+            .query('SELECT id FROM dbo.Nguoi_Dung WHERE id = @id');
+        expect(preservedAdminRes.recordset).toHaveLength(1);
+
+        testOwnerId = null;
+        await pool.request()
+            .input('id', sql.Int, testAdminId)
+            .query('DELETE FROM dbo.Nguoi_Dung WHERE id = @id');
+        testAdminId = null;
     });
 });

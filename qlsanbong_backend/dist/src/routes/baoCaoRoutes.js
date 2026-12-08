@@ -43,7 +43,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const baoCaoController = __importStar(require("../controllers/baoCaoController"));
+const authMiddleware_1 = require("../middlewares/authMiddleware");
 const router = express_1.default.Router();
+// Báo cáo Excel chỉ dành cho chủ sân, dữ liệu được kiểm tra theo cơ sở sở hữu
+router.get('/xuat-excel', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('CHU_SAN'), baoCaoController.xuatBaoCaoExcel);
 // 1. Thống kê doanh thu theo khoảng thời gian
 router.get('/doanh-thu', baoCaoController.baoCaoDoanhThu);
 // 2. Biểu đồ doanh thu theo Ngày / Tuần / Tháng

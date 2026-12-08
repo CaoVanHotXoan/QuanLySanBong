@@ -40,6 +40,7 @@ import {
   ShieldCheck,
   Sun,
   Moon,
+  ChevronLeft,
   ChevronRight,
   ChevronDown,
   SlidersHorizontal,
@@ -164,8 +165,191 @@ interface AdminFacilityLocation {
   tinh_thanh?: string | null;
   ten_chu_san?: string | null;
   ten_goi?: string | null;
+  so_dien_thoai?: string | null;
+  hinh_anh?: string | null;
+  gio_mo_cua?: string | null;
+  gio_dong_cua?: string | null;
+  tien_ich?: string | null;
+  mo_ta?: string | null;
+  loai_san_chinh?: string | null;
+  ma_chu_san?: number | null;
+  da_lien_ket?: boolean | number;
+  trang_thai?: boolean | number;
   vi_do?: number | string | null;
   kinh_do?: number | string | null;
+}
+
+interface FacilityFilterDropdownOption {
+  value: string;
+  label: string;
+}
+
+interface FacilityFilterDropdownProps {
+  label: string;
+  value: string;
+  options: FacilityFilterDropdownOption[];
+  icon: React.ReactNode;
+  isDarkMode: boolean;
+  onChange: (value: string) => void;
+}
+
+function FacilityFilterDropdown({
+  label,
+  value,
+  options,
+  icon,
+  isDarkMode,
+  onChange
+}: FacilityFilterDropdownProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const selectedOption = options.find((option) => option.value === value) || options[0];
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+
+      const rect = trigger.getBoundingClientRect();
+      const width = Math.min(Math.max(rect.width, 220), Math.max(160, window.innerWidth - 16));
+      const maxLeft = Math.max(8, window.innerWidth - width - 8);
+      setMenuPosition({
+        top: rect.bottom + 4,
+        left: Math.min(Math.max(rect.left, 8), maxLeft),
+        width,
+        maxHeight: Math.max(120, window.innerHeight - rect.bottom - 16)
+      });
+    };
+    updatePosition();
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        event.target instanceof Node &&
+        !triggerRef.current?.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen]);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((open) => !open)}
+        className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+          isOpen || value !== 'ALL'
+            ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-300'
+            : isDarkMode
+              ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+              : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+        }`}
+      >
+        {icon}
+        <span>{selectedOption?.label || label}</span>
+        <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+      {isOpen && menuPosition && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setIsOpen(false);
+              triggerRef.current?.focus();
+            }
+          }}
+          style={{
+            position: 'fixed',
+            top: menuPosition.top,
+            left: menuPosition.left,
+            width: menuPosition.width,
+            maxHeight: menuPosition.maxHeight
+          }}
+          className={`z-[10000] overflow-y-auto rounded-xl border p-1 shadow-2xl ${
+            isDarkMode ? 'border-slate-700 bg-slate-900 text-slate-200' : 'border-slate-200 bg-white text-slate-700'
+          }`}
+        >
+          {options.map((option) => {
+            const isSelected = option.value === value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isSelected}
+                onClick={() => {
+                  onChange(option.value);
+                  setIsOpen(false);
+                }}
+                className={`w-full rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  isSelected
+                    ? 'bg-blue-600 text-white'
+                    : isDarkMode
+                      ? 'hover:bg-slate-800'
+                      : 'hover:bg-slate-100'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+interface AdminFacilityForm {
+  id?: number;
+  ten_co_so: string;
+  dia_chi: string;
+  quan_huyen: string;
+  tinh_thanh: string;
+  so_dien_thoai: string;
+  hinh_anh: string;
+  gio_mo_cua: string;
+  gio_dong_cua: string;
+  tien_ich: string;
+  mo_ta: string;
+  loai_san_chinh: string;
+  ma_chu_san: string;
+  da_lien_ket: boolean;
+  trang_thai: boolean;
+  vi_do: string;
+  kinh_do: string;
 }
 
 // Danh sách các khung giờ 24h từ 00:00 đến 24:00
@@ -696,6 +880,17 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   // State Đa Chủ Sân & Quản trị Sàn
   const [ownerCoSoList, setOwnerCoSoList] = useState<any[]>([]);
   const [selectedOwnerCoSoId, setSelectedOwnerCoSoId] = useState<number | null>(1);
+  const [reportStartDate, setReportStartDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  });
+  const [reportEndDate, setReportEndDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  });
+  const [reportFacilityId, setReportFacilityId] = useState<number | null>(null);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isExportingReport, setIsExportingReport] = useState(false);
   const [adminSanStats, setAdminSanStats] = useState<any>(null);
   const [adminChuSanList, setAdminChuSanList] = useState<any[]>([]);
   const [adminYeuCauChuSan, setAdminYeuCauChuSan] = useState<any[]>([]);
@@ -703,6 +898,16 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const [adminFacilityLocations, setAdminFacilityLocations] = useState<AdminFacilityLocation[]>([]);
   const [isLoadingAdminFacilityList, setIsLoadingAdminFacilityList] = useState(false);
   const [facilitySearch, setFacilitySearch] = useState('');
+  const [isFacilitySearchExpanded, setIsFacilitySearchExpanded] = useState(false);
+  const [facilityTypeFilter, setFacilityTypeFilter] = useState('ALL');
+  const [facilityStatusFilter, setFacilityStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [facilityOnlineFilter, setFacilityOnlineFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
+  const [facilityPage, setFacilityPage] = useState(1);
+  const [facilityEditModal, setFacilityEditModal] = useState<{
+    isOpen: boolean;
+    facility: AdminFacilityForm | null;
+    isSaving: boolean;
+  }>({ isOpen: false, facility: null, isSaving: false });
   const [facilityCoordinateModal, setFacilityCoordinateModal] = useState<{
     isOpen: boolean;
     facility: AdminFacilityLocation | null;
@@ -710,6 +915,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     kinh_do: number | string;
     isSaving: boolean;
   }>({ isOpen: false, facility: null, vi_do: '', kinh_do: '', isSaving: false });
+  useEffect(() => {
+    setFacilityPage(1);
+  }, [facilitySearch, facilityTypeFilter, facilityStatusFilter, facilityOnlineFilter]);
   const [ownerApprovalModal, setOwnerApprovalModal] = useState<any>(null);
   const [ownerEditModal, setOwnerEditModal] = useState<any>(null);
   const [partnerActionsMenu, setPartnerActionsMenu] = useState<{ ma_co_so: number; top: number; left: number } | null>(null);
@@ -1496,7 +1704,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     const loadFacilityLocations = async () => {
       setIsLoadingAdminFacilityList(true);
       try {
-        const response = await fetch(`${API_BASE}/co-so`, { headers: getAuthHeaders() });
+        const response = await fetch(`${API_BASE}/co-so/admin/co-so`, { headers: getAuthHeaders() });
         const result = await response.json();
         if (!response.ok || !result.success || !Array.isArray(result.data)) {
           throw new Error(result.message || 'Không thể tải danh sách cơ sở.');
@@ -1532,6 +1740,65 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     setCurrentAdminUser(null);
     setIsAuthorized(false);
     router.replace('/');
+  };
+
+  const handleExportFacilityReport = async () => {
+    if (!reportFacilityId) {
+      setToastMessage({ type: 'error', message: 'Vui lòng chọn cơ sở cần xuất báo cáo.' });
+      return;
+    }
+    if (!reportStartDate || !reportEndDate || reportStartDate > reportEndDate) {
+      setToastMessage({ type: 'error', message: 'Vui lòng chọn khoảng ngày hợp lệ.' });
+      return;
+    }
+
+    setIsExportingReport(true);
+    try {
+      const params = new URLSearchParams({
+        ma_co_so: String(reportFacilityId),
+        tu_ngay: reportStartDate,
+        den_ngay: reportEndDate
+      });
+      const response = await fetch(`${API_BASE}/bao-cao/xuat-excel?${params.toString()}`, {
+        method: 'GET',
+        headers: getAuthHeaders()
+      });
+      if (!response.ok) {
+        let errorMessage = `Không thể xuất báo cáo (HTTP ${response.status}).`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.message || errorMessage;
+        } catch {
+          // Keep the HTTP error message when the server does not return JSON.
+        }
+        throw new Error(errorMessage);
+      }
+      if (!response.headers.get('content-type')?.includes('spreadsheetml')) {
+        throw new Error('Máy chủ không trả về file Excel hợp lệ.');
+      }
+
+      const file = await response.blob();
+      const disposition = response.headers.get('content-disposition') || '';
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1]
+        || `BaoCao_CoSo_${reportFacilityId}_${reportStartDate}_${reportEndDate}.xlsx`;
+      const downloadUrl = window.URL.createObjectURL(file);
+      const downloadLink = document.createElement('a');
+      downloadLink.href = downloadUrl;
+      downloadLink.download = filename;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
+      setIsReportModalOpen(false);
+      setToastMessage({ type: 'success', message: 'Đã tải báo cáo Excel của cơ sở.' });
+    } catch (error: unknown) {
+      setToastMessage({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Không thể xuất báo cáo Excel.'
+      });
+    } finally {
+      setIsExportingReport(false);
+    }
   };
 
   // Đồng bộ toàn bộ các bảng từ Backend CSDL Stored Procedures (Hỗ trợ Multi-Tenant Chủ Sân)
@@ -4028,26 +4295,34 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const isStatusActive = (bannerModal.data.trang_thai as any) == 1 || (bannerModal.data.trang_thai as any) === true;
+      const isStatusActive = Number(bannerModal.data.trang_thai) === 1;
+      const linkDieuHuong = bannerModal.data.link_dieu_huong ?? bannerModal.data.lien_ket ?? '';
       const data = {
         ...bannerModal.data,
+        lien_ket: linkDieuHuong,
+        link_dieu_huong: linkDieuHuong,
         trang_thai: isStatusActive ? 1 : 0
       };
+      let successMessage: string;
       if (bannerModal.mode === 'ADD') {
         const res = await contentService.createBanner(data);
-        if (res.success) {
-          setToastMessage({ type: 'success', message: '🎉 Thêm Banner mới thành công!' });
-        }
+        if (!res.success) throw new Error('Không thể thêm banner.');
+        successMessage = '🎉 Thêm Banner mới thành công!';
       } else if (data.id) {
         const res = await contentService.updateBanner(data.id, data);
-        if (res.success) {
-          setToastMessage({ type: 'success', message: '✅ Cập nhật Banner thành công!' });
-        }
+        if (!res.success) throw new Error('Không thể cập nhật banner.');
+        successMessage = '✅ Cập nhật Banner thành công!';
+      } else {
+        throw new Error('Không tìm thấy mã banner cần cập nhật.');
       }
-      loadAllDataFromBackend();
+      await loadAllDataFromBackend(false);
+      setToastMessage({ type: 'success', message: successMessage });
       setBannerModal({ isOpen: false, mode: 'ADD', data: { loai_banner: 'IMAGE', thu_tu: 1, trang_thai: 1 } });
-    } catch (err: any) {
-      setToastMessage({ type: 'error', message: err.message || 'Lỗi lưu banner' });
+    } catch (error: unknown) {
+      setToastMessage({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Lỗi lưu banner'
+      });
     }
   };
 
@@ -6067,6 +6342,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           if (!response.ok || !data.success) {
             throw new Error(data.message || 'Không thể vô hiệu hóa cơ sở.');
           }
+          const facilityId = Number(facility.ma_co_so ?? facility.id);
+          setAdminFacilityLocations((current) => current.map((item) =>
+            Number(item.id) === facilityId ? { ...item, trang_thai: 0 } : item
+          ));
           setToastMessage({
             type: 'success',
             message: data.data?.message || data.message || 'Đã vô hiệu hóa cơ sở.'
@@ -6085,10 +6364,10 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     );
   };
 
-  const permanentlyDeleteFacility = (facility: any) => {
+  const permanentlyDeleteFacility = (facility: { ma_co_so: number; ten_co_so: string }) => {
     openDeleteConfirm(
       'Xóa vĩnh viễn cơ sở?',
-      `Cơ sở "${facility.ten_co_so}" chỉ được xóa nếu không còn sân, đơn, đánh giá, giao dịch, lịch sử gói hay tài khoản Chủ sân liên quan. Nếu còn dữ liệu liên quan, hệ thống sẽ từ chối và giữ nguyên toàn bộ dữ liệu.`,
+      `Hệ thống sẽ xóa hoàn toàn cơ sở "${facility.ten_co_so}" cùng sân, đơn đặt, đánh giá, giao dịch, lịch sử gói và yêu cầu liên quan. Tài khoản Chủ sân chỉ bị xóa nếu không còn liên kết với cơ sở khác; tài khoản Admin được giữ lại.`,
       `Cơ sở: ${facility.ten_co_so} (ID #${facility.ma_co_so})`,
       async () => {
         try {
@@ -6100,19 +6379,29 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           if (!response.ok || !data.success) {
             throw new Error(data.message || 'Không thể xóa vĩnh viễn cơ sở.');
           }
+          const facilityId = Number(facility.ma_co_so);
+          setAdminFacilityLocations((current) =>
+            current.filter((item) => Number(item.id) !== facilityId)
+          );
+          setAdminCoSoPackages((current) =>
+            current.filter((item) => Number(item.ma_co_so) !== facilityId)
+          );
           setToastMessage({
             type: 'success',
             message: data.data?.message || data.message || 'Đã xóa vĩnh viễn cơ sở.'
           });
           loadAllDataFromBackend(false);
-        } catch (error: any) {
-          setToastMessage({ type: 'error', message: error.message || 'Không thể xóa vĩnh viễn cơ sở.' });
+        } catch (error: unknown) {
+          setToastMessage({
+            type: 'error',
+            message: error instanceof Error ? error.message : 'Không thể xóa vĩnh viễn cơ sở.'
+          });
         }
       },
       {
         itemDescriptionLabel: 'Cơ sở sẽ bị xóa:',
-        warningMessage: 'Thao tác này không thể hoàn tác sau khi xóa.',
-        confirmButtonLabel: 'Xóa vĩnh viễn',
+        warningMessage: 'Toàn bộ cơ sở và dữ liệu liên quan sẽ bị xóa vĩnh viễn, không thể khôi phục. Tài khoản Chủ sân chỉ bị xóa nếu không liên kết với cơ sở khác.',
+        confirmButtonLabel: 'Xóa vĩnh viễn cơ sở',
         actionType: 'DELETE'
       }
     );
@@ -6327,6 +6616,128 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       setToastMessage({
         type: 'error',
         message: error instanceof Error ? error.message : 'Không thể cập nhật tọa độ cơ sở.'
+      });
+    }
+  };
+
+  const openAdminFacilityForm = (facility?: AdminFacilityLocation) => {
+    setFacilityEditModal({
+      isOpen: true,
+      isSaving: false,
+      facility: {
+        id: facility?.id,
+        ten_co_so: facility?.ten_co_so || '',
+        dia_chi: facility?.dia_chi || '',
+        quan_huyen: facility?.quan_huyen || '',
+        tinh_thanh: facility?.tinh_thanh || '',
+        so_dien_thoai: facility?.so_dien_thoai || '',
+        hinh_anh: facility?.hinh_anh || '',
+        gio_mo_cua: facility?.gio_mo_cua || '06:00',
+        gio_dong_cua: facility?.gio_dong_cua || '23:00',
+        tien_ich: facility?.tien_ich || '',
+        mo_ta: facility?.mo_ta || '',
+        loai_san_chinh: facility?.loai_san_chinh || 'Bóng Đá',
+        ma_chu_san: facility?.ma_chu_san == null ? '' : String(facility.ma_chu_san),
+        da_lien_ket: Number(facility?.da_lien_ket) === 1,
+        trang_thai: facility ? Number(facility.trang_thai) === 1 : true,
+        vi_do: facility?.vi_do == null ? '' : String(facility.vi_do),
+        kinh_do: facility?.kinh_do == null ? '' : String(facility.kinh_do)
+      }
+    });
+  };
+
+  const updateAdminFacilityField = <K extends keyof AdminFacilityForm>(field: K, value: AdminFacilityForm[K]) => {
+    setFacilityEditModal((current) => ({
+      ...current,
+      facility: current.facility ? { ...current.facility, [field]: value } : null
+    }));
+  };
+
+  const handleSaveAdminFacility = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const facility = facilityEditModal.facility;
+    if (!facility) return;
+
+    const openHour = facility.gio_mo_cua || '06:00';
+    const closeHour = facility.gio_dong_cua || '23:00';
+    if ((openHour === '24:00' ? '23:59' : openHour) >= (closeHour === '24:00' ? '24:00' : closeHour)) {
+      setToastMessage({ type: 'error', message: 'Giờ mở cửa phải nhỏ hơn giờ đóng cửa trong ngày.' });
+      return;
+    }
+
+    const latitude = facility.vi_do.trim() === '' ? null : Number(facility.vi_do);
+    const longitude = facility.kinh_do.trim() === '' ? null : Number(facility.kinh_do);
+    if ((latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
+      (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) ||
+      ((latitude === null) !== (longitude === null))) {
+      setToastMessage({ type: 'error', message: 'Vui lòng nhập đủ vĩ độ và kinh độ hợp lệ, hoặc để trống cả hai.' });
+      return;
+    }
+
+    const ownerId = facility.ma_chu_san === '' ? null : Number(facility.ma_chu_san);
+    if (ownerId !== null && (!Number.isInteger(ownerId) || ownerId <= 0)) {
+      setToastMessage({ type: 'error', message: 'Chủ sân được chọn không hợp lệ.' });
+      return;
+    }
+
+    setFacilityEditModal((current) => ({ ...current, isSaving: true }));
+    try {
+      const isCreate = !facility.id;
+      const response = await fetch(
+        isCreate ? `${API_BASE}/co-so/admin/co-so` : `${API_BASE}/co-so/admin/co-so/${facility.id}`,
+        {
+          method: isCreate ? 'POST' : 'PUT',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            ...facility,
+            ten_co_so: facility.ten_co_so.trim(),
+            dia_chi: facility.dia_chi.trim(),
+            quan_huyen: facility.quan_huyen.trim() || null,
+            tinh_thanh: facility.tinh_thanh.trim() || null,
+            so_dien_thoai: facility.so_dien_thoai.trim() || null,
+            hinh_anh: facility.hinh_anh.trim() || null,
+            tien_ich: facility.tien_ich.trim() || null,
+            mo_ta: facility.mo_ta.trim() || null,
+            loai_san_chinh: facility.loai_san_chinh.trim() || 'Bóng Đá',
+            ma_chu_san: ownerId,
+            vi_do: latitude,
+            kinh_do: longitude
+          })
+        }
+      );
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Không thể lưu thông tin cơ sở.');
+      }
+
+      const savedId = Number(result.data?.id ?? facility.id);
+      if (!Number.isInteger(savedId) || savedId <= 0) {
+        throw new Error('Đã lưu cơ sở nhưng không nhận được mã cơ sở hợp lệ.');
+      }
+
+      const selectedOwner = adminChuSanList.find((owner) => Number(owner.ma_chu_san) === ownerId);
+      const savedFacility: AdminFacilityLocation = {
+        ...facility,
+        id: savedId,
+        vi_do: latitude,
+        kinh_do: longitude,
+        ma_chu_san: ownerId,
+        ten_chu_san: selectedOwner?.ten_chu_san || 'Chưa liên kết'
+      };
+      setAdminFacilityLocations((current) => isCreate
+        ? [savedFacility, ...current]
+        : current.map((item) => Number(item.id) === savedId ? { ...item, ...savedFacility } : item));
+      setFacilityEditModal({ isOpen: false, facility: null, isSaving: false });
+      setToastMessage({
+        type: 'success',
+        message: isCreate ? 'Đã thêm cơ sở mới.' : 'Đã cập nhật thông tin cơ sở.'
+      });
+      loadAllDataFromBackend(false);
+    } catch (error: unknown) {
+      setFacilityEditModal((current) => ({ ...current, isSaving: false }));
+      setToastMessage({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Không thể lưu thông tin cơ sở.'
       });
     }
   };
@@ -6571,9 +6982,11 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       </Head>
 
       {/* TOAST THÔNG BÁO NỔI */}
-      {toastMessage && (
+      {toastMessage && typeof document !== 'undefined' && createPortal(
         <div
-          className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border backdrop-blur-xl transition-all duration-300 animate-slide-in ${toastMessage.type === 'success'
+          role={toastMessage.type === 'error' ? 'alert' : 'status'}
+          aria-live={toastMessage.type === 'error' ? 'assertive' : 'polite'}
+          className={`fixed top-4 right-4 sm:top-6 sm:right-6 z-[9999] max-w-[calc(100vw-2rem)] flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border backdrop-blur-xl transition-all duration-300 animate-slide-in ${toastMessage.type === 'success'
             ? isDarkMode
               ? 'bg-[#0f2416] border-emerald-500 text-emerald-200'
               : 'bg-emerald-50 border-emerald-500 text-[#064e3b] font-black shadow-xl'
@@ -6593,7 +7006,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           <button onClick={() => setToastMessage(null)} className={`p-1 rounded-lg transition-colors ml-1 ${isDarkMode ? 'text-slate-200 hover:bg-white/10' : 'text-slate-900 hover:bg-black/10'}`}>
             <X className="w-4 h-4" />
           </button>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* HIỆU ỨNG LOADING VÒNG 12 TRÁI BANH XOAY TRÒN KHI ĐỒNG BỘ DỮ LIỆU */}
@@ -6995,6 +7409,26 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 />
               </div>
 
+              {portalMode === 'CHU_SAN' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportFacilityId(selectedOwnerCoSoId);
+                    setIsReportModalOpen(true);
+                  }}
+                  disabled={ownerCoSoList.length === 0}
+                  title="Điều chỉnh thông tin và xuất báo cáo Excel"
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-[11px] sm:text-xs font-black transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+                    isDarkMode
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+                      : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                  }`}
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Xuất báo cáo</span>
+                </button>
+              )}
+
               <button
                 onClick={(e) => toggleTheme(e)}
                 className={`p-2 rounded-xl border transition-all cursor-pointer ${isDarkMode ? 'bg-[#101c3d] border-emerald-800/40 text-amber-400 hover:bg-emerald-900/40' : 'bg-white border-slate-300 text-[#0f172a] hover:bg-slate-50'}`}
@@ -7003,6 +7437,120 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               </button>
             </div>
           </header>
+
+          {portalMode === 'CHU_SAN' && isReportModalOpen && (
+            <div
+              className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !isExportingReport) {
+                  setIsReportModalOpen(false);
+                }
+              }}
+            >
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="facility-report-title"
+                className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden ${
+                  isDarkMode ? 'bg-[#101c3d] border-emerald-800/60 text-white' : 'bg-white border-slate-200 text-slate-900'
+                }`}
+              >
+                <div className={`flex items-start justify-between gap-4 p-5 border-b ${
+                  isDarkMode ? 'border-emerald-900/50' : 'border-slate-200'
+                }`}>
+                  <div>
+                    <h2 id="facility-report-title" className="text-lg font-black">Điều chỉnh báo cáo</h2>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      Chọn cơ sở và khoảng thời gian muốn đưa vào file Excel.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsReportModalOpen(false)}
+                    disabled={isExportingReport}
+                    aria-label="Đóng hộp thoại báo cáo"
+                    className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  <label className="flex flex-col gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                    Cơ sở
+                    <select
+                      value={reportFacilityId ?? ''}
+                      onChange={(event) => setReportFacilityId(Number(event.target.value) || null)}
+                      disabled={ownerCoSoList.length === 0 || isExportingReport}
+                      className={`w-full px-3 py-2.5 rounded-xl border text-sm outline-none ${
+                        isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                      }`}
+                    >
+                      <option value="">Chọn cơ sở</option>
+                      {ownerCoSoList.map((facility) => (
+                        <option key={facility.id} value={facility.id}>{facility.ten_co_so}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="flex flex-col gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                      Từ ngày
+                      <input
+                        type="date"
+                        value={reportStartDate}
+                        max={reportEndDate || undefined}
+                        onChange={(event) => setReportStartDate(event.target.value)}
+                        disabled={isExportingReport}
+                        className={`w-full px-3 py-2.5 rounded-xl border text-sm outline-none ${
+                          isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                        }`}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                      Đến ngày
+                      <input
+                        type="date"
+                        value={reportEndDate}
+                        min={reportStartDate || undefined}
+                        onChange={(event) => setReportEndDate(event.target.value)}
+                        disabled={isExportingReport}
+                        className={`w-full px-3 py-2.5 rounded-xl border text-sm outline-none ${
+                          isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                        }`}
+                      />
+                    </label>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Báo cáo gồm tổng quan, doanh thu theo ngày, chi tiết đơn và hoàn tiền. Khoảng xuất tối đa 1 năm.
+                  </p>
+                </div>
+
+                <div className={`flex justify-end gap-2 p-4 border-t ${
+                  isDarkMode ? 'border-emerald-900/50 bg-[#0b132b]/60' : 'border-slate-200 bg-slate-50'
+                }`}>
+                  <button
+                    type="button"
+                    onClick={() => setIsReportModalOpen(false)}
+                    disabled={isExportingReport}
+                    className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportFacilityReport}
+                    disabled={isExportingReport || !reportFacilityId}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isExportingReport ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                    {isExportingReport ? 'Đang tạo file...' : 'Xuất file báo cáo'}
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
 
           {/* BODY HIỂN THỊ NỘI DUNG TỪNG TAB */}
           <div className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 space-y-4 md:space-y-6 w-full max-w-full min-w-0">
@@ -7576,8 +8124,28 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 ================================================================= */}
             {activeTab === 'QUAN_LY_CO_SO' && portalMode === 'ADMIN' && (() => {
               const normalizedFacilitySearch = facilitySearch.trim().toLowerCase();
+              const facilityTypeCounts = new Map<string, { label: string; count: number }>();
+              adminFacilityLocations.forEach((facility) => {
+                const label = facility.loai_san_chinh?.trim() || 'Chưa phân loại';
+                const key = label.toLocaleLowerCase();
+                const current = facilityTypeCounts.get(key);
+                facilityTypeCounts.set(key, {
+                  label: current?.label || label,
+                  count: (current?.count || 0) + 1
+                });
+              });
+              const facilityTypeStats = Array.from(facilityTypeCounts.values())
+                .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi'));
               const filteredMapFacilities = adminFacilityLocations.filter((facility) => {
+                const facilityType = (facility.loai_san_chinh?.trim() || 'Chưa phân loại').toLocaleLowerCase();
+                if (facilityTypeFilter !== 'ALL' && facilityType !== facilityTypeFilter) return false;
+                const facilityStatus = Number(facility.trang_thai) === 1 ? 'ACTIVE' : 'INACTIVE';
+                if (facilityStatusFilter !== 'ALL' && facilityStatus !== facilityStatusFilter) return false;
+                const isOnline = Number(facility.da_lien_ket) === 1;
+                if (facilityOnlineFilter === 'ONLINE' && !isOnline) return false;
+                if (facilityOnlineFilter === 'OFFLINE' && isOnline) return false;
                 if (!normalizedFacilitySearch) return true;
+
                 const packageInfo = adminCoSoPackages.find((item) => Number(item.ma_co_so) === Number(facility.id));
                 return [
                   facility.ten_co_so,
@@ -7586,12 +8154,57 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   packageInfo?.ten_chu_san,
                   packageInfo?.ten_goi,
                   facility.ten_chu_san
-                ].some((value) => String(value || '').toLowerCase().includes(normalizedFacilitySearch));
+                ].some((value) => String(value || '').toLocaleLowerCase('vi').includes(normalizedFacilitySearch));
               });
+              const facilityPageSize = 10;
+              const facilityTotalPages = Math.max(1, Math.ceil(filteredMapFacilities.length / facilityPageSize));
+              const currentFacilityPage = Math.min(facilityPage, facilityTotalPages);
+              const facilityPageStartIndex = (currentFacilityPage - 1) * facilityPageSize;
+              const paginatedMapFacilities = filteredMapFacilities.slice(
+                facilityPageStartIndex,
+                facilityPageStartIndex + facilityPageSize
+              );
+              const firstVisiblePage = Math.max(1, Math.min(currentFacilityPage - 2, facilityTotalPages - 4));
+              const visiblePages = Array.from(
+                { length: Math.min(5, facilityTotalPages) },
+                (_, index) => firstVisiblePage + index
+              );
               const paidRequestsWithoutFacility = adminYeuCauChuSan.filter((request) =>
                 Number(request.da_thanh_toan) === 1 && !Number(request.ma_co_so)
               );
-              const ownersWithoutFacilities = adminChuSanList.filter((owner) => Number(owner.so_luong_co_so || 0) === 0);
+              const facilityFilterButtonClass = (active: boolean) =>
+                `inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-300'
+                    : isDarkMode
+                      ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                      : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+                }`;
+              const facilityTypeOptions: FacilityFilterDropdownOption[] = [
+                { value: 'ALL', label: 'Loại sân: Tất cả' },
+                ...facilityTypeStats.map((stat) => ({
+                  value: stat.label.toLocaleLowerCase(),
+                  label: `${stat.label} (${stat.count})`
+                }))
+              ];
+              const facilityStatusOptions: FacilityFilterDropdownOption[] = [
+                { value: 'ALL', label: 'Trạng thái: Tất cả' },
+                { value: 'ACTIVE', label: 'Đang hoạt động' },
+                { value: 'INACTIVE', label: 'Chưa hoạt động' }
+              ];
+              const facilityOnlineOptions: FacilityFilterDropdownOption[] = [
+                { value: 'ALL', label: 'Đặt online: Tất cả' },
+                { value: 'ONLINE', label: 'Đặt online' },
+                { value: 'OFFLINE', label: 'Chưa đặt online' }
+              ];
+              const facilityPageButtonClass = (active: boolean) =>
+                `inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2.5 text-xs font-bold transition-colors ${
+                  active
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : isDarkMode
+                      ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                      : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+                }`;
 
               return (
                 <div className="space-y-5 animate-fade-in">
@@ -7602,21 +8215,23 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <p className="mt-1 text-xs text-slate-400">
                       Rà soát cơ sở đối tác, thông tin chủ sân và vị trí ghim. Có thể kéo ghim hoặc chọn điểm mới trên bản đồ rồi lưu tọa độ.
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mt-4">
                       <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3">
                         <div className="text-[10px] uppercase font-black text-emerald-500">Tổng cơ sở</div>
                         <div className="text-xl font-black mt-1">{adminFacilityLocations.length}</div>
                       </div>
-                      <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3">
-                        <div className="text-[10px] uppercase font-black text-amber-500">Chưa có vị trí ghim</div>
-                        <div className="text-xl font-black mt-1">
-                          {adminFacilityLocations.filter((facility) => !Number(facility.vi_do) || !Number(facility.kinh_do)).length}
+                      {facilityTypeStats.map((stat) => (
+                        <div
+                          key={stat.label.toLocaleLowerCase()}
+                          className={`rounded-xl border p-3 ${isDarkMode ? 'bg-[#0b132b] border-slate-700' : 'bg-slate-50 border-slate-200'}`}
+                        >
+                          <div className="text-[10px] uppercase font-black text-slate-400">Cơ sở theo loại sân</div>
+                          <div className="mt-1 flex items-baseline justify-between gap-2">
+                            <span className="text-xl font-black text-emerald-500">{stat.count}</span>
+                            <span className="truncate text-xs font-bold" title={stat.label}>{stat.label}</span>
+                          </div>
                         </div>
-                      </div>
-                      <div className="rounded-xl border border-sky-500/20 bg-sky-500/10 p-3">
-                        <div className="text-[10px] uppercase font-black text-sky-500">Chủ sân chưa có cơ sở</div>
-                        <div className="text-xl font-black mt-1">{ownersWithoutFacilities.length}</div>
-                      </div>
+                      ))}
                     </div>
                   </div>
 
@@ -7640,35 +8255,96 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     </div>
                   )}
 
-                  {ownersWithoutFacilities.length > 0 && (
-                    <div className={`rounded-2xl border p-4 ${isDarkMode ? 'bg-[#0b132b] border-slate-800' : 'bg-white border-slate-200'}`}>
-                      <h3 className="text-sm font-black">Chủ sân chưa tạo cơ sở ({ownersWithoutFacilities.length})</h3>
-                      <p className="mt-1 text-xs text-slate-400">
-                        Danh sách này giúp rà soát tài khoản chưa có cơ sở; chỉ các yêu cầu có trạng thái thanh toán xác nhận mới được tính là đã thanh toán.
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {ownersWithoutFacilities.map((owner) => (
-                          <span key={owner.ma_chu_san} className="px-2.5 py-1 rounded-lg bg-slate-500/10 text-xs font-bold">
-                            {owner.ten_chu_san}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                   <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
-                    <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/60 dark:border-slate-800/60">
-                      <div>
+                    <div className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-slate-200/60 dark:border-slate-800/60">
+                      <div className="min-w-0">
                         <h3 className="text-sm font-black">Danh Sách Cơ Sở & Vị Trí ({filteredMapFacilities.length})</h3>
                         <p className="mt-1 text-[11px] text-slate-400">Tọa độ được cập nhật trực tiếp lên dữ liệu cơ sở đang dùng trên bản đồ.</p>
                       </div>
-                      <input
-                        type="search"
-                        value={facilitySearch}
-                        onChange={(event) => setFacilitySearch(event.target.value)}
-                        placeholder="Tìm cơ sở, chủ sân, tỉnh/thành..."
-                        className={`w-full sm:w-80 px-3 py-2 rounded-xl border text-xs outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
-                      />
+                      <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+                        <FacilityFilterDropdown
+                          label="Lọc theo loại sân"
+                          value={facilityTypeFilter}
+                          options={facilityTypeOptions}
+                          icon={<Filter className="h-3.5 w-3.5 text-slate-400" />}
+                          isDarkMode={isDarkMode}
+                          onChange={setFacilityTypeFilter}
+                        />
+                        <FacilityFilterDropdown
+                          label="Lọc theo trạng thái cơ sở"
+                          value={facilityStatusFilter}
+                          options={facilityStatusOptions}
+                          icon={<CheckCircle2 className="h-3.5 w-3.5 text-slate-400" />}
+                          isDarkMode={isDarkMode}
+                          onChange={(value) => {
+                            if (value === 'ALL' || value === 'ACTIVE' || value === 'INACTIVE') {
+                              setFacilityStatusFilter(value);
+                            }
+                          }}
+                        />
+                        <FacilityFilterDropdown
+                          label="Lọc theo đặt sân online"
+                          value={facilityOnlineFilter}
+                          options={facilityOnlineOptions}
+                          icon={<ExternalLink className="h-3.5 w-3.5 text-slate-400" />}
+                          isDarkMode={isDarkMode}
+                          onChange={(value) => {
+                            if (value === 'ALL' || value === 'ONLINE' || value === 'OFFLINE') {
+                              setFacilityOnlineFilter(value);
+                            }
+                          }}
+                        />
+                        <div className={`flex items-center gap-1 ${isFacilitySearchExpanded ? 'w-full sm:w-auto' : ''}`}>
+                          {isFacilitySearchExpanded ? (
+                            <>
+                              <input
+                                autoFocus
+                                type="search"
+                                value={facilitySearch}
+                                onChange={(event) => setFacilitySearch(event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Escape') {
+                                    setFacilitySearch('');
+                                    setIsFacilitySearchExpanded(false);
+                                  }
+                                }}
+                                placeholder="Tìm cơ sở, chủ sân, tỉnh/thành..."
+                                className={`w-full sm:w-64 rounded-xl border px-3 py-2 text-xs outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                              />
+                              <button
+                                type="button"
+                                aria-label="Đóng tìm kiếm"
+                                title="Đóng tìm kiếm"
+                                onClick={() => {
+                                  setFacilitySearch('');
+                                  setIsFacilitySearchExpanded(false);
+                                }}
+                                className={facilityFilterButtonClass(false)}
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label="Mở tìm kiếm"
+                              aria-expanded={false}
+                              title="Tìm kiếm cơ sở"
+                              onClick={() => setIsFacilitySearchExpanded(true)}
+                              className={facilityFilterButtonClass(false)}
+                            >
+                              <Search className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openAdminFacilityForm()}
+                          className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5 whitespace-nowrap"
+                        >
+                          <Plus className="w-4 h-4" /> Thêm cơ sở
+                        </button>
+                      </div>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs min-w-[900px]">
@@ -7686,8 +8362,9 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             <tr><td colSpan={5} className="p-6 text-center text-slate-400">Đang tải danh sách cơ sở...</td></tr>
                           ) : filteredMapFacilities.length === 0 ? (
                             <tr><td colSpan={5} className="p-6 text-center text-slate-400">Không tìm thấy cơ sở nào.</td></tr>
-                          ) : filteredMapFacilities.map((facility) => {
+                          ) : paginatedMapFacilities.map((facility) => {
                             const packageInfo = adminCoSoPackages.find((item) => Number(item.ma_co_so) === Number(facility.id));
+                            const isFacilityActive = Number(facility.trang_thai) === 1;
                             const hasCoordinates = Number.isFinite(Number(facility.vi_do)) && Number.isFinite(Number(facility.kinh_do)) &&
                               Number(facility.vi_do) !== 0 && Number(facility.kinh_do) !== 0;
                             const mapUrl = hasCoordinates
@@ -7696,7 +8373,12 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                             return (
                               <tr key={facility.id} className="hover:bg-emerald-500/5">
                                 <td className="p-3">
-                                  <div className="font-black">{facility.ten_co_so}</div>
+                                  <div className="font-black flex flex-wrap items-center gap-1.5">
+                                    <span>{facility.ten_co_so}</span>
+                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-black ${isFacilityActive ? 'bg-emerald-500/15 text-emerald-600' : 'bg-slate-500/15 text-slate-500'}`}>
+                                      {isFacilityActive ? 'Đang hoạt động' : 'Tạm ngừng'}
+                                    </span>
+                                  </div>
                                   <div className="text-[11px] text-slate-400">{facility.dia_chi}{facility.tinh_thanh ? `, ${facility.tinh_thanh}` : ''}</div>
                                 </td>
                                 <td className="p-3 font-bold">{packageInfo?.ten_chu_san || facility.ten_chu_san || 'Chưa liên kết'}</td>
@@ -7710,19 +8392,45 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                                   ) : <span className="font-bold text-amber-500">Chưa có tọa độ</span>}
                                 </td>
                                 <td className="p-3 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() => setFacilityCoordinateModal({
-                                      isOpen: true,
-                                      facility,
-                                      vi_do: facility.vi_do ?? '',
-                                      kinh_do: facility.kinh_do ?? '',
-                                      isSaving: false
-                                    })}
-                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black"
-                                  >
-                                    Rà soát vị trí
-                                  </button>
+                                  <div className="flex flex-wrap justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setFacilityCoordinateModal({
+                                        isOpen: true,
+                                        facility,
+                                        vi_do: facility.vi_do ?? '',
+                                        kinh_do: facility.kinh_do ?? '',
+                                        isSaving: false
+                                      })}
+                                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black"
+                                    >
+                                      Vị trí
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openAdminFacilityForm(facility)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-black"
+                                    >
+                                      Sửa
+                                    </button>
+                                    {isFacilityActive && (
+                                      <button
+                                        type="button"
+                                        onClick={() => deactivateFacility({ ...facility, ma_co_so: facility.id })}
+                                        className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black"
+                                      >
+                                        Tạm ngừng
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      title="Xóa vĩnh viễn cơ sở và dữ liệu liên quan"
+                                      onClick={() => permanentlyDeleteFacility({ ...facility, ma_co_so: facility.id })}
+                                      className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black"
+                                    >
+                                      Xóa
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -7730,6 +8438,73 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                         </tbody>
                       </table>
                     </div>
+                    {filteredMapFacilities.length > 0 && (
+                      <div className={`flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                        <div className="text-xs text-slate-400">
+                          Hiển thị {facilityPageStartIndex + 1}–{Math.min(facilityPageStartIndex + facilityPageSize, filteredMapFacilities.length)} trong {filteredMapFacilities.length} cơ sở
+                        </div>
+                        {facilityTotalPages > 1 && (
+                          <nav className="flex flex-wrap items-center justify-center gap-1" aria-label="Phân trang danh sách cơ sở">
+                            <button
+                              type="button"
+                              aria-label="Trang trước"
+                              disabled={currentFacilityPage <= 1}
+                              onClick={() => setFacilityPage(currentFacilityPage - 1)}
+                              className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${facilityPageButtonClass(false)}`}
+                            >
+                              <ChevronLeft className="h-4 w-4" /> Trước
+                            </button>
+                            {firstVisiblePage > 1 && (
+                              <>
+                                <button
+                                  type="button"
+                                  aria-label="Trang 1"
+                                  onClick={() => setFacilityPage(1)}
+                                  className={facilityPageButtonClass(false)}
+                                >
+                                  1
+                                </button>
+                                {firstVisiblePage > 2 && <span className="px-1 text-slate-400" aria-hidden="true">…</span>}
+                              </>
+                            )}
+                            {visiblePages.map((page) => (
+                              <button
+                                key={page}
+                                type="button"
+                                aria-label={`Trang ${page}`}
+                                aria-current={currentFacilityPage === page ? 'page' : undefined}
+                                onClick={() => setFacilityPage(page)}
+                                className={facilityPageButtonClass(currentFacilityPage === page)}
+                              >
+                                {page}
+                              </button>
+                            ))}
+                            {currentFacilityPage < facilityTotalPages - 2 && (
+                              <>
+                                {currentFacilityPage < facilityTotalPages - 3 && <span className="px-1 text-slate-400" aria-hidden="true">…</span>}
+                                <button
+                                  type="button"
+                                  aria-label={`Trang ${facilityTotalPages}`}
+                                  onClick={() => setFacilityPage(facilityTotalPages)}
+                                  className={facilityPageButtonClass(false)}
+                                >
+                                  {facilityTotalPages}
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              aria-label="Trang tiếp theo"
+                              disabled={currentFacilityPage >= facilityTotalPages}
+                              onClick={() => setFacilityPage(currentFacilityPage + 1)}
+                              className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${facilityPageButtonClass(false)}`}
+                            >
+                              Sau <ChevronRight className="h-4 w-4" />
+                            </button>
+                          </nav>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {facilityCoordinateModal.isOpen && facilityCoordinateModal.facility && (
@@ -7777,6 +8552,247 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                           <button type="button" disabled={facilityCoordinateModal.isSaving} onClick={() => setFacilityCoordinateModal((current) => ({ ...current, isOpen: false }))} className="px-4 py-2 rounded-lg text-xs font-bold bg-slate-500/15">Hủy</button>
                           <button type="submit" disabled={facilityCoordinateModal.isSaving} className="px-4 py-2 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50">
                             {facilityCoordinateModal.isSaving ? 'Đang lưu...' : 'Lưu tọa độ'}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+
+                  {facilityEditModal.isOpen && facilityEditModal.facility && (
+                    <div className="fixed inset-0 z-[125] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+                      <form
+                        role="dialog"
+                        aria-modal="true"
+                        onSubmit={handleSaveAdminFacility}
+                        className={`w-full max-w-4xl max-h-[92vh] overflow-y-auto my-auto rounded-2xl border p-4 sm:p-6 shadow-2xl space-y-4 ${isDarkMode ? 'bg-[#0b132b] border-emerald-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-base font-black">
+                              {facilityEditModal.facility.id ? 'Sửa thông tin cơ sở' : 'Thêm cơ sở mới'}
+                            </h3>
+                            <p className="mt-1 text-xs text-slate-400">
+                              Thông tin được lưu vào cơ sở dữ liệu và sử dụng trên bản đồ/đặt sân.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label="Đóng biểu mẫu cơ sở"
+                            disabled={facilityEditModal.isSaving}
+                            onClick={() => setFacilityEditModal({ isOpen: false, facility: null, isSaving: false })}
+                            className="p-2 rounded-lg hover:bg-slate-700/40 disabled:opacity-50"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                          <label className="font-bold">
+                            Tên cơ sở *
+                            <input
+                              required
+                              maxLength={150}
+                              value={facilityEditModal.facility.ten_co_so}
+                              onChange={(event) => updateAdminFacilityField('ten_co_so', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                          <label className="font-bold">
+                            Số điện thoại
+                            <input
+                              maxLength={20}
+                              value={facilityEditModal.facility.so_dien_thoai}
+                              onChange={(event) => updateAdminFacilityField('so_dien_thoai', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                          <label className="md:col-span-2 font-bold">
+                            Địa chỉ *
+                            <input
+                              required
+                              maxLength={255}
+                              value={facilityEditModal.facility.dia_chi}
+                              onChange={(event) => updateAdminFacilityField('dia_chi', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                          <label className="font-bold">
+                            Quận / huyện
+                            <input
+                              maxLength={100}
+                              value={facilityEditModal.facility.quan_huyen}
+                              onChange={(event) => updateAdminFacilityField('quan_huyen', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                          <label className="font-bold">
+                            Tỉnh / thành phố
+                            <input
+                              maxLength={100}
+                              value={facilityEditModal.facility.tinh_thanh}
+                              onChange={(event) => updateAdminFacilityField('tinh_thanh', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                          <label className="font-bold">
+                            Môn thể thao chính
+                            <input
+                              maxLength={100}
+                              value={facilityEditModal.facility.loai_san_chinh}
+                              onChange={(event) => updateAdminFacilityField('loai_san_chinh', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                          <label className="font-bold">
+                            Chủ sân
+                            <select
+                              value={facilityEditModal.facility.ma_chu_san}
+                              onChange={(event) => updateAdminFacilityField('ma_chu_san', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                            >
+                              <option value="">Chưa liên kết chủ sân</option>
+                              {adminChuSanList.map((owner) => (
+                                <option key={owner.ma_chu_san} value={String(owner.ma_chu_san)}>
+                                  {owner.ten_chu_san}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label className="font-bold">
+                              Giờ mở cửa
+                              <select
+                                value={facilityEditModal.facility.gio_mo_cua}
+                                onChange={(event) => updateAdminFacilityField('gio_mo_cua', event.target.value)}
+                                className={`mt-1 w-full px-3 py-2 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                              >
+                                {TIME_OPTIONS_24H.filter((time) => time !== '24:00').map((time) => (
+                                  <option key={time} value={time}>{time}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="font-bold">
+                              Giờ đóng cửa
+                              <select
+                                value={facilityEditModal.facility.gio_dong_cua}
+                                onChange={(event) => updateAdminFacilityField('gio_dong_cua', event.target.value)}
+                                className={`mt-1 w-full px-3 py-2 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                              >
+                                {TIME_OPTIONS_24H.filter((time) => time !== '00:00').map((time) => (
+                                  <option key={time} value={time}>{time}</option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                          <div className="md:col-span-2 flex flex-wrap gap-4">
+                            <label className="flex items-center gap-2 font-bold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={facilityEditModal.facility.da_lien_ket}
+                                onChange={(event) => updateAdminFacilityField('da_lien_ket', event.target.checked)}
+                                className="accent-emerald-500"
+                              />
+                              Cho phép đặt sân trực tuyến
+                            </label>
+                            <label className="flex items-center gap-2 font-bold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={facilityEditModal.facility.trang_thai}
+                                onChange={(event) => updateAdminFacilityField('trang_thai', event.target.checked)}
+                                className="accent-emerald-500"
+                              />
+                              Cơ sở đang hoạt động
+                            </label>
+                          </div>
+                          <label className="md:col-span-2 font-bold">
+                            URL ảnh cơ sở
+                            <input
+                              maxLength={500}
+                              value={facilityEditModal.facility.hinh_anh}
+                              onChange={(event) => updateAdminFacilityField('hinh_anh', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                          <label className="md:col-span-2 font-bold">
+                            Tiện ích
+                            <textarea
+                              rows={2}
+                              value={facilityEditModal.facility.tien_ich}
+                              onChange={(event) => updateAdminFacilityField('tien_ich', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                          <label className="md:col-span-2 font-bold">
+                            Mô tả
+                            <textarea
+                              rows={3}
+                              value={facilityEditModal.facility.mo_ta}
+                              onChange={(event) => updateAdminFacilityField('mo_ta', event.target.value)}
+                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                            />
+                          </label>
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="text-xs font-black">Vị trí ghim trên bản đồ</div>
+                          <LocationPickerMap
+                            key={facilityEditModal.facility.id || 'new-admin-facility'}
+                            viDo={facilityEditModal.facility.vi_do || ''}
+                            kinhDo={facilityEditModal.facility.kinh_do || ''}
+                            diaChi={facilityEditModal.facility.dia_chi}
+                            quanHuyen={facilityEditModal.facility.quan_huyen}
+                            tinhThanh={facilityEditModal.facility.tinh_thanh}
+                            tenCoSo={facilityEditModal.facility.ten_co_so}
+                            isDarkMode={isDarkMode}
+                            apiBase={API_BASE}
+                            onChange={(latitude, longitude) => {
+                              updateAdminFacilityField('vi_do', String(latitude));
+                              updateAdminFacilityField('kinh_do', String(longitude));
+                            }}
+                          />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label className="text-xs font-bold">
+                              Vĩ độ
+                              <input
+                                type="number"
+                                step="any"
+                                min="-90"
+                                max="90"
+                                value={facilityEditModal.facility.vi_do}
+                                onChange={(event) => updateAdminFacilityField('vi_do', event.target.value)}
+                                className={`mt-1 w-full px-3 py-2 rounded-lg border font-mono ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                              />
+                            </label>
+                            <label className="text-xs font-bold">
+                              Kinh độ
+                              <input
+                                type="number"
+                                step="any"
+                                min="-180"
+                                max="180"
+                                value={facilityEditModal.facility.kinh_do}
+                                onChange={(event) => updateAdminFacilityField('kinh_do', event.target.value)}
+                                className={`mt-1 w-full px-3 py-2 rounded-lg border font-mono ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                              />
+                            </label>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-2">
+                          <button
+                            type="button"
+                            disabled={facilityEditModal.isSaving}
+                            onClick={() => setFacilityEditModal({ isOpen: false, facility: null, isSaving: false })}
+                            className="px-4 py-2 rounded-lg text-xs font-bold bg-slate-500/15 disabled:opacity-50"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={facilityEditModal.isSaving}
+                            className="px-4 py-2 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
+                          >
+                            {facilityEditModal.isSaving ? 'Đang lưu...' : 'Lưu cơ sở'}
                           </button>
                         </div>
                       </form>
@@ -17436,7 +18452,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       {/* 13. Modal Banner Quảng Cáo (Banner) */}
       {bannerModal.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in overflow-y-auto">
-          <div className={`w-full max-w-xl p-5 sm:p-6 rounded-3xl border shadow-2xl my-auto ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
+          <div className={`w-full max-w-2xl max-h-[calc(100vh-1.5rem)] overflow-y-auto p-5 sm:p-6 rounded-3xl border shadow-2xl my-auto ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-emerald-900/40 mb-4">
               <h3 className="font-black text-sm sm:text-base flex items-center gap-2">
                 <ImageIcon className="w-5 h-5 text-emerald-600" />
@@ -17462,12 +18478,17 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-black uppercase mb-1 text-slate-400">Loại Banner *</label>
                   <select
                     value={bannerModal.data.loai_banner || 'IMAGE'}
-                    onChange={(e) => setBannerModal({ ...bannerModal, data: { ...bannerModal.data, loai_banner: e.target.value as any } })}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === 'IMAGE' || value === 'VIDEO') {
+                        setBannerModal((current) => ({ ...current, data: { ...current.data, loai_banner: value } }));
+                      }
+                    }}
                     className={`w-full px-3 py-2.5 rounded-xl border font-bold text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                   >
                     <option value="IMAGE">🖼️ Hình Ảnh (Image)</option>
@@ -17491,14 +18512,14 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               {bannerModal.data.loai_banner !== 'VIDEO' && (
                 <div>
                   <label className="block font-black uppercase mb-1 text-slate-400">Hình Ảnh Banner (Tải File từ máy hoặc Nhập URL) *</label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <input
                       type="text"
                       required
                       value={bannerModal.data.hinh_anh || ''}
                       onChange={(e) => setBannerModal({ ...bannerModal, data: { ...bannerModal.data, hinh_anh: e.target.value } })}
                       placeholder="https://... hoặc bấm nút Tải File Ảnh"
-                      className={`flex-1 px-3 py-2.5 rounded-xl border font-mono text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                      className={`w-full min-w-0 flex-1 px-3 py-2.5 rounded-xl border font-mono text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                     />
                     <label className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0 shadow-md transition-all hover:scale-105">
                       <Upload className="w-3.5 h-3.5" />
@@ -17531,14 +18552,14 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               {bannerModal.data.loai_banner === 'VIDEO' && (
                 <div>
                   <label className="block font-black uppercase mb-1 text-slate-400">File Video Banner (Tải File Video hoặc Nhập URL) *</label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <input
                       type="text"
                       required
                       value={bannerModal.data.video_url || ''}
                       onChange={(e) => setBannerModal({ ...bannerModal, data: { ...bannerModal.data, video_url: e.target.value } })}
                       placeholder="https://... hoặc bấm nút Tải File Video (.mp4, .webm, .mov)"
-                      className={`flex-1 px-3 py-2.5 rounded-xl border font-mono text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                      className={`w-full min-w-0 flex-1 px-3 py-2.5 rounded-xl border font-mono text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                     />
                     <label className="px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0 shadow-md transition-all hover:scale-105">
                       <Upload className="w-3.5 h-3.5" />
@@ -17571,8 +18592,8 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 <label className="block font-black uppercase mb-1 text-slate-400">Link Điều Hướng (Khi khách bấm vào)</label>
                 <input
                   type="text"
-                  value={bannerModal.data.link_dieu_huong || ''}
-                  onChange={(e) => setBannerModal({ ...bannerModal, data: { ...bannerModal.data, link_dieu_huong: e.target.value } })}
+                  value={bannerModal.data.link_dieu_huong ?? bannerModal.data.lien_ket ?? ''}
+                  onChange={(e) => setBannerModal((current) => ({ ...current, data: { ...current.data, link_dieu_huong: e.target.value } }))}
                   placeholder="/dat-san hoặc /tin-tuc hoặc https://..."
                   className={`w-full px-3 py-2.5 rounded-xl border font-mono text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                 />
@@ -17585,7 +18606,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <input
                       type="radio"
                       name="banner_status"
-                      checked={(bannerModal.data.trang_thai as any) == 1 || (bannerModal.data.trang_thai as any) === true}
+                      checked={Number(bannerModal.data.trang_thai) === 1}
                       onChange={() => setBannerModal({ ...bannerModal, data: { ...bannerModal.data, trang_thai: 1 } })}
                     />
                     <span className="text-emerald-500">Hiển Thị Trên Trang Chủ</span>
@@ -17594,7 +18615,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     <input
                       type="radio"
                       name="banner_status"
-                      checked={(bannerModal.data.trang_thai as any) == 0 || (bannerModal.data.trang_thai as any) === false}
+                      checked={Number(bannerModal.data.trang_thai) === 0}
                       onChange={() => setBannerModal({ ...bannerModal, data: { ...bannerModal.data, trang_thai: 0 } })}
                     />
                     <span className="text-slate-400">Tạm Ẩn</span>

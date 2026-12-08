@@ -8,6 +8,75 @@
 import { Response } from 'express';
 import { sql, poolPromise } from '../config/db';
 import { AuthRequest } from '../types';
+import { buildFacilityReportWorkbook } from '../services/baoCaoExportService';
+
+const isValidIsoDate = (value: unknown): value is string => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+/**
+ * Xuất báo cáo Excel theo cơ sở thuộc tài khoản chủ sân đang đăng nhập.
+ * Method: GET /api/bao-cao/xuat-excel?ma_co_so=1&tu_ngay=YYYY-MM-DD&den_ngay=YYYY-MM-DD
+ */
+export const xuatBaoCaoExcel = async (req: AuthRequest, res: Response) => {
+    const facilityId = Number(req.query.ma_co_so);
+    const ownerId = Number(req.user?.id);
+    const { tu_ngay, den_ngay } = req.query;
+
+    if (!Number.isInteger(facilityId) || facilityId <= 0) {
+        return res.status(400).json({ success: false, message: 'Mã cơ sở không hợp lệ.' });
+    }
+    if (!isValidIsoDate(tu_ngay) || !isValidIsoDate(den_ngay)) {
+        return res.status(400).json({
+            success: false,
+            message: 'Vui lòng chọn ngày hợp lệ theo định dạng YYYY-MM-DD.'
+        });
+    }
+    const rangeDays = (Date.parse(`${den_ngay}T00:00:00.000Z`) - Date.parse(`${tu_ngay}T00:00:00.000Z`)) / 86400000;
+    if (rangeDays < 0) {
+        return res.status(400).json({ success: false, message: 'Từ ngày không được lớn hơn đến ngày.' });
+    }
+    if (rangeDays > 365) {
+        return res.status(400).json({ success: false, message: 'Khoảng thời gian xuất báo cáo tối đa là 1 năm.' });
+    }
+
+    try {
+        const pool = await poolPromise;
+        const facilityResult = await pool.request()
+            .input('ma_co_so', sql.Int, facilityId)
+            .input('ma_chu_san', sql.Int, ownerId)
+            .query('SELECT id, ten_co_so FROM Co_So WHERE id = @ma_co_so AND ma_chu_san = @ma_chu_san');
+        const facility = facilityResult.recordset?.[0];
+        if (!facility) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy cơ sở hoặc bạn không có quyền xuất báo cáo cơ sở này.'
+            });
+        }
+
+        const buffer = await buildFacilityReportWorkbook(
+            facilityId,
+            facility.ten_co_so,
+            tu_ngay,
+            den_ngay
+        );
+        const filename = `BaoCao_CoSo_${facilityId}_${tu_ngay}_${den_ngay}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).send(Buffer.from(buffer));
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Lỗi không xác định';
+        console.error('Lỗi xuất báo cáo Excel theo cơ sở:', message);
+        return res.status(500).json({
+            success: false,
+            message: 'Không thể tạo báo cáo Excel. Vui lòng thử lại.'
+        });
+    }
+};
 
 /**
  * 1. Thống kê báo cáo doanh thu theo khoảng thời gian

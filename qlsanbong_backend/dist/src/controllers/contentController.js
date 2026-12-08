@@ -522,6 +522,12 @@ exports.xoaLienHe = xoaLienHe;
 // =====================================================================
 // 5. NHÓM BANNER
 // =====================================================================
+const normalizeBannerLink = (linkDieuHuong, lienKet) => {
+    const value = linkDieuHuong !== undefined ? linkDieuHuong : lienKet;
+    if (typeof value !== 'string')
+        return null;
+    return value.trim() || null;
+};
 const layDanhSachBanner = async (req, res) => {
     try {
         const cached = cacheService_1.default.get('banner_client');
@@ -561,7 +567,7 @@ exports.layDanhSachBannerAdmin = layDanhSachBannerAdmin;
 const themBanner = async (req, res) => {
     try {
         let { tieu_de, loai_banner, hinh_anh, video_url, lien_ket, link_dieu_huong, thu_tu, trang_thai } = req.body;
-        const finalLienKet = lien_ket || link_dieu_huong || null;
+        const finalLienKet = normalizeBannerLink(link_dieu_huong, lien_ket);
         const normalizedType = loai_banner === 'VIDEO' ? 'VIDEO' : 'IMAGE';
         // 1. Tự động chuyển đổi và lưu file ảnh/video lên Cloudinary nếu là link ngoài
         if (normalizedType === 'IMAGE' && hinh_anh) {
@@ -595,7 +601,7 @@ const suaBanner = async (req, res) => {
         let { tieu_de, loai_banner, hinh_anh, video_url, lien_ket, link_dieu_huong, thu_tu, trang_thai } = req.body;
         if (isNaN(id))
             return res.status(400).json({ success: false, message: 'ID không hợp lệ!' });
-        const finalLienKet = lien_ket || link_dieu_huong || null;
+        const finalLienKet = normalizeBannerLink(link_dieu_huong, lien_ket);
         const normalizedType = loai_banner === 'VIDEO' ? 'VIDEO' : 'IMAGE';
         const pool = await db_1.poolPromise;
         // 1. Lấy thông tin banner hiện tại từ CSDL bằng Stored Procedure

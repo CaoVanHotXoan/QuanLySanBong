@@ -65,6 +65,9 @@ router.patch('/yeu-cau-chu-san/:id', authMiddleware_1.verifyToken, (0, authMiddl
 router.delete('/yeu-cau-chu-san/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.xoaYeuCauChuSan);
 // Quản lý chủ sân dành cho Dashboard Admin
 router.get('/admin/thong-ke', coSoController.layThongKeSanAdmin);
+router.get('/admin/co-so', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachCoSoAdmin);
+router.post('/admin/co-so', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.themCoSo);
+router.put('/admin/co-so/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.suaCoSo);
 router.get('/admin/chu-san', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachChuSan);
 router.get('/admin/co-so-co-the-gan-chu-san', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layCoSoCoTheGanChuSanAdmin);
 router.get('/admin/goi-dich-vu', coSoController.layDanhSachCoSoGoiDichVu);

@@ -906,6 +906,45 @@ paths:
   # =========================================================================
   # 5. BÁO CÁO & THỐNG KÊ
   # =========================================================================
+  /api/bao-cao/xuat-excel:
+    get:
+      tags:
+        - 5. Báo cáo & Thống kê (BaoCao)
+      summary: Xuất báo cáo Excel theo cơ sở của chủ sân
+      description: Tạo workbook gồm tổng quan, doanh thu theo ngày, chi tiết đơn và hoàn tiền đã xử lý. Chỉ chủ sở hữu cơ sở được phép xuất.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: ma_co_so
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: tu_ngay
+          required: true
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: den_ngay
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Workbook Excel theo cơ sở
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Tham số ngày hoặc mã cơ sở không hợp lệ
+        '403':
+          description: Không có quyền xuất báo cáo
+
   /api/bao-cao/doanh-thu-ngay:
     get:
       tags:

@@ -17,7 +17,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.capNhatTuDongGiaHan = exports.kiemTraQRThanhToanGoi = exports.kiemTraThanhToanDangKyGoi = exports.taoQRDangKyGoi = exports.taoQRThanhToanGoi = exports.giaHanGoiBangVi = exports.capNhatToaDoCoSo = exports.timToaDoTheoDiaChi = exports.giaiMaLinkGoogleMaps = exports.kiemTraQuyenPOS = exports.capNhatGoiDichVuCoSo = exports.layDanhSachCoSoGoiDichVu = exports.layDuLieuBanDoTongHop = exports.layThongKeSanAdmin = exports.layKhachHangTheoChuSan = exports.layDuLieuFooter = exports.xoaYeuCauChuSan = exports.capNhatYeuCauChuSan = exports.voHieuHoaChuSan = exports.taoDoiTacChuSanAdmin = exports.taoTaiKhoanChuSanChoCoSo = exports.capNhatChuSan = exports.layCoSoCoTheGanChuSanAdmin = exports.layDanhSachChuSan = exports.xoaVinhVienCoSoAdmin = exports.xoaCoSo = exports.suaCoSo = exports.themCoSo = exports.duyetYeuCauChuSan = exports.layDanhSachYeuCauChuSan = exports.duyetYeuCauCoSoMoi = exports.guiYeuCauCoSoMoi = exports.guiYeuCauChuSan = exports.capNhatYeuCauDatHo = exports.layDanhSachYeuCauDatHo = exports.guiYeuCauDatHo = exports.timKiemSanTheoGPS = exports.layDanhSachTinhThanh = exports.layChiTietCoSo = exports.layDanhSachCoSo = void 0;
+exports.capNhatTuDongGiaHan = exports.kiemTraQRThanhToanGoi = exports.kiemTraThanhToanDangKyGoi = exports.taoQRDangKyGoi = exports.taoQRThanhToanGoi = exports.giaHanGoiBangVi = exports.capNhatToaDoCoSo = exports.timToaDoTheoDiaChi = exports.giaiMaLinkGoogleMaps = exports.kiemTraQuyenPOS = exports.capNhatGoiDichVuCoSo = exports.layDanhSachCoSoGoiDichVu = exports.layDuLieuBanDoTongHop = exports.layThongKeSanAdmin = exports.layKhachHangTheoChuSan = exports.layDuLieuFooter = exports.xoaYeuCauChuSan = exports.capNhatYeuCauChuSan = exports.voHieuHoaChuSan = exports.taoDoiTacChuSanAdmin = exports.taoTaiKhoanChuSanChoCoSo = exports.capNhatChuSan = exports.layCoSoCoTheGanChuSanAdmin = exports.layDanhSachCoSoAdmin = exports.layDanhSachChuSan = exports.xoaVinhVienCoSoAdmin = exports.xoaCoSo = exports.suaCoSo = exports.themCoSo = exports.duyetYeuCauChuSan = exports.layDanhSachYeuCauChuSan = exports.duyetYeuCauCoSoMoi = exports.guiYeuCauCoSoMoi = exports.guiYeuCauChuSan = exports.capNhatYeuCauDatHo = exports.layDanhSachYeuCauDatHo = exports.guiYeuCauDatHo = exports.timKiemSanTheoGPS = exports.layDanhSachTinhThanh = exports.layChiTietCoSo = exports.layDanhSachCoSo = void 0;
 const db_1 = require("../config/db");
 const payos_1 = __importDefault(require("../config/payos"));
 const authService_1 = require("../services/authService");
@@ -57,6 +57,24 @@ const getPayOSPkgLink = async (numOrderCode) => {
         return client.getPaymentLinkInformation(numOrderCode);
     }
     return null;
+};
+const parseNullableNumber = (value) => {
+    if (value === undefined || value === null || value === '')
+        return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
+};
+const parseBoolean = (value) => value === true || value === 1 || value === '1' || value === 'true';
+const isValidFacilityHours = (open, close) => {
+    const opening = String(open || '06:00');
+    const closing = String(close || '23:00');
+    const validTime = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/;
+    if (!validTime.test(opening) || !validTime.test(closing))
+        return false;
+    const toMinutes = (value) => value === '24:00'
+        ? 24 * 60
+        : Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+    return toMinutes(opening) < toMinutes(closing);
 };
 /**
  * 1. Lấy danh sách cơ sở thể thao (hỗ trợ lọc tỉnh thành, trạng thái liên kết, môn, GPS)
@@ -598,25 +616,38 @@ exports.duyetYeuCauChuSan = duyetYeuCauChuSan;
  */
 const themCoSo = async (req, res) => {
     try {
-        const { ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, so_dien_thoai, hinh_anh, gio_mo_cua, gio_dong_cua, tien_ich, mo_ta, ma_chu_san } = req.body;
-        if (!ten_co_so || !dia_chi) {
+        const { ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, so_dien_thoai, hinh_anh, gio_mo_cua, gio_dong_cua, tien_ich, mo_ta, ma_chu_san, loai_san_chinh, da_lien_ket } = req.body;
+        if (!String(ten_co_so || '').trim() || !String(dia_chi || '').trim()) {
             return res.status(400).json({
                 success: false,
                 message: 'Tên cơ sở và Địa chỉ là bắt buộc.'
             });
         }
+        if (!isValidFacilityHours(gio_mo_cua, gio_dong_cua)) {
+            return res.status(400).json({ success: false, message: 'Giờ mở cửa phải hợp lệ và sớm hơn giờ đóng cửa.' });
+        }
+        const latitude = parseNullableNumber(vi_do);
+        const longitude = parseNullableNumber(kinh_do);
+        if ((latitude !== null && (Number.isNaN(latitude) || latitude < -90 || latitude > 90)) ||
+            (longitude !== null && (Number.isNaN(longitude) || longitude < -180 || longitude > 180))) {
+            return res.status(400).json({ success: false, message: 'Tọa độ vĩ độ/kinh độ không hợp lệ.' });
+        }
+        const ownerId = ma_chu_san === '' || ma_chu_san === null || ma_chu_san === undefined
+            ? null
+            : Number(ma_chu_san);
+        if (ownerId !== null && (!Number.isInteger(ownerId) || ownerId <= 0)) {
+            return res.status(400).json({ success: false, message: 'Mã chủ sân không hợp lệ.' });
+        }
         const pool = await db_1.poolPromise;
         const request = pool.request()
-            .input('ten_co_so', db_1.sql.NVarChar(150), ten_co_so)
-            .input('dia_chi', db_1.sql.NVarChar(255), dia_chi);
-        if (quan_huyen)
-            request.input('quan_huyen', db_1.sql.NVarChar(100), quan_huyen);
-        if (tinh_thanh)
-            request.input('tinh_thanh', db_1.sql.NVarChar(100), tinh_thanh);
-        if (kinh_do)
-            request.input('kinh_do', db_1.sql.Decimal(11, 8), Number(kinh_do));
-        if (vi_do)
-            request.input('vi_do', db_1.sql.Decimal(10, 8), Number(vi_do));
+            .input('ten_co_so', db_1.sql.NVarChar(150), String(ten_co_so).trim())
+            .input('dia_chi', db_1.sql.NVarChar(255), String(dia_chi).trim())
+            .input('kinh_do', db_1.sql.Decimal(11, 8), longitude)
+            .input('vi_do', db_1.sql.Decimal(10, 8), latitude);
+        if (quan_huyen !== undefined)
+            request.input('quan_huyen', db_1.sql.NVarChar(100), String(quan_huyen || '').trim() || null);
+        if (tinh_thanh !== undefined)
+            request.input('tinh_thanh', db_1.sql.NVarChar(100), String(tinh_thanh || '').trim() || null);
         if (so_dien_thoai)
             request.input('so_dien_thoai', db_1.sql.VarChar(20), so_dien_thoai);
         if (hinh_anh)
@@ -629,8 +660,12 @@ const themCoSo = async (req, res) => {
             request.input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), typeof tien_ich === 'string' ? tien_ich : JSON.stringify(tien_ich));
         if (mo_ta)
             request.input('mo_ta', db_1.sql.NVarChar(db_1.sql.MAX), mo_ta);
-        if (ma_chu_san)
-            request.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        if (ma_chu_san !== undefined)
+            request.input('ma_chu_san', db_1.sql.Int, ownerId);
+        if (loai_san_chinh !== undefined)
+            request.input('loai_san_chinh', db_1.sql.NVarChar(100), String(loai_san_chinh || 'Bóng Đá').trim());
+        if (da_lien_ket !== undefined)
+            request.input('da_lien_ket', db_1.sql.Bit, parseBoolean(da_lien_ket));
         const result = await request.execute('sp_ThemCoSo');
         const created = result.recordset?.[0];
         return res.status(201).json({
@@ -655,20 +690,40 @@ exports.themCoSo = themCoSo;
 const suaCoSo = async (req, res) => {
     try {
         const { id } = req.params;
-        const { ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, so_dien_thoai, hinh_anh, gio_mo_cua, gio_dong_cua, tien_ich, mo_ta, ma_chu_san, trang_thai } = req.body;
+        const { ten_co_so, dia_chi, quan_huyen, tinh_thanh, kinh_do, vi_do, so_dien_thoai, hinh_anh, gio_mo_cua, gio_dong_cua, tien_ich, mo_ta, ma_chu_san, trang_thai, loai_san_chinh, da_lien_ket } = req.body;
+        if (!String(ten_co_so || '').trim() || !String(dia_chi || '').trim()) {
+            return res.status(400).json({ success: false, message: 'Tên cơ sở và Địa chỉ là bắt buộc.' });
+        }
+        if (!isValidFacilityHours(gio_mo_cua, gio_dong_cua)) {
+            return res.status(400).json({ success: false, message: 'Giờ mở cửa phải hợp lệ và sớm hơn giờ đóng cửa.' });
+        }
+        const facilityId = Number(id);
+        if (!Number.isInteger(facilityId) || facilityId <= 0) {
+            return res.status(400).json({ success: false, message: 'Mã cơ sở không hợp lệ.' });
+        }
+        const latitude = parseNullableNumber(vi_do);
+        const longitude = parseNullableNumber(kinh_do);
+        if ((latitude !== null && (Number.isNaN(latitude) || latitude < -90 || latitude > 90)) ||
+            (longitude !== null && (Number.isNaN(longitude) || longitude < -180 || longitude > 180))) {
+            return res.status(400).json({ success: false, message: 'Tọa độ vĩ độ/kinh độ không hợp lệ.' });
+        }
+        const ownerId = ma_chu_san === '' || ma_chu_san === null || ma_chu_san === undefined
+            ? null
+            : Number(ma_chu_san);
+        if (ownerId !== null && (!Number.isInteger(ownerId) || ownerId <= 0)) {
+            return res.status(400).json({ success: false, message: 'Mã chủ sân không hợp lệ.' });
+        }
         const pool = await db_1.poolPromise;
         const request = pool.request()
-            .input('id', db_1.sql.Int, Number(id))
-            .input('ten_co_so', db_1.sql.NVarChar(150), ten_co_so)
-            .input('dia_chi', db_1.sql.NVarChar(255), dia_chi);
-        if (quan_huyen)
-            request.input('quan_huyen', db_1.sql.NVarChar(100), quan_huyen);
-        if (tinh_thanh)
-            request.input('tinh_thanh', db_1.sql.NVarChar(100), tinh_thanh);
-        if (kinh_do)
-            request.input('kinh_do', db_1.sql.Decimal(11, 8), Number(kinh_do));
-        if (vi_do)
-            request.input('vi_do', db_1.sql.Decimal(10, 8), Number(vi_do));
+            .input('id', db_1.sql.Int, facilityId)
+            .input('ten_co_so', db_1.sql.NVarChar(150), String(ten_co_so).trim())
+            .input('dia_chi', db_1.sql.NVarChar(255), String(dia_chi).trim())
+            .input('kinh_do', db_1.sql.Decimal(11, 8), longitude)
+            .input('vi_do', db_1.sql.Decimal(10, 8), latitude);
+        if (quan_huyen !== undefined)
+            request.input('quan_huyen', db_1.sql.NVarChar(100), String(quan_huyen || '').trim() || null);
+        if (tinh_thanh !== undefined)
+            request.input('tinh_thanh', db_1.sql.NVarChar(100), String(tinh_thanh || '').trim() || null);
         if (so_dien_thoai)
             request.input('so_dien_thoai', db_1.sql.VarChar(20), so_dien_thoai);
         if (hinh_anh)
@@ -681,10 +736,14 @@ const suaCoSo = async (req, res) => {
             request.input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), typeof tien_ich === 'string' ? tien_ich : JSON.stringify(tien_ich));
         if (mo_ta)
             request.input('mo_ta', db_1.sql.NVarChar(db_1.sql.MAX), mo_ta);
-        if (ma_chu_san)
-            request.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        if (ma_chu_san !== undefined)
+            request.input('ma_chu_san', db_1.sql.Int, ownerId);
+        if (loai_san_chinh !== undefined)
+            request.input('loai_san_chinh', db_1.sql.NVarChar(100), String(loai_san_chinh || 'Bóng Đá').trim());
+        if (da_lien_ket !== undefined)
+            request.input('da_lien_ket', db_1.sql.Bit, parseBoolean(da_lien_ket));
         if (trang_thai !== undefined)
-            request.input('trang_thai', db_1.sql.Bit, Boolean(trang_thai));
+            request.input('trang_thai', db_1.sql.Bit, parseBoolean(trang_thai));
         const result = await request.execute('sp_SuaCoSo');
         const io = req.app.get('io');
         if (io) {
@@ -783,6 +842,21 @@ const layDanhSachChuSan = async (req, res) => {
     }
 };
 exports.layDanhSachChuSan = layDanhSachChuSan;
+const layDanhSachCoSoAdmin = async (_req, res) => {
+    try {
+        const pool = await db_1.poolPromise;
+        const result = await pool.request().execute('dbo.sp_LayDanhSachCoSoAdmin');
+        return res.status(200).json({ success: true, data: result.recordset || [] });
+    }
+    catch (error) {
+        console.error('Lỗi layDanhSachCoSoAdmin:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: error.message || 'Không thể lấy danh sách cơ sở quản trị.'
+        });
+    }
+};
+exports.layDanhSachCoSoAdmin = layDanhSachCoSoAdmin;
 const layCoSoCoTheGanChuSanAdmin = async (_req, res) => {
     try {
         const pool = await db_1.poolPromise;

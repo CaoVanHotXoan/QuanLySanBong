@@ -138,11 +138,6 @@ export const DateNavigationBar: React.FC<DateNavigationBarProps> = ({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Đồng bộ viewingMonth khi selectedDate thay đổi
-  useEffect(() => {
-    setViewingMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
-  }, [selectedDate]);
-
   // Click outside listener
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -166,6 +161,7 @@ export const DateNavigationBar: React.FC<DateNavigationBarProps> = ({
       if (isBeforeDay(normalized, today)) return; // Không cho phép lùi về quá khứ
 
       setInternalDate(normalized);
+      setViewingMonth(new Date(normalized.getFullYear(), normalized.getMonth(), 1));
       onChange?.(normalized, formatToYYYYMMDD(normalized));
     },
     [onChange, today]
@@ -189,6 +185,9 @@ export const DateNavigationBar: React.FC<DateNavigationBarProps> = ({
 
   // Toggle trạng thái mở popup lịch
   const toggleCalendar = (): void => {
+    if (!isCalendarOpen) {
+      setViewingMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
+    }
     setIsCalendarOpen((prev) => !prev);
   };
 

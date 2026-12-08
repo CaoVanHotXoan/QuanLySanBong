@@ -548,6 +548,12 @@ export const xoaLienHe = async (req: AuthRequest, res: Response) => {
 // 5. NHÓM BANNER
 // =====================================================================
 
+const normalizeBannerLink = (linkDieuHuong: unknown, lienKet: unknown): string | null => {
+    const value = linkDieuHuong !== undefined ? linkDieuHuong : lienKet;
+    if (typeof value !== 'string') return null;
+    return value.trim() || null;
+};
+
 export const layDanhSachBanner = async (req: Request, res: Response) => {
     try {
         const cached = memoryCache.get('banner_client');
@@ -585,7 +591,7 @@ export const layDanhSachBannerAdmin = async (req: Request, res: Response) => {
 export const themBanner = async (req: AuthRequest, res: Response) => {
     try {
         let { tieu_de, loai_banner, hinh_anh, video_url, lien_ket, link_dieu_huong, thu_tu, trang_thai } = req.body;
-        const finalLienKet = lien_ket || link_dieu_huong || null;
+        const finalLienKet = normalizeBannerLink(link_dieu_huong, lien_ket);
         const normalizedType = loai_banner === 'VIDEO' ? 'VIDEO' : 'IMAGE';
 
         // 1. Tự động chuyển đổi và lưu file ảnh/video lên Cloudinary nếu là link ngoài
@@ -620,7 +626,7 @@ export const suaBanner = async (req: AuthRequest, res: Response) => {
         let { tieu_de, loai_banner, hinh_anh, video_url, lien_ket, link_dieu_huong, thu_tu, trang_thai } = req.body;
         if (isNaN(id)) return res.status(400).json({ success: false, message: 'ID không hợp lệ!' });
 
-        const finalLienKet = lien_ket || link_dieu_huong || null;
+        const finalLienKet = normalizeBannerLink(link_dieu_huong, lien_ket);
         const normalizedType = loai_banner === 'VIDEO' ? 'VIDEO' : 'IMAGE';
         const pool = await poolPromise;
 

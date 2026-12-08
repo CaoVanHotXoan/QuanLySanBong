@@ -35,6 +35,9 @@ router.delete('/yeu-cau-chu-san/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN
 
 // Quản lý chủ sân dành cho Dashboard Admin
 router.get('/admin/thong-ke', coSoController.layThongKeSanAdmin);
+router.get('/admin/co-so', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachCoSoAdmin);
+router.post('/admin/co-so', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.themCoSo);
+router.put('/admin/co-so/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.suaCoSo);
 router.get('/admin/chu-san', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachChuSan);
 router.get('/admin/co-so-co-the-gan-chu-san', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layCoSoCoTheGanChuSanAdmin);
 router.get('/admin/goi-dich-vu', coSoController.layDanhSachCoSoGoiDichVu);

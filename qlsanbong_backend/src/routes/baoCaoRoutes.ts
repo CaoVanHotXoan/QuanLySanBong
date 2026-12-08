@@ -6,8 +6,12 @@
 
 import express, { Router } from 'express';
 import * as baoCaoController from '../controllers/baoCaoController';
+import { authorizeRoles, verifyToken } from '../middlewares/authMiddleware';
 
 const router: Router = express.Router();
+
+// Báo cáo Excel chỉ dành cho chủ sân, dữ liệu được kiểm tra theo cơ sở sở hữu
+router.get('/xuat-excel', verifyToken, authorizeRoles('CHU_SAN'), baoCaoController.xuatBaoCaoExcel);
 
 // 1. Thống kê doanh thu theo khoảng thời gian
 router.get('/doanh-thu', baoCaoController.baoCaoDoanhThu);

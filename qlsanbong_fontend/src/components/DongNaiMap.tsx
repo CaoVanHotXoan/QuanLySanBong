@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Navigation, MapPin, LocateFixed, Compass } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { Map as LeafletMap, Marker as LeafletMarker } from 'leaflet';
+import { Navigation, LocateFixed } from 'lucide-react';
 
 export interface CoSoItem {
   id: number;
@@ -46,7 +47,7 @@ const extractCoordinates = (url?: string | null): [number, number] => {
     if (matchAt) return [parseFloat(matchAt[1]), parseFloat(matchAt[2])];
     const matchQ = url.match(/q=([0-9.]+),([0-9.]+)/);
     if (matchQ) return [parseFloat(matchQ[1]), parseFloat(matchQ[2])];
-  } catch (_e) {}
+  } catch {}
   return [10.9632, 106.8125];
 };
 
@@ -57,20 +58,13 @@ export default function DongNaiMap({
   diaChi = "Số 10 Huỳnh Văn Nghệ, P. Bửu Long, TP. Biên Hòa, Đồng Nai",
   tenTrungTam = "Sân Thể Thao Sport247 - Lạc Hồng",
   coSoList,
-  selectedCoSoId,
-  onSelectCoSo
+  selectedCoSoId
 }: DongNaiMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<any>(null);
-  const userMarkerRef = useRef<any>(null);
-  const [coords, setCoords] = useState<[number, number]>([10.9632, 106.8125]);
+  const mapInstanceRef = useRef<LeafletMap | null>(null);
+  const userMarkerRef = useRef<LeafletMarker | null>(null);
+  const coords = useMemo<[number, number]>(() => extractCoordinates(linkMap), [linkMap]);
   const [isLocating, setIsLocating] = useState<boolean>(false);
-  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
-
-  useEffect(() => {
-    const extracted = extractCoordinates(linkMap);
-    setCoords(extracted);
-  }, [linkMap]);
 
   useEffect(() => {
     let isMounted = true;
@@ -204,7 +198,7 @@ export default function DongNaiMap({
         mapInstanceRef.current = null;
       }
     };
-  }, [coords, tenTrungTam, diaChi, coSoList, selectedCoSoId]);
+  }, [coords, tenTrungTam, diaChi, coSoList, selectedCoSoId, linkMap]);
 
   // Tìm vị trí của khách hàng bằng GPS (HTML5 Geolocation)
   const handleLocateUser = () => {
@@ -219,7 +213,6 @@ export default function DongNaiMap({
         setIsLocating(false);
         const userLat = pos.coords.latitude;
         const userLng = pos.coords.longitude;
-        setUserLocation([userLat, userLng]);
 
         if (mapInstanceRef.current) {
           const L = await import('leaflet');

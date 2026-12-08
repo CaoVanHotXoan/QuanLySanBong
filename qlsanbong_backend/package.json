@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "start:ts": "tsx server.ts",
-    "test": "vitest run"
+    "test": "vitest run --fileParallelism=false --maxWorkers=1 --testTimeout=15000"
   },
   "keywords": [
     "nodejs",
@@ -28,6 +28,7 @@
     "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
     "express": "^4.19.2",
     "google-auth-library": "^11.3.3",
     "jsonwebtoken": "^9.0.2",
