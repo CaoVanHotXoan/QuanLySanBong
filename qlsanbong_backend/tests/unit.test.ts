@@ -244,6 +244,23 @@ describe('⚡ BỘ UNIT TEST ĐỒ ÁN - QUẢN LÝ SÂN BÓNG ĐÁ', () => {
             // Dữ liệu chuẩn xác
             const valid = validateBookingInput({ ma_san: 1, ngay_da: '2026-10-25', gio_bat_dau: '17:00', gio_ket_thuc: '18:30' });
             expect(valid.isValid).toBe(true);
+
+            // Giá trị biên: ngày không tồn tại trên lịch dương (2026-02-31, năm không nhuận 2026-02-29)
+            expect(validateBookingInput({ ma_san: 1, ngay_da: '2026-02-31', gio_bat_dau: '17:00', gio_ket_thuc: '18:00' }).isValid).toBe(false);
+            expect(validateBookingInput({ ma_san: 1, ngay_da: '2026-02-29', gio_bat_dau: '17:00', gio_ket_thuc: '18:00' }).isValid).toBe(false);
+            // Giá trị biên hợp lệ: đúng 30 phút tối thiểu và năm nhuận 2024-02-29
+            expect(validateBookingInput({ ma_san: 1, ngay_da: '2024-02-29', gio_bat_dau: '17:00', gio_ket_thuc: '17:30' }).isValid).toBe(true);
+        });
+
+        it('5.5. Phát hiện trùng lịch ở mức độ giây (giá trị biên 30 giây)', () => {
+            expect(isTimeSlotOverlapping(
+                { start: '17:00:00', end: '18:00:30' },
+                { start: '18:00:00', end: '19:00:00' }
+            )).toBe(true);
+            expect(isTimeSlotOverlapping(
+                { start: '17:00:00', end: '18:00:00' },
+                { start: '18:00:00', end: '19:00:00' }
+            )).toBe(false);
         });
     });
 });

@@ -1,0 +1,87 @@
+====================================================================
+TỔNG HỢP TẤT CẢ COMMENT GÓP Ý TỪ FILE: SPORT247_gopy.docx
+Người góp ý: GV Phúc (Ngày: 09/12/2026)
+Tổng số comment: 11
+====================================================================
+
+1. [Comment #0] - Vị trí: "LỜI CẢM ƠN"
+   - Nội dung góp ý:
+     Mục lục có “LỜI CAM ĐOAN – trang i” nhưng báo cáo không có trang này. 
+     Bổ sung Lời cam đoan có chữ ký của cả 2 sinh viên,
+      kèm bảng phân công công việc (ai làm Backend, ai làm Frontend, CSDL, kiểm thử…). 
+      Cũng thiếu trang Nhận xét của GVHD/GVPB.
+
+2. [Comment #3] - Vị trí: Cấu trúc chương / Mục lục (Chương I)
+   - Nội dung góp ý:
+     Cấu trúc đang là 6 chương, 
+     trong đó Chương I chỉ gồm lý do, mục tiêu, đối tượng, phương pháp. 
+     Theo mẫu của Khoa, phần này thuộc “Lời mở đầu”;
+      nội dung chính là 5 chương (Tổng quan – Cơ sở lý thuyết – Phân tích thiết kế – Triển khai – Kiểm thử). 
+      Đề nghị chuyển Chương I vào Lời mở đầu và đánh số lại các chương.
+
+3. [Comment #4] - Vị trí: "Qua khảo sát thực tế tại các cụm sân thể thao phong trào khu vực Biên Hòa (Đồng Nai) và dữ liệu tổng hợp từ 511 cơ sở thể thao trên cả nước"
+   - Nội dung góp ý:
+     Cần nói rõ khảo sát gồm bao nhiêu sân, 
+     ở đâu, phỏng vấn ai, dùng phiếu gì (đưa phiếu và kết quả vào phụ lục). 
+     Con số “511 cơ sở” là dữ liệu nạp sẵn vào hệ thống, không phải kết quả khảo sát:
+      lấy từ nguồn nào (Google Maps, website…)? Có được phép sử dụng không? Có chủ sân nào đồng ý chưa?
+       Mục 2.1.1 còn có “65–70% chủ sân vừa và nhỏ…” mà không có nguồn; cần trích dẫn hoặc bỏ.
+
+4. [Comment #5] - Vị trí: "–  Socket.IO: Kênh giao tiếp hai chiều theo thời gian thực dùng để đồng bộ trạng thái ô lịch sân khi có đơn mới, check-in hoặc hủy đơn, và đẩy thông báo tức thời cho chủ sân/khách hàng."
+   - Nội dung góp ý:
+     Backend triển khai trên Vercel (serverless functions).
+      Vercel Functions không giữ kết nối WebSocket lâu dài, nên Socket.IO thường không hoạt động ổn định trên đó. 
+      Cần giải thích cụ thể realtime đang chạy thế nào trên bản triển khai (tách server Socket riêng? polling?),
+       và có minh chứng (ảnh hoặc video 2 trình duyệt cập nhật đồng thời).
+
+5. [Comment #6] - Vị trí: "Thứ trong tuần lặp lịch cố định (2–8)"
+   - Nội dung góp ý:
+     Lỗi sao chép: cột “Ý nghĩa” của nhiều thuộc tính 
+     (gio_ket_thuc, thu_tu, phuong_thuc, tong_doanh_thu, co_bao_cao_doanh_thu…) 
+     đều ghi “Thứ trong tuần lặp lịch cố định (2–8)”, 
+     khoảng 13 chỗ. Rà soát lại toàn bộ từ điển dữ liệu. 
+     Ngoài ra, tên cột ở từ điển dữ liệu dùng snake_case (id, gio_ket_thuc), 
+     còn Bảng 4.32 và lược đồ dùng PascalCase (MaNguoiDung, GioKetThuc). 
+     Cần thống nhất theo đúng CSDL thật.
+
+6. [Comment #7] - Vị trí: "–  Dạng chuẩn 3 (3NF): Loại bỏ các phụ thuộc hàm bắc cầu giữa các thuộc tính không khóa: thông tin vai trò tách sang Vai_Tro, bộ môn sang Loai_San, tỉnh/thành sang Tinh_Thanh, chuyên mục bài viết sang Loai_Tin_Tuc, cấu hình gói phần mềm sang Goi_Dich_Vu. Một số cột tổng hợp có chủ đích (như TongTien trong Don_Dat_San) được duy trì đồng bộ bởi Stored Procedures nhằm tối ưu hiệu năng báo cáo tài chính (controlled denormalization)."
+   - Nội dung góp ý:
+     Lý giải 3NF chưa đủ: chỉ liệt kê các bảng danh mục được tách ra. 
+     Các cột tổng hợp như tong_doanh_thu và tiền cọc/tiền sân lưu trong đơn là dữ liệu suy diễn.
+      Cần chỉ rõ các phụ thuộc hàm của vài bảng chính (Don_Dat_San, Thanh_Toan, Lich_Co_Dinh), 
+      và nêu các điểm phi chuẩn hóa có chủ đích.
+
+7. [Comment #8] - Vị trí: "Để đánh giá khách quan độ tin cậy của các hàm ra quyết định nhị phân"
+   - Nội dung góp ý:
+     Hàm isTimeSlotOverlapping và validateBookingInput là hàm tất định. 
+     Dùng Confusion Matrix, Kappa, MCC, MAE/RMSE cho chúng là không đúng bản chất: 
+     đây là kiểm thử đơn vị, và một ca sai là một lỗi (bug), không phải “sai số mô hình”.
+      Trình bày lại thành bảng test case giá trị biên / phân vùng tương đương.
+       Việc phát hiện 2 lỗi biên là tốt, nhưng nên sửa lỗi rồi chạy lại cho đạt 100%.
+
+8. [Comment #9] - Vị trí: "Bảng 6.7 và Hình 6.2 ghi nhận thời gian phản hồi HTTP"
+   - Nội dung góp ý:
+     Đo 3 lần GET các trang tĩnh (CDN) không đánh giá được hiệu năng hệ thống.
+      Cần đo các API nghiệp vụ (tạo đơn, kiểm tra trùng lịch, webhook) với tải đồng thời bằng k6/JMeter,
+       đặc biệt kịch bản nhiều người cùng đặt một khung giờ vàng. Mục 6.3.3 đã tự nhận thiếu kiểm thử tải; 
+       nên bổ sung trước khi bảo vệ.
+
+9. [Comment #10] - Vị trí: "Dashboard.tsx 20.462 dòng"
+   - Nội dung góp ý:
+     Một tệp 20.462 dòng là dấu hiệu mã được sinh hàng loạt và khó bảo trì. 
+     Hội đồng có thể hỏi về mức độ hiểu mã của nhóm. Nên tách nhỏ theo component/feature trước khi bảo vệ, 
+     và nêu cách tổ chức trong Chương V.
+
+10. [Comment #11] - Vị trí: "Chưa khắc phục triệt để 2 lỗi biên"
+    - Nội dung góp ý:
+      Bản vá đã viết sẵn ở mục 6.1.4 thì nên áp dụng luôn, 
+      thêm test hồi quy và triển khai lại trước khi nộp. 
+      Không nên để lỗi tồn tại trên bản production rồi đưa vào phần hạn chế. 
+      Tương tự, nên làm phân trang cho /api/co-so.
+
+11. [Comment #12] - Vị trí: "[21] Nguyễn Văn Vỵ, Phân tích và Thiết kế Hệ thống Thông tin"
+    - Nội dung góp ý:
+      Cuối danh mục còn sót “```[cite: 3]”, là ký tự thừa do công cụ AI để lại; xóa đi. 
+      Thân bài gần như không có trích dẫn [n] (chỉ vài chỗ), cần gắn trích dẫn cho 21 tài liệu. 
+      Mục lục liệt kê Phụ lục A–D nhưng báo cáo không có phần phụ lục nào, 
+      và cũng thiếu bản kê khai sử dụng AI theo quy định của Khoa.

@@ -1938,6 +1938,19 @@ BEGIN
             SET @tong_tien_final = @gia_tinh_duoc;
         END;
 
+        -- Khóa phạm vi chống Race Condition khi nhiều người đặt cùng 1 khung giờ
+        IF EXISTS (
+            SELECT 1 FROM Don_Dat_San WITH (UPDLOCK, HOLDLOCK)
+            WHERE ma_san = @ma_san
+              AND ngay_da = @ngay_da
+              AND trang_thai NOT IN ('DA_HUY', 'HUY', 'Huy', 'CHUA_THANH_TOAN_HET_HAN')
+              AND gio_bat_dau < CAST(@gio_ket_thuc AS TIME)
+              AND CAST(@gio_bat_dau AS TIME) < gio_ket_thuc
+        )
+        BEGIN
+            ;THROW 50013, N'Khung giờ này vừa có người đặt. Vui lòng chọn khung giờ khác!', 1;
+        END;
+
         INSERT INTO Don_Dat_San (
             ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, 
             tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai, ngay_tao,

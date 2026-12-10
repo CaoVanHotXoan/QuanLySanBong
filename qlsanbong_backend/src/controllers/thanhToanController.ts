@@ -851,9 +851,9 @@ export const xuLyWebhookPayOS = async (req: AuthRequest, res: Response) => {
         let webhookData = req.body;
         try {
             if (clientToVerify.webhooks && typeof clientToVerify.webhooks.verify === 'function') {
-                webhookData = clientToVerify.webhooks.verify(req.body);
+                webhookData = await clientToVerify.webhooks.verify(req.body);
             } else if (typeof clientToVerify.verifyPaymentWebhookData === 'function') {
-                webhookData = clientToVerify.verifyPaymentWebhookData(req.body);
+                webhookData = await clientToVerify.verifyPaymentWebhookData(req.body);
             }
         } catch (verifyErr: any) {
             console.warn('⚠️ [PayOS Webhook]: Bỏ qua lỗi chữ ký:', verifyErr.message);

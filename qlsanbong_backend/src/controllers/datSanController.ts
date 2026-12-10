@@ -846,7 +846,7 @@ export const datSan = async (req: AuthRequest, res: Response) => {
         const gio_bd_clean = (gio_bat_dau && gio_bat_dau.length === 5) ? `${gio_bat_dau}:00` : (gio_bat_dau || '06:00:00');
         const gio_kt_clean = (gio_ket_thuc && gio_ket_thuc.length === 5) ? `${gio_ket_thuc}:00` : (gio_ket_thuc || '07:30:00');
 
-        // 3. Thực hiện lưu trực tiếp vào bảng Don_Dat_San
+        // 3. Kiểm tra trùng lịch nguyên tử (UPDLOCK, HOLDLOCK) và lưu vào Don_Dat_San
         let booking: any = null;
         try {
             const insertRes = await pool.request()
@@ -861,17 +861,42 @@ export const datSan = async (req: AuthRequest, res: Response) => {
                 .input('ghi_chu', sql.NVarChar(sql.MAX), ghi_chu || null)
                 .input('trang_thai', sql.VarChar(30), trang_thai_chuan)
                 .query(`
-                    INSERT INTO Don_Dat_San (
-                        ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, 
-                        tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai, ngay_tao
+                    SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+                    BEGIN TRANSACTION;
+                    IF EXISTS (
+                        SELECT 1 FROM Don_Dat_San WITH (UPDLOCK, HOLDLOCK)
+                        WHERE ma_san = @ma_san
+                          AND ngay_da = @ngay_da
+                          AND trang_thai NOT IN ('DA_HUY', 'HUY', 'Huy', 'CHUA_THANH_TOAN_HET_HAN')
+                          AND gio_bat_dau < CAST(@gio_ket_thuc AS TIME)
+                          AND CAST(@gio_bat_dau AS TIME) < gio_ket_thuc
                     )
-                    OUTPUT inserted.*
-                    VALUES (
-                        @ma_nguoi_dung, @ma_san, @ngay_da, @gio_bat_dau, @gio_ket_thuc, 
-                        @tien_san, @tong_tien, @phuong_thuc, @ghi_chu, @trang_thai, GETDATE()
-                    )
+                    BEGIN
+                        ROLLBACK TRANSACTION;
+                        SELECT 1 AS is_conflict;
+                    END
+                    ELSE
+                    BEGIN
+                        INSERT INTO Don_Dat_San (
+                            ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, 
+                            tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai, ngay_tao
+                        )
+                        OUTPUT inserted.*, 0 AS is_conflict
+                        VALUES (
+                            @ma_nguoi_dung, @ma_san, @ngay_da, @gio_bat_dau, @gio_ket_thuc, 
+                            @tien_san, @tong_tien, @phuong_thuc, @ghi_chu, @trang_thai, GETDATE()
+                        );
+                        COMMIT TRANSACTION;
+                    END
                 `);
-            booking = insertRes.recordset && insertRes.recordset[0];
+            const row = insertRes.recordset && insertRes.recordset[0];
+            if (row && row.is_conflict === 1) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'Khung giờ này vừa có người đặt. Vui lòng chọn khung giờ khác!'
+                });
+            }
+            booking = row;
         } catch (insertErr: any) {
             console.warn('Thử fallback lưu Don_Dat_San:', insertErr.message);
             const fallbackTrangThai = isTraHet ? 'Da Thanh Toan' : 'DA_COC';

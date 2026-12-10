@@ -1,0 +1,32 @@
+Phụ lục C. Quy ước liêm chính học thuật về việc sử dụng trí tuệ nhân tạo tạo sinh (Generative AI)
+C.1. Mục đích và phạm vi áp dụng
+Quy ước này thiết lập các nguyên tắc chuẩn mực về liêm chính học thuật đối với sinh viên, học viên và nghiên cứu sinh khi sử dụng các công cụ Generative AI (như ChatGPT, Claude, Gemini, Copilot...) trong quá trình học tập, làm bài tập, viết tiểu luận, nghiên cứu khoa học và thực hiện khóa luận/đồ án tốt nghiệp.
+C.2. Nguyên tắc cốt lõi
+C.2.1. Minh bạch và kê khai (Transparency & Disclosure)
+•	Người sử dụng có trách nhiệm kê khai đầy đủ, công khai và trung thực việc có sử dụng Generative AI trong sản phẩm học thuật của mình.
+•	Cần ghi rõ công cụ AI đã sử dụng (tên mô hình, phiên bản), phạm vi hỗ trợ (gợi ý ý tưởng, kiểm tra lỗi chính tả, tóm tắt tài liệu, viết mã nguồn...) và câu lệnh (prompts) chính được dùng.
+C.2.2. Quyền tác giả và trách nhiệm cá nhân (Ownership & Accountability)
+•	AI là công cụ hỗ trợ, không phải là đồng tác giả. Công cụ Generative AI không được đứng tên tác giả hoặc trích dẫn như một nguồn tài liệu gốc độc lập.
+•	Người thực hiện chịu trách nhiệm hoàn toàn về tính chính xác, tính xác thực và tính chính trị/đạo đức của toàn bộ nội dung trong sản phẩm học thuật, bao gồm cả những nội dung do AI gợi ý hoặc khởi tạo.
+C.2.3. Xác minh và kiểm chứng thông tin (Verification & Fact-Checking)
+AI có thể tạo ra thông tin sai lệch, nguồn trích dẫn giả mạo ("ảo giác AI" / hallucinations). Người dùng có nghĩa vụ đối chiếu, kiểm chứng độc lập mọi số liệu, trích dẫn và thông tin do AI cung cấp với các nguồn tài liệu chính thống trước khi đưa vào văn bản.
+C.2.4. Tôn trọng bản quyền và đạo đức nghiên cứu (Originality & Ethics)
+•	Nghiêm cấm hành vi sao chép nguyên văn (copy-paste) đoạn văn, mã nguồn hoặc dữ liệu do AI tạo ra để nộp làm bài của cá nhân mà không qua chỉnh sửa, phân tích và không trích dẫn rõ ràng (đây được tính là hành vi gian lận học thuật / Plagiarism).
+•	Không đưa thông tin cá nhân nhạy cảm, dữ liệu nghiên cứu chưa công bố hoặc tài liệu thuộc bản quyền bảo mật vào các công cụ AI công cộng.
+C.3. Hướng dẫn sử dụng AI theo phạm vi cho phép
+Hành vi	Trạng thái	Yêu cầu bắt buộc
+Gợi ý ý tưởng, lập dàn ý, tóm tắt tài liệu	Được cho phép	Tự phát triển nội dung chi tiết dựa trên dàn ý.
+Sửa lỗi chính tả, ngữ pháp, diễn đạt	Được cho phép	Giữ nguyên ý tưởng và lập luận gốc của bản thân.
+Viết mã nguồn (code) hỗ trợ	Cho phép có điều kiện	Phải hiểu, giải thích được logic code và trích dẫn công cụ AI.
+Tạo toàn bộ văn bản/chương/đoạn văn để nộp	Nghiêm cấm	Vi phạm nghiêm trọng quy chế liêm chính học thuật.
+Bịp bợm, tạo nguồn trích dẫn giả bằng AI	Nghiêm cấm	Vi phạm nghiêm trọng quy chế liêm chính học thuật.
+
+C.4. Hướng dẫn trích dẫn và kê khai (Citation Format)
+Mọi sản phẩm học thuật có sử dụng AI phải đính kèm mục Phụ lục: Kê khai sử dụng AI (AI Usage Disclosure) ở cuối văn bản theo mẫu dưới đây.
+MẪU KÊ KHAI SỬ DỤNG AI
+•	Công cụ sử dụng: ChatGPT 4o / Claude 3.5 Sonnet (hoặc công cụ khác)
+•	Mục đích: Kiểm tra lỗi ngữ pháp tiếng Anh và gợi ý dàn ý cho Chương 2
+•	Phạm vi áp dụng: Các mục 2.1 và 2.3
+•	Cam kết: Tôi xác nhận đã kiểm tra tính chính xác của toàn bộ thông tin do AI gợi ý và chịu trách nhiệm toàn bộ về nội dung văn bản này.
+C.5. Xử lý vi phạm
+Mọi hành vi che giấu việc sử dụng AI, nộp sản phẩm do AI tạo ra 100%, hoặc sử dụng AI để gian lận sẽ bị xử lý kỷ luật theo Quy chế Đào tạo và Liêm chính Học thuật của nhà trường (tương đương với các mức độ xử lý hành vi gian lận/sao chép bài).
