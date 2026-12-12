@@ -14,35 +14,35 @@ const router: Router = express.Router();
 // --- LOẠI TIN TỨC ---
 router.get('/tin-tuc/loai-tin', contentController.layDanhSachLoaiTinTuc);
 router.get('/tin-tuc/loai-tin/admin', contentController.layDanhSachLoaiTinTucAdmin);
-router.post('/tin-tuc/loai-tin', contentController.themLoaiTinTuc);
-router.put('/tin-tuc/loai-tin/:id', contentController.suaLoaiTinTuc);
-router.delete('/tin-tuc/loai-tin/:id', contentController.xoaLoaiTinTuc);
+router.post('/tin-tuc/loai-tin', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.themLoaiTinTuc);
+router.put('/tin-tuc/loai-tin/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaLoaiTinTuc);
+router.delete('/tin-tuc/loai-tin/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaLoaiTinTuc);
 
 // --- TIN TỨC ---
 router.get('/tin-tuc', contentController.layDanhSachTinTuc);
-router.get('/tin-tuc/admin', contentController.layDanhSachTinTucAdmin);
+router.get('/tin-tuc/admin', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachTinTucAdmin);
 router.get('/tin-tuc/:id', contentController.layChiTietTinTuc);
-router.post('/tin-tuc', contentController.themTinTuc);
-router.put('/tin-tuc/:id', contentController.suaTinTuc);
-router.delete('/tin-tuc/:id', contentController.xoaTinTuc);
+router.post('/tin-tuc', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.themTinTuc);
+router.put('/tin-tuc/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaTinTuc);
+router.delete('/tin-tuc/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaTinTuc);
 
 // --- ABOUT US ---
 router.get('/about-us', contentController.layThongTinAboutUs);
-router.put('/about-us', contentController.capNhatAboutUs);
+router.put('/about-us', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.capNhatAboutUs);
 
 // --- LIÊN HỆ ---
 router.post('/lien-he', invisibleCaptchaGuard, contentController.guiLienHe);
-router.get('/lien-he', contentController.layDanhSachLienHe);
-router.put('/lien-he/:id/trang-thai', contentController.capNhatTrangThaiLienHe);
-router.post('/lien-he/:id/tra-loi', contentController.traLoiLienHe);
-router.delete('/lien-he/:id', contentController.xoaLienHe);
+router.get('/lien-he', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachLienHe);
+router.put('/lien-he/:id/trang-thai', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.capNhatTrangThaiLienHe);
+router.post('/lien-he/:id/tra-loi', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.traLoiLienHe);
+router.delete('/lien-he/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaLienHe);
 
 // --- BANNER ---
 router.get('/banner', contentController.layDanhSachBanner);
-router.get('/banner/admin', contentController.layDanhSachBannerAdmin);
-router.post('/banner', contentController.themBanner);
-router.put('/banner/:id', contentController.suaBanner);
-router.delete('/banner/:id', contentController.xoaBanner);
+router.get('/banner/admin', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachBannerAdmin);
+router.post('/banner', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.themBanner);
+router.put('/banner/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaBanner);
+router.delete('/banner/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaBanner);
 
 // --- GÓI DỊCH VỤ PHẦN MỀM CHỦ SÂN ---
 router.get('/goi-dich-vu', contentController.layDanhSachGoiDichVu);

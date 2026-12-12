@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 
 const STORAGE_KEY = 'APP_THEME_DARK';
 const THEME_CHANGE_EVENT = 'app-theme-changed';
@@ -32,7 +33,7 @@ export function useAppTheme(defaultDark: boolean = true) {
       } else {
         document.documentElement.classList.remove('dark');
       }
-    } catch (_err) {}
+    } catch (_err) { }
 
     // Lắng nghe sự kiện đổi theme từ HeaderNav hoặc bất kỳ component nào trong cùng tab
     const handleCustomThemeEvent = (event: any) => {
@@ -70,7 +71,6 @@ export function useAppTheme(defaultDark: boolean = true) {
   // Hàm thực hiện hiệu ứng gợn tròn lan tỏa từ nút bấm khi đổi theme
   const applyThemeWithTransition = useCallback((nextVal: boolean, event?: React.MouseEvent | MouseEvent | any) => {
     const updateThemeDOMAndState = () => {
-      setIsDarkModeState(nextVal);
       try {
         localStorage.setItem(STORAGE_KEY, nextVal ? 'true' : 'false');
         localStorage.setItem('theme', nextVal ? 'dark' : 'light');
@@ -79,10 +79,11 @@ export function useAppTheme(defaultDark: boolean = true) {
         } else {
           document.documentElement.classList.remove('dark');
         }
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: nextVal }));
-        }, 0);
-      } catch (_err) {}
+      } catch (_err) { }
+      setIsDarkModeState(nextVal);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: nextVal }));
+      }
     };
 
     // Kiểm tra trình duyệt có hỗ trợ View Transitions API hay không và người dùng có tắt hiệu ứng không
@@ -115,7 +116,9 @@ export function useAppTheme(defaultDark: boolean = true) {
     );
 
     const transition = (document as any).startViewTransition(() => {
-      updateThemeDOMAndState();
+      flushSync(() => {
+        updateThemeDOMAndState();
+      });
     });
 
     transition.ready.then(() => {
@@ -129,8 +132,8 @@ export function useAppTheme(defaultDark: boolean = true) {
           clipPath: clipPath,
         },
         {
-          duration: 500,
-          easing: 'ease-in-out',
+          duration: 2000,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           pseudoElement: '::view-transition-new(root)',
         }
       );
@@ -139,20 +142,21 @@ export function useAppTheme(defaultDark: boolean = true) {
 
   // Hàm chuyển đổi bật / tắt theme
   const toggleTheme = useCallback((event?: React.MouseEvent | MouseEvent | any) => {
-    setIsDarkModeState((current) => {
-      const nextVal = !current;
-      applyThemeWithTransition(nextVal, event);
-      return nextVal;
-    });
-  }, [applyThemeWithTransition]);
+    const currentlyDark =
+      typeof document !== 'undefined'
+        ? document.documentElement.classList.contains('dark')
+        : isDarkMode;
+    applyThemeWithTransition(!currentlyDark, event);
+  }, [applyThemeWithTransition, isDarkMode]);
 
   const setIsDarkMode = useCallback((value: boolean | ((prev: boolean) => boolean), event?: React.MouseEvent | MouseEvent | any) => {
-    setIsDarkModeState((current) => {
-      const nextVal = typeof value === 'function' ? value(current) : value;
-      applyThemeWithTransition(nextVal, event);
-      return nextVal;
-    });
-  }, [applyThemeWithTransition]);
+    const currentlyDark =
+      typeof document !== 'undefined'
+        ? document.documentElement.classList.contains('dark')
+        : isDarkMode;
+    const nextVal = typeof value === 'function' ? value(currentlyDark) : value;
+    applyThemeWithTransition(nextVal, event);
+  }, [applyThemeWithTransition, isDarkMode]);
 
   return { isDarkMode, setIsDarkMode, toggleTheme, mounted };
 }

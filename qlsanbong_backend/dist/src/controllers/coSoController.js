@@ -17,7 +17,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.capNhatTuDongGiaHan = exports.kiemTraQRThanhToanGoi = exports.kiemTraThanhToanDangKyGoi = exports.taoQRDangKyGoi = exports.taoQRThanhToanGoi = exports.giaHanGoiBangVi = exports.capNhatToaDoCoSo = exports.timToaDoTheoDiaChi = exports.giaiMaLinkGoogleMaps = exports.kiemTraQuyenPOS = exports.capNhatGoiDichVuCoSo = exports.layDanhSachCoSoGoiDichVu = exports.layDuLieuBanDoTongHop = exports.layThongKeSanAdmin = exports.layKhachHangTheoChuSan = exports.layDuLieuFooter = exports.xoaYeuCauChuSan = exports.capNhatYeuCauChuSan = exports.voHieuHoaChuSan = exports.taoDoiTacChuSanAdmin = exports.taoTaiKhoanChuSanChoCoSo = exports.capNhatChuSan = exports.layCoSoCoTheGanChuSanAdmin = exports.layDanhSachCoSoAdmin = exports.layDanhSachChuSan = exports.xoaVinhVienCoSoAdmin = exports.xoaCoSo = exports.suaCoSo = exports.themCoSo = exports.duyetYeuCauChuSan = exports.layDanhSachYeuCauChuSan = exports.duyetYeuCauCoSoMoi = exports.guiYeuCauCoSoMoi = exports.guiYeuCauChuSan = exports.capNhatYeuCauDatHo = exports.layDanhSachYeuCauDatHo = exports.guiYeuCauDatHo = exports.timKiemSanTheoGPS = exports.layDanhSachTinhThanh = exports.layChiTietCoSo = exports.layDanhSachCoSo = void 0;
+exports.capNhatChoPhepLichCoDinh = exports.capNhatTuDongGiaHan = exports.kiemTraQRThanhToanGoi = exports.kiemTraThanhToanDangKyGoi = exports.taoQRDangKyGoi = exports.taoQRThanhToanGoi = exports.giaHanGoiBangVi = exports.capNhatToaDoCoSo = exports.timToaDoTheoDiaChi = exports.giaiMaLinkGoogleMaps = exports.kiemTraQuyenPOS = exports.capNhatGoiDichVuCoSo = exports.layDanhSachCoSoGoiDichVu = exports.layDuLieuBanDoTongHop = exports.layThongKeSanAdmin = exports.layKhachHangTheoChuSan = exports.layDuLieuFooter = exports.xoaYeuCauChuSan = exports.capNhatYeuCauChuSan = exports.voHieuHoaChuSan = exports.taoDoiTacChuSanAdmin = exports.taoTaiKhoanChuSanChoCoSo = exports.capNhatChuSan = exports.layCoSoCoTheGanChuSanAdmin = exports.layDanhSachCoSoAdmin = exports.layDanhSachChuSan = exports.xoaVinhVienCoSoAdmin = exports.xoaCoSo = exports.suaCoSo = exports.themCoSo = exports.duyetYeuCauChuSan = exports.layDanhSachYeuCauChuSan = exports.duyetYeuCauCoSoMoi = exports.guiYeuCauCoSoMoi = exports.guiYeuCauChuSan = exports.capNhatYeuCauDatHo = exports.layDanhSachYeuCauDatHo = exports.guiYeuCauDatHo = exports.timKiemSanTheoGPS = exports.layDanhSachTinhThanh = exports.layChiTietCoSo = exports.layDanhSachCoSo = void 0;
 const db_1 = require("../config/db");
 const payos_1 = __importDefault(require("../config/payos"));
 const authService_1 = require("../services/authService");
@@ -1954,3 +1954,33 @@ const capNhatTuDongGiaHan = async (req, res) => {
     }
 };
 exports.capNhatTuDongGiaHan = capNhatTuDongGiaHan;
+/**
+ * Bật / tắt chức năng đặt sân lịch cố định theo từng cơ sở riêng biệt
+ * PUT /api/co-so/:id/lich-co-dinh
+ */
+const capNhatChoPhepLichCoDinh = async (req, res) => {
+    try {
+        const coSoId = parseInt(String(req.params.id), 10);
+        const { cho_phep_dat_lich_co_dinh } = req.body || {};
+        if (isNaN(coSoId) || cho_phep_dat_lich_co_dinh === undefined) {
+            return res.status(400).json({ success: false, message: 'Dữ liệu cập nhật không hợp lệ.' });
+        }
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('ma_co_so', db_1.sql.Int, coSoId)
+            .input('cho_phep_dat_lich_co_dinh', db_1.sql.Bit, Boolean(cho_phep_dat_lich_co_dinh) ? 1 : 0)
+            .execute('dbo.sp_CapNhatChoPhepLichCoDinh');
+        return res.status(200).json({
+            success: true,
+            data: result.recordset?.[0] || null,
+            message: Boolean(cho_phep_dat_lich_co_dinh)
+                ? 'Đã bật đặt sân cố định (Lịch Tháng) cho cơ sở này!'
+                : 'Đã tắt đặt sân cố định (Lịch Tháng) cho cơ sở này!'
+        });
+    }
+    catch (error) {
+        console.error('Lỗi capNhatChoPhepLichCoDinh:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+exports.capNhatChoPhepLichCoDinh = capNhatChoPhepLichCoDinh;

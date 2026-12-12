@@ -77,6 +77,7 @@ router.post('/', coSoController.themCoSo);
 router.post('/:id/goi-dich-vu/gia-han-vi', verifyToken, coSoController.giaHanGoiBangVi);
 router.post('/:id/goi-dich-vu/tao-qr', verifyToken, coSoController.taoQRThanhToanGoi);
 router.put('/:id/goi-dich-vu/tu-dong-gia-han', verifyToken, coSoController.capNhatTuDongGiaHan);
+router.put('/:id/lich-co-dinh', verifyToken, coSoController.capNhatChoPhepLichCoDinh);
 router.put('/:id/goi-dich-vu', coSoController.capNhatGoiDichVuCoSo);
 router.put('/:id/toa-do', coSoController.capNhatToaDoCoSo);
 router.put('/:id', coSoController.suaCoSo);

@@ -26,8 +26,10 @@ const uploadService_1 = require("../services/uploadService");
  */
 const layDanhSachDichVu = async (req, res) => {
     try {
-        const { ma_chu_san } = req.query;
-        const cacheKey = `danh_sach_dich_vu_${ma_chu_san && Number(ma_chu_san) > 0 ? Number(ma_chu_san) : 'ALL'}`;
+        const { ma_chu_san, ma_co_so } = req.query;
+        const chuSanId = ma_chu_san && Number(ma_chu_san) > 0 ? Number(ma_chu_san) : null;
+        const coSoId = ma_co_so && Number(ma_co_so) > 0 ? Number(ma_co_so) : null;
+        const cacheKey = `danh_sach_dich_vu_${chuSanId ?? 'ALL'}_${coSoId ?? 'ALL'}`;
         const cached = cacheService_1.default.get(cacheKey);
         if (cached) {
             return res.status(200).json({
@@ -37,8 +39,11 @@ const layDanhSachDichVu = async (req, res) => {
         }
         const pool = await db_1.poolPromise;
         const request = pool.request();
-        if (ma_chu_san && Number(ma_chu_san) > 0) {
-            request.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        if (chuSanId) {
+            request.input('ma_chu_san', db_1.sql.Int, chuSanId);
+        }
+        if (coSoId) {
+            request.input('ma_co_so', db_1.sql.Int, coSoId);
         }
         const result = await request.execute('sp_LayDanhSachDichVu');
         const data = result.recordset || [];

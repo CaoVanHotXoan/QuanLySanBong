@@ -23,6 +23,7 @@ import { contentService, BannerItem, LienHePayload, LoaiTinTuc, TinTucItem, Abou
 import SwaggerApiDocs from '../SwaggerApiDocs';
 import SoccerBallIcon from './SoccerBallIcon';
 import TablePagination from './TablePagination';
+import OwnerTimeSlotManager from './OwnerTimeSlotManager';
 import type { DashboardCtx } from '../../hooks/useDashboardWorkspace';
 import {
   TabType, ConciergeRequest, AdminFacilityLocation, FacilityFilterDropdownOption,
@@ -208,54 +209,6 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                       <label className="block font-bold mb-1">Tỉnh / Thành phố</label>
                       <input type="text" value={coSoEditForm.tinh_thanh || ''} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, tinh_thanh: e.target.value })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
                     </div>
-                    <div className="md:col-span-2 p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-3">
-                      <div>
-                        <label className="block font-black text-emerald-400 text-xs uppercase">⏰ Thời Gian Cơ Sở Hoạt Động Trong Ngày</label>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          Quy định khung giờ khách được phép đặt lịch tại cơ sở của bạn (ví dụ: 06:00 → 21:00 thì khách đặt 2 tiếng cuối lúc 19:00, đặt 1 tiếng cuối lúc 20:00).
-                        </p>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block font-bold mb-1">Giờ mở cửa *</label>
-                          <select
-                            value={coSoEditForm.gio_mo_cua || '06:00'}
-                            onChange={(e) => setCoSoEditForm({ ...coSoEditForm, gio_mo_cua: e.target.value })}
-                            className={`w-full px-3 py-2 rounded-xl border font-bold outline-none cursor-pointer ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
-                          >
-                            {TIME_OPTIONS_24H.filter((t) => t !== '24:00').map((t) => (
-                              <option key={t} value={t}>{t}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block font-bold mb-1">Giờ đóng cửa *</label>
-                          <select
-                            value={coSoEditForm.gio_dong_cua || '23:00'}
-                            onChange={(e) => setCoSoEditForm({ ...coSoEditForm, gio_dong_cua: e.target.value })}
-                            className={`w-full px-3 py-2 rounded-xl border font-bold outline-none cursor-pointer ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
-                          >
-                            {TIME_OPTIONS_24H.filter((t) => t !== '00:00').map((t) => (
-                              <option key={t} value={t}>{t}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                      {(() => {
-                        const openStr = coSoEditForm.gio_mo_cua || '06:00';
-                        const closeStr = coSoEditForm.gio_dong_cua || '23:00';
-                        const [ch, cm] = (closeStr === '24:00' ? '24:00' : closeStr).split(':').map(Number);
-                        const closeMin = ch * 60 + (cm || 0);
-                        const last2hMin = Math.max(0, closeMin - 120);
-                        const last1hMin = Math.max(0, closeMin - 60);
-                        const fmtMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-                        return (
-                          <div className="text-[11px] font-bold text-emerald-500">
-                            ✓ Hoạt động {openStr} – {closeStr}: Ca 2 tiếng cuối bắt đầu lúc {fmtMin(last2hMin)} ({fmtMin(last2hMin)}→{closeStr}), ca 1 tiếng cuối bắt đầu lúc {fmtMin(last1hMin)} ({fmtMin(last1hMin)}→{closeStr}).
-                          </div>
-                        );
-                      })()}
-                    </div>
                     <LocationPickerMap
                       viDo={coSoEditForm.vi_do}
                       kinhDo={coSoEditForm.kinh_do}
@@ -280,6 +233,13 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                   </div>
                 </form>
               </div>
+            )}
+
+            {/* =================================================================
+                TAB CHỦ SÂN: QUẢN LÝ KHUNG GIỜ (QUAN_LY_KHUNG_GIO)
+                ================================================================= */}
+            {activeTab === 'QUAN_LY_KHUNG_GIO' && (
+              <OwnerTimeSlotManager ctx={ctx} />
             )}
 
             {/* =================================================================

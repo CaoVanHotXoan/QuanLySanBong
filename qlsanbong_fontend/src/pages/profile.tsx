@@ -21,6 +21,7 @@ import {
   Trash2,
   Clock,
 } from "lucide-react";
+import { useAppTheme } from "@/hooks/useAppTheme";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
@@ -60,6 +61,8 @@ export interface ProfileProps {
 }
 
 export default function Profile({ onLogout, onClose, initialData, onUpdateUser }: ProfileProps) {
+  const { isDarkMode } = useAppTheme(true);
+
   // 1. STATE QUẢN LÝ TAB ĐIỀU HƯỚNG HIỆN TẠI
   const [activeTab, setActiveTab] = useState<TabType>("account");
 
@@ -228,8 +231,10 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
       formData.append("image", file);
 
       try {
+        const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "";
         const res = await fetch(`${API_BASE_URL}/upload`, {
           method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
           body: formData,
         });
         const data = await res.json();
@@ -494,17 +499,23 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
         )}
 
         {/* KHUNG MODAL GỌN GÀNG (MAX-WIDTH 2XL, MAX-HEIGHT 88VH ĐẢM BẢO KHÔNG BỊ TRÀN VIEWPORT) */}
-        <div className="relative w-full max-w-2xl max-h-[88vh] bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl shadow-black/80 flex flex-col overflow-hidden mx-auto">
+        <div className={`relative w-full max-w-2xl max-h-[88vh] rounded-3xl border shadow-2xl flex flex-col overflow-hidden mx-auto ${
+          isDarkMode
+            ? "bg-slate-900 border-slate-800 shadow-black/80 text-white"
+            : "bg-white border-slate-200 shadow-slate-900/20 text-slate-900"
+        }`}>
           
           {/* HEADER CHÍNH CỦA MODAL (CỐ ĐỊNH Ở ĐẦU, LUÔN HIỂN THỊ NÚT ĐÓNG X) */}
-          <div className="px-4 py-3.5 sm:px-5 bg-slate-950/95 border-b border-slate-800 flex items-center justify-between shrink-0">
+          <div className={`px-4 py-3.5 sm:px-5 border-b flex items-center justify-between shrink-0 ${
+            isDarkMode ? "bg-slate-950/95 border-slate-800" : "bg-slate-50 border-slate-200"
+          }`}>
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-slate-950 font-black shadow-md shrink-0">
                 <ShieldCheck className="w-5 h-5 stroke-[2.5]" />
               </div>
               <div>
-                <h2 className="text-sm sm:text-base font-black text-white leading-tight">Hồ Sơ & Tài Khoản</h2>
-                <p className="text-[11px] text-slate-400">Xem và quản lý thông tin của bạn</p>
+                <h2 className={`text-sm sm:text-base font-black leading-tight ${isDarkMode ? "text-white" : "text-slate-900"}`}>Hồ Sơ & Tài Khoản</h2>
+                <p className={`text-[11px] ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>Xem và quản lý thông tin của bạn</p>
               </div>
             </div>
 
@@ -513,7 +524,11 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                 type="button"
                 onClick={onClose}
                 title="Đóng cửa sổ (Esc)"
-                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95 shrink-0"
+                className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95 shrink-0 ${
+                  isDarkMode
+                    ? "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700"
+                    : "bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border-slate-200"
+                }`}
               >
                 <X className="w-4 h-4 stroke-[2.5]" />
               </button>
@@ -521,14 +536,18 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
           </div>
 
           {/* THANH ĐIỀU HƯỚNG TABS NGANG (RESPONSIVE HOÀN HẢO MỌI THIẾT BỊ) */}
-          <nav className="flex items-center gap-1.5 px-3 py-2 bg-slate-950/70 border-b border-slate-800 overflow-x-auto shrink-0 scrollbar-none">
+          <nav className={`flex items-center gap-1.5 px-3 py-2 border-b overflow-x-auto shrink-0 scrollbar-none ${
+            isDarkMode ? "bg-slate-950/70 border-slate-800" : "bg-slate-50/80 border-slate-200"
+          }`}>
             <button
               type="button"
               onClick={() => setActiveTab("account")}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === "account"
-                  ? "bg-emerald-500 text-slate-950 shadow-md font-black"
-                  : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                  ? "bg-emerald-500 text-white shadow-md font-black"
+                  : isDarkMode
+                    ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
               }`}
             >
               <User className="w-3.5 h-3.5" />
@@ -543,8 +562,10 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
               }}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === "notifications"
-                  ? "bg-emerald-500 text-slate-950 shadow-md font-black"
-                  : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                  ? "bg-emerald-500 text-white shadow-md font-black"
+                  : isDarkMode
+                    ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
               }`}
             >
               <Bell className="w-3.5 h-3.5" />
@@ -554,26 +575,30 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                   ? "bg-rose-500 text-white animate-pulse"
                   : activeTab === "notifications"
                   ? "bg-emerald-800 text-white"
-                  : "bg-slate-900 text-slate-400 border border-slate-800"
+                  : isDarkMode
+                    ? "bg-slate-900 text-slate-400 border border-slate-800"
+                    : "bg-slate-200 text-slate-600 border border-slate-300"
               }`}>{unreadCount}</span>
             </button>
           </nav>
 
           {/* PHẦN THÂN NỘI DUNG CUỘN TRONG (OVERFLOW-Y-AUTO) */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 bg-slate-900 space-y-4">
+          <div className={`flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 ${isDarkMode ? "bg-slate-900" : "bg-white"}`}>
             
             {/* TAB 1: THÔNG TIN TÀI KHOẢN */}
             {activeTab === "account" && (
               <div className="space-y-4">
                 <div>
-                  <h3 className="text-base font-bold text-white">Hồ Sơ Cá Nhân</h3>
-                  <p className="text-xs text-slate-400">Xem và quản lý thông tin của bạn</p>
+                  <h3 className={`text-base font-bold ${isDarkMode ? "text-white" : "text-slate-900"}`}>Hồ Sơ Cá Nhân</h3>
+                  <p className={`text-xs ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>Xem và quản lý thông tin của bạn</p>
                 </div>
 
                 {/* Avatar + Tên gọn gàng */}
-                <div className="flex items-center gap-3.5 p-3 bg-slate-950/60 border border-slate-800 rounded-2xl">
+                <div className={`flex items-center gap-3.5 p-3 border rounded-2xl ${
+                  isDarkMode ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200"
+                }`}>
                   <div className="relative group shrink-0">
-                    <div className="w-14 h-14 rounded-full overflow-hidden ring-2 ring-emerald-500/40 border border-emerald-400 shadow-md bg-slate-800 flex items-center justify-center">
+                    <div className={`w-14 h-14 rounded-full overflow-hidden ring-2 ring-emerald-500/40 border border-emerald-400 shadow-md flex items-center justify-center ${isDarkMode ? "bg-slate-800" : "bg-slate-200"}`}>
                       {avatarError || !userData.avatarUrl ? (
                         <div className="w-full h-full bg-gradient-to-br from-emerald-600 via-teal-700 to-slate-900 flex items-center justify-center text-white font-black text-lg select-none">
                           {userData.hoTen
@@ -615,10 +640,14 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                   </div>
 
                   <div>
-                    <h4 className="text-sm font-bold text-white tracking-wide">
+                    <h4 className={`text-sm font-bold tracking-wide ${isDarkMode ? "text-white" : "text-slate-900"}`}>
                       {userData.hoTen}
                     </h4>
-                    <span className="inline-block text-[10px] text-emerald-400 bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 rounded-full mt-1 font-semibold">
+                    <span className={`inline-block text-[10px] border px-2 py-0.5 rounded-full mt-1 font-semibold ${
+                      isDarkMode
+                        ? "text-emerald-400 bg-emerald-500/15 border-emerald-500/25"
+                        : "text-emerald-700 bg-emerald-50 border-emerald-200"
+                    }`}>
                       Thành viên chính thức
                     </span>
                   </div>
@@ -626,49 +655,51 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
 
                 {/* Grid 4 ô thông tin nhỏ gọn */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className="p-2.5 bg-slate-950/50 border border-slate-800/80 rounded-xl">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 uppercase mb-0.5">
-                      <User className="w-3 h-3 text-emerald-400" />
+                  <div className={`p-2.5 border rounded-xl ${isDarkMode ? "bg-slate-950/50 border-slate-800/80" : "bg-slate-50 border-slate-200"}`}>
+                    <div className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase mb-0.5 ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
+                      <User className="w-3 h-3 text-emerald-500" />
                       <span>Họ và Tên</span>
                     </div>
-                    <p className="text-xs font-bold text-slate-200 truncate">{userData.hoTen}</p>
+                    <p className={`text-xs font-bold truncate ${isDarkMode ? "text-slate-200" : "text-slate-900"}`}>{userData.hoTen}</p>
                   </div>
 
-                  <div className="p-2.5 bg-slate-950/50 border border-slate-800/80 rounded-xl">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 uppercase mb-0.5">
-                      <Mail className="w-3 h-3 text-emerald-400" />
+                  <div className={`p-2.5 border rounded-xl ${isDarkMode ? "bg-slate-950/50 border-slate-800/80" : "bg-slate-50 border-slate-200"}`}>
+                    <div className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase mb-0.5 ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
+                      <Mail className="w-3 h-3 text-emerald-500" />
                       <span>Email</span>
                     </div>
-                    <p className="text-xs font-bold text-slate-200 truncate">{userData.email}</p>
+                    <p className={`text-xs font-bold truncate ${isDarkMode ? "text-slate-200" : "text-slate-900"}`}>{userData.email}</p>
                   </div>
 
-                  <div className="p-2.5 bg-slate-950/50 border border-slate-800/80 rounded-xl">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 uppercase mb-0.5">
-                      <Phone className="w-3 h-3 text-emerald-400" />
+                  <div className={`p-2.5 border rounded-xl ${isDarkMode ? "bg-slate-950/50 border-slate-800/80" : "bg-slate-50 border-slate-200"}`}>
+                    <div className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase mb-0.5 ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
+                      <Phone className="w-3 h-3 text-emerald-500" />
                       <span>Số Điện Thoại</span>
                     </div>
-                    <p className={`text-xs ${userData.soDienThoai ? "font-bold text-slate-200" : "italic text-slate-500 font-normal"}`}>
+                    <p className={`text-xs ${userData.soDienThoai ? (isDarkMode ? "font-bold text-slate-200" : "font-bold text-slate-900") : "italic text-slate-400 font-normal"}`}>
                       {userData.soDienThoai || "Chưa cập nhật"}
                     </p>
                   </div>
 
-                  <div className="p-2.5 bg-slate-950/50 border border-slate-800/80 rounded-xl">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 uppercase mb-0.5">
-                      <MapPin className="w-3 h-3 text-emerald-400" />
+                  <div className={`p-2.5 border rounded-xl ${isDarkMode ? "bg-slate-950/50 border-slate-800/80" : "bg-slate-50 border-slate-200"}`}>
+                    <div className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase mb-0.5 ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
+                      <MapPin className="w-3 h-3 text-emerald-500" />
                       <span>Địa Chỉ</span>
                     </div>
-                    <p className={`text-xs truncate ${userData.diaChi ? "font-bold text-slate-200" : "italic text-slate-500 font-normal"}`}>
+                    <p className={`text-xs truncate ${userData.diaChi ? (isDarkMode ? "font-bold text-slate-200" : "font-bold text-slate-900") : "italic text-slate-400 font-normal"}`}>
                       {userData.diaChi || "Chưa cập nhật"}
                     </p>
                   </div>
                 </div>
 
                 {/* Nút CẬP NHẬT THÔNG TIN và ĐĂNG XUẤT */}
-                <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2.5">
+                <div className={`pt-3 border-t flex items-center justify-end gap-2.5 ${isDarkMode ? "border-slate-800" : "border-slate-200"}`}>
                   <button
                     type="button"
                     onClick={() => setIsLogoutModalOpen(true)}
-                    className="px-3.5 py-2 rounded-xl border border-rose-500/30 text-rose-400 bg-rose-500/10 hover:bg-rose-500 hover:text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                    className={`px-3.5 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500 hover:text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm ${
+                      isDarkMode ? "text-rose-400" : "text-rose-600"
+                    }`}
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Đăng xuất</span>
@@ -677,7 +708,7 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                   <button
                     type="button"
                     onClick={handleOpenModal}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-500/20"
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-extrabold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-500/20"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Cập nhật thông tin</span>
@@ -690,12 +721,12 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
             {activeTab === "notifications" && (
               <div className="space-y-3">
                 {/* Header thanh công cụ thông báo */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                  <div className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Bell className="w-4 h-4 text-emerald-400" />
+                <div className={`flex items-center justify-between pb-2 border-b ${isDarkMode ? "border-slate-800" : "border-slate-200"}`}>
+                  <div className={`text-xs font-bold flex items-center gap-1.5 ${isDarkMode ? "text-slate-300" : "text-slate-700"}`}>
+                    <Bell className="w-4 h-4 text-emerald-500" />
                     <span>Hộp thư thông báo ({notifications.length})</span>
                     {unreadCount > 0 && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold">
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-500 border border-rose-500/30 font-bold">
                         {unreadCount} chưa đọc
                       </span>
                     )}
@@ -704,7 +735,7 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                     <button
                       type="button"
                       onClick={handleMarkAllAsRead}
-                      className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition-colors cursor-pointer"
+                      className="text-[11px] font-bold text-emerald-500 hover:text-emerald-400 flex items-center gap-1 transition-colors cursor-pointer"
                     >
                       <CheckCheck className="w-3.5 h-3.5" />
                       <span>Đánh dấu tất cả đã đọc</span>
@@ -719,10 +750,12 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                   </div>
                 ) : notifications.length === 0 ? (
                   <div className="flex flex-col justify-center items-center py-10 text-center space-y-2">
-                    <div className="w-12 h-12 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-slate-500">
+                    <div className={`w-12 h-12 rounded-xl border flex items-center justify-center text-slate-400 ${
+                      isDarkMode ? "bg-slate-950 border-slate-800" : "bg-slate-100 border-slate-200"
+                    }`}>
                       <Bell className="w-6 h-6" />
                     </div>
-                    <h4 className="text-sm font-bold text-slate-200">Không có thông báo mới</h4>
+                    <h4 className={`text-sm font-bold ${isDarkMode ? "text-slate-200" : "text-slate-800"}`}>Không có thông báo mới</h4>
                     <p className="text-xs text-slate-400 max-w-xs">
                       Hiện tại bạn chưa có thông báo mới nào từ hệ thống.
                     </p>
@@ -738,22 +771,26 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                           key={n.id}
                           className={`p-3.5 rounded-2xl border transition-all relative group ${
                             isUnread
-                              ? 'bg-slate-800/90 border-emerald-500/40 shadow-md ring-1 ring-emerald-500/30'
-                              : 'bg-slate-950/70 border-slate-800/80 text-slate-300'
+                              ? isDarkMode
+                                ? 'bg-slate-800/90 border-emerald-500/40 shadow-md ring-1 ring-emerald-500/30'
+                                : 'bg-emerald-50/70 border-emerald-300 shadow-sm ring-1 ring-emerald-200'
+                              : isDarkMode
+                                ? 'bg-slate-950/70 border-slate-800/80 text-slate-300'
+                                : 'bg-slate-50 border-slate-200 text-slate-700'
                           }`}
                         >
                           <div className="flex items-start gap-3">
                             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${
                               isReminder
-                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                                : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                ? 'bg-amber-500/20 text-amber-500 border border-amber-500/30'
+                                : 'bg-emerald-500/20 text-emerald-500 border border-emerald-500/30'
                             }`}>
                               {isReminder ? <Clock className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
                             </div>
 
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-2 mb-1">
-                                <h5 className={`text-xs font-black truncate ${isUnread ? 'text-white' : 'text-slate-200'}`}>
+                                <h5 className={`text-xs font-black truncate ${isDarkMode ? (isUnread ? 'text-white' : 'text-slate-200') : 'text-slate-900'}`}>
                                   {n.tieu_de}
                                 </h5>
                                 <span className="text-[10px] text-slate-400 font-mono shrink-0">
@@ -761,11 +798,11 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                                 </span>
                               </div>
 
-                              <p className="text-xs text-slate-300 leading-relaxed break-words whitespace-pre-line">
+                              <p className={`text-xs leading-relaxed break-words whitespace-pre-line ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                                 {n.noi_dung}
                               </p>
 
-                              <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-slate-700/50">
+                              <div className={`flex items-center justify-between mt-2.5 pt-2 border-t ${isDarkMode ? 'border-slate-700/50' : 'border-slate-200'}`}>
                                 <div className="flex items-center gap-1.5">
                                   {isUnread && (
                                     <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-500/40 px-2 py-0.5 rounded-full">
@@ -816,29 +853,33 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
 
         {/* POPUP SỬA THÔNG TIN */}
         {isModalOpen && (
-          <div className="fixed inset-0 z-[100000] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl shadow-black/90 p-5 sm:p-6 space-y-4">
+          <div className="fixed inset-0 z-[100000] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className={`relative w-full max-w-md border rounded-2xl sm:rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4 ${
+              isDarkMode ? "bg-slate-900 border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+            }`}>
               <button
                 type="button"
                 onClick={handleCloseModal}
-                className="absolute top-4 right-4 w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className={`absolute top-4 right-4 w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                  isDarkMode ? "bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white" : "bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900"
+                }`}
                 title="Đóng cửa sổ"
               >
                 <X className="w-4 h-4" />
               </button>
 
               <div>
-                <h3 className="text-base font-extrabold text-white flex items-center gap-2">
-                  <Edit3 className="w-4 h-4 text-emerald-400" />
+                <h3 className={`text-base font-extrabold flex items-center gap-2 ${isDarkMode ? "text-white" : "text-slate-900"}`}>
+                  <Edit3 className="w-4 h-4 text-emerald-500" />
                   <span>Cập Nhật Thông Tin</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className={`text-xs mt-0.5 ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
                   Chỉ được thay đổi Họ tên, Số điện thoại và Địa chỉ
                 </p>
               </div>
 
               {modalSuccessMsg && (
-                <div className="p-2.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs rounded-xl flex items-center gap-2">
+                <div className="p-2.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 text-xs rounded-xl flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{modalSuccessMsg}</span>
                 </div>
@@ -847,8 +888,8 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
               <form onSubmit={handleSaveProfile} className="space-y-3.5">
                 {/* 1. Họ và tên */}
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-300 uppercase mb-1">
-                    Họ và tên <span className="text-rose-400">*</span>
+                  <label className={`block text-[11px] font-semibold uppercase mb-1 ${isDarkMode ? "text-slate-300" : "text-slate-600"}`}>
+                    Họ và tên <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <input
@@ -856,20 +897,22 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                       value={editForm.hoTen}
                       onChange={(e) => setEditForm({ ...editForm, hoTen: e.target.value })}
                       placeholder="Nhập họ và tên"
-                      className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none transition-colors"
+                      className={`w-full px-3.5 py-2.5 border rounded-xl text-xs placeholder-slate-400 focus:border-emerald-500 focus:outline-none transition-colors ${
+                        isDarkMode ? "bg-slate-950 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                      }`}
                       required
                     />
-                    <User className="w-3.5 h-3.5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <User className="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
 
                 {/* 2. Email (Gmail) - CỐ ĐỊNH THEO TÀI KHOẢN, KHÔNG THỂ SỬA */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-semibold text-slate-400 uppercase">
+                    <label className={`text-[11px] font-semibold uppercase ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
                       Email (Gmail)
                     </label>
-                    <span className="text-[10px] text-amber-400/90 font-medium flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-md">
+                    <span className="text-[10px] text-amber-500 font-medium flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-md">
                       <Lock className="w-3 h-3" /> Cố định, không thể đổi
                     </span>
                   </div>
@@ -879,19 +922,21 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                       value={userData.email}
                       disabled
                       readOnly
-                      className="w-full px-3.5 py-2.5 bg-slate-950/70 border border-slate-800 rounded-xl text-xs text-slate-400 cursor-not-allowed select-none pr-9 font-medium"
+                      className={`w-full px-3.5 py-2.5 border rounded-xl text-xs cursor-not-allowed select-none pr-9 font-medium ${
+                        isDarkMode ? "bg-slate-950/70 border-slate-800 text-slate-400" : "bg-slate-100 border-slate-200 text-slate-500"
+                      }`}
                     />
-                    <Lock className="w-3.5 h-3.5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
-                  <p className="text-[10px] text-slate-500 mt-1">
+                  <p className="text-[10px] text-slate-400 mt-1">
                     Địa chỉ Gmail dùng để đăng nhập và bảo mật tài khoản nên không thể chỉnh sửa.
                   </p>
                 </div>
 
                 {/* 3. Số điện thoại */}
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-300 uppercase mb-1">
-                    Số điện thoại <span className="text-rose-400">*</span>
+                  <label className={`block text-[11px] font-semibold uppercase mb-1 ${isDarkMode ? "text-slate-300" : "text-slate-600"}`}>
+                    Số điện thoại <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <input
@@ -899,16 +944,18 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                       value={editForm.soDienThoai}
                       onChange={(e) => setEditForm({ ...editForm, soDienThoai: e.target.value })}
                       placeholder="VD: 0912345678"
-                      className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none transition-colors"
+                      className={`w-full px-3.5 py-2.5 border rounded-xl text-xs placeholder-slate-400 focus:border-emerald-500 focus:outline-none transition-colors ${
+                        isDarkMode ? "bg-slate-950 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                      }`}
                       required
                     />
-                    <Phone className="w-3.5 h-3.5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Phone className="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
 
                 {/* 4. Địa chỉ */}
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-300 uppercase mb-1">
+                  <label className={`block text-[11px] font-semibold uppercase mb-1 ${isDarkMode ? "text-slate-300" : "text-slate-600"}`}>
                     Địa chỉ
                   </label>
                   <div className="relative">
@@ -917,9 +964,11 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                       value={editForm.diaChi}
                       onChange={(e) => setEditForm({ ...editForm, diaChi: e.target.value })}
                       placeholder="VD: Hà Nội, TP.HCM, Quận 1..."
-                      className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none transition-colors"
+                      className={`w-full px-3.5 py-2.5 border rounded-xl text-xs placeholder-slate-400 focus:border-emerald-500 focus:outline-none transition-colors ${
+                        isDarkMode ? "bg-slate-950 border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"
+                      }`}
                     />
-                    <MapPin className="w-3.5 h-3.5 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
 
@@ -927,13 +976,15 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                   <button
                     type="button"
                     onClick={handleCloseModal}
-                    className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                    className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      isDarkMode ? "bg-slate-800 hover:bg-slate-700 text-slate-300" : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                    }`}
                   >
                     Hủy bỏ
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 rounded-xl text-xs font-extrabold shadow-md shadow-emerald-500/20 transition-all cursor-pointer active:scale-95"
+                    className="flex-1 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white rounded-xl text-xs font-extrabold shadow-md shadow-emerald-500/20 transition-all cursor-pointer active:scale-95"
                   >
                     Lưu thay đổi
                   </button>
@@ -946,23 +997,25 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
         {/* MODAL XÁC NHẬN ĐĂNG XUẤT CHUYÊN NGHIỆP */}
         {isLogoutModalOpen && (
           <div
-            className="fixed inset-0 z-[999999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200"
+            className="fixed inset-0 z-[999999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200"
             onClick={() => setIsLogoutModalOpen(false)}
           >
             <div
-              className="relative w-full max-w-sm rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 shadow-2xl text-center space-y-4 animate-in zoom-in-95 duration-200"
+              className={`relative w-full max-w-sm rounded-3xl border p-6 shadow-2xl text-center space-y-4 animate-in zoom-in-95 duration-200 ${
+                isDarkMode ? "border-slate-700/80 bg-slate-900/95" : "border-slate-200 bg-white"
+              }`}
               onClick={(e) => e.stopPropagation()}
             >
               {/* ICON ĐĂNG XUẤT */}
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shadow-lg shadow-rose-500/20">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center justify-center shadow-lg shadow-rose-500/20">
                 <LogOut className="w-8 h-8 stroke-[2.2]" />
               </div>
 
               <div className="space-y-1.5">
-                <h3 className="text-lg font-black text-white">Xác nhận đăng xuất</h3>
-                <p className="text-xs text-slate-300">
+                <h3 className={`text-lg font-black ${isDarkMode ? "text-white" : "text-slate-900"}`}>Xác nhận đăng xuất</h3>
+                <p className={`text-xs ${isDarkMode ? "text-slate-300" : "text-slate-600"}`}>
                   Bạn có chắc chắn muốn đăng xuất khỏi tài khoản{' '}
-                  <strong className="text-emerald-400">{userData.hoTen}</strong> không?
+                  <strong className="text-emerald-500">{userData.hoTen}</strong> không?
                 </p>
               </div>
 
@@ -970,7 +1023,11 @@ export default function Profile({ onLogout, onClose, initialData, onUpdateUser }
                 <button
                   type="button"
                   onClick={() => setIsLogoutModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-all cursor-pointer"
+                  className={`flex-1 py-2.5 rounded-xl border font-bold text-xs transition-all cursor-pointer ${
+                    isDarkMode
+                      ? "border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300"
+                      : "border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700"
+                  }`}
                 >
                   Hủy bỏ
                 </button>

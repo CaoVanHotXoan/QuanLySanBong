@@ -54,9 +54,9 @@ router.post('/loai-san', authMiddleware_1.verifyToken, datSanController.themLoai
 router.put('/loai-san/:id', authMiddleware_1.verifyToken, datSanController.suaLoaiSan);
 router.delete('/loai-san/:id', authMiddleware_1.verifyToken, datSanController.xoaLoaiSan);
 // Thêm, sửa, xóa sân bóng (San_Bong)
-router.post('/san-bong', datSanController.themSanBong);
-router.put('/san-bong/:id', datSanController.suaSanBong);
-router.delete('/san-bong/:id', datSanController.xoaSanBong);
+router.post('/san-bong', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.themSanBong);
+router.put('/san-bong/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.suaSanBong);
+router.delete('/san-bong/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.xoaSanBong);
 // Lấy danh sách khung giờ từ CSDL (Chỉnh sửa khung giờ hệ thống chỉ dành cho Admin)
 router.get('/khung-gio', datSanController.layDanhSachKhungGio);
 router.get('/khung-gio/all', datSanController.layTatCaKhungGioAdmin);
@@ -71,14 +71,20 @@ router.put('/khung-gio-gia/:id', datSanController.suaKhungGioGia);
 router.delete('/khung-gio-gia/:id', datSanController.xoaKhungGioGia);
 // Lấy & Quản lý tất cả đơn đặt sân & thanh toán (Admin Dashboard)
 router.get('/tat-ca-don', datSanController.layTatCaDonDat);
-router.post('/don-dat-thanh-toan', datSanController.themDonDatVaThanhToan);
-router.put('/don-dat-thanh-toan/:id', datSanController.suaDonDatVaThanhToan);
-router.delete('/don-dat-thanh-toan/:id', datSanController.xoaDonDatVaThanhToan);
+router.post('/don-dat-thanh-toan', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), datSanController.themDonDatVaThanhToan);
+router.put('/don-dat-thanh-toan/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), datSanController.suaDonDatVaThanhToan);
+router.delete('/don-dat-thanh-toan/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.xoaDonDatVaThanhToan);
 router.post('/pos/don-dat-thanh-toan', authMiddleware_1.verifyToken, datSanController.themDonDatVaThanhToan);
 router.put('/pos/don-dat-thanh-toan/:id', authMiddleware_1.verifyToken, datSanController.suaDonDatVaThanhToan);
 router.post('/vao-san/:id', datSanController.vaoSan);
 // Lấy lịch đặt sân theo ngày
 router.get('/lich-san', datSanController.layLichSan);
+// Quản lý khóa / mở khóa khung giờ theo ngày và sân (Chủ sân)
+router.get('/khoa-khung-gio', datSanController.layDanhSachKhoaKhungGio);
+router.get('/khoa-khung-gio-khoang', datSanController.layKhoaKhungGioTrongKhoang);
+router.post('/khoa-khung-gio', authMiddleware_1.verifyToken, datSanController.khoaKhungGio);
+router.post('/mo-khoa-khung-gio', authMiddleware_1.verifyToken, datSanController.moKhoaKhungGio);
+router.delete('/khoa-khung-gio', authMiddleware_1.verifyToken, datSanController.moKhoaKhungGio);
 // Tìm kiếm ngày và ca trống cho khách hàng
 router.get('/tim-ca-trong', datSanController.timKiemCaTrong);
 // Lấy lịch sử đặt sân của khách hàng (CSDL SQL Server)
@@ -99,9 +105,9 @@ router.post('/kiem-tra-doi-san', datSanController.kiemTraDoiSan);
 router.post('/xac-nhan-doi-san', datSanController.xacNhanDoiSan);
 // Quản lý Đổi Sân cho Admin (sp_LayDanhSachDoiSan, sp_ThemDoiSanAdmin, sp_SuaDoiSanAdmin, sp_XoaDoiSanAdmin)
 router.get('/doi-san/danh-sach', datSanController.layDanhSachDoiSan);
-router.post('/doi-san/admin', datSanController.themDoiSanAdmin);
-router.put('/doi-san/admin/:id', datSanController.suaDoiSanAdmin);
-router.delete('/doi-san/admin/:id', datSanController.xoaDoiSanAdmin);
+router.post('/doi-san/admin', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), datSanController.themDoiSanAdmin);
+router.put('/doi-san/admin/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), datSanController.suaDoiSanAdmin);
+router.delete('/doi-san/admin/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.xoaDoiSanAdmin);
 // Gia hạn thời gian sân đang đá & Chuyển sân đá tiếp & Bán lẻ dịch vụ
 router.post('/kiem-tra-gia-han', datSanController.kiemTraGiaHan);
 router.post('/xac-nhan-gia-han', authMiddleware_1.verifyToken, datSanController.xacNhanGiaHan);

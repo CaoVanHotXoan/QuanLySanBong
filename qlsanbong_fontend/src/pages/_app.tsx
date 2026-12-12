@@ -8,6 +8,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import SoccerLoader from "@/components/SoccerLoader";
+import SnowfallEffect from "@/components/SnowfallEffect";
+import SplashScreen from "@/components/SplashScreen";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "728248489856-rcv5fd5ejleg717dqcj1f0oevm3lvn5e.apps.googleusercontent.com";
 
@@ -75,7 +77,9 @@ export default function App({ Component, pageProps }: AppProps) {
 
   return (
     <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+      <SplashScreen />
       {isPageChanging && <SoccerLoader message="Đang chuyển trang & tải dữ liệu..." fullScreen={true} />}
+      <SnowfallEffect />
       <Component {...pageProps} />
     </GoogleOAuthProvider>
   );

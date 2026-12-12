@@ -24,8 +24,10 @@ import { ensureCloudinaryUrl, deleteFromCloudinary } from '../services/uploadSer
  */
 export const layDanhSachDichVu = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_chu_san } = req.query;
-        const cacheKey = `danh_sach_dich_vu_${ma_chu_san && Number(ma_chu_san) > 0 ? Number(ma_chu_san) : 'ALL'}`;
+        const { ma_chu_san, ma_co_so } = req.query;
+        const chuSanId = ma_chu_san && Number(ma_chu_san) > 0 ? Number(ma_chu_san) : null;
+        const coSoId = ma_co_so && Number(ma_co_so) > 0 ? Number(ma_co_so) : null;
+        const cacheKey = `danh_sach_dich_vu_${chuSanId ?? 'ALL'}_${coSoId ?? 'ALL'}`;
         const cached = memoryCache.get(cacheKey);
         if (cached) {
             return res.status(200).json({
@@ -35,8 +37,11 @@ export const layDanhSachDichVu = async (req: AuthRequest, res: Response) => {
         }
         const pool = await poolPromise;
         const request = pool.request();
-        if (ma_chu_san && Number(ma_chu_san) > 0) {
-            request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        if (chuSanId) {
+            request.input('ma_chu_san', sql.Int, chuSanId);
+        }
+        if (coSoId) {
+            request.input('ma_co_so', sql.Int, coSoId);
         }
         const result = await request.execute('sp_LayDanhSachDichVu');
 

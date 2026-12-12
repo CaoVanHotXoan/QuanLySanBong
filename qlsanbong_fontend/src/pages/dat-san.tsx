@@ -225,6 +225,7 @@ export default function DatSanPage() {
   const [onlyEmptySlots, setOnlyEmptySlots] = useState<boolean>(false);
   const [timeSlots, setTimeSlots] = useState<{ start: string; end: string; label: string }[]>(DEFAULT_HOURS);
   const [rawBookings, setRawBookings] = useState<any[]>([]);
+  const [lockedTimeSlots, setLockedTimeSlots] = useState<{ id: number; ma_san: number; gio_bat_dau: string; gio_ket_thuc: string; ly_do?: string | null }[]>([]);
   const [lockedSlots, setLockedSlots] = useState<string[]>([]);
   const [myLockedSlotIds, setMyLockedSlotIds] = useState<string[]>([]);
 
@@ -248,6 +249,14 @@ export default function DatSanPage() {
     return `${d}/${m}/${y}`;
   };
   const [bookingMode, setBookingMode] = useState<'DAILY' | 'MONTHLY'>('DAILY');
+  const [monthlyLockedSlots, setMonthlyLockedSlots] = useState<{
+    id: number;
+    ma_san: number;
+    ngay_khoa: string;
+    gio_bat_dau: string;
+    gio_ket_thuc: string;
+    ly_do?: string | null;
+  }[]>([]);
   const [monthlyForm, setMonthlyForm] = useState(() => {
     const start = toLocalDateISO();
     return {
@@ -283,16 +292,23 @@ export default function DatSanPage() {
 
   useEffect(() => {
     if (!isMobileDetailModalOpen || typeof window === 'undefined') return;
-    const isMobile = window.innerWidth < 768;
-    if (!isMobile) return;
     const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const syncBodyScrollLock = () => {
+      if (window.innerWidth < 768) {
+        document.body.style.overflow = 'hidden';
+      } else {
+        document.body.style.overflow = prevOverflow;
+      }
+    };
+    syncBodyScrollLock();
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isCheckoutOpen) setIsMobileDetailModalOpen(false);
     };
+    window.addEventListener('resize', syncBodyScrollLock);
     document.addEventListener('keydown', handleEsc);
     return () => {
       document.body.style.overflow = prevOverflow;
+      window.removeEventListener('resize', syncBodyScrollLock);
       document.removeEventListener('keydown', handleEsc);
     };
   }, [isMobileDetailModalOpen, isCheckoutOpen]);
@@ -630,10 +646,19 @@ export default function DatSanPage() {
   // Tải lịch đặt sân theo ngày
   const fetchLichSan = useCallback(async (ngay: string) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/dat-san/lich-san?ngay_da=${ngay}`);
+      const [res, lockRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/dat-san/lich-san?ngay_da=${ngay}`),
+        fetch(`${API_BASE_URL}/dat-san/khoa-khung-gio?ngay_khoa=${ngay}`)
+      ]);
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setRawBookings(json.data);
+      }
+      const lockJson = await lockRes.json();
+      if (lockJson.success && Array.isArray(lockJson.data)) {
+        setLockedTimeSlots(lockJson.data);
+      } else {
+        setLockedTimeSlots([]);
       }
     } catch (e) {
       console.error('Lỗi tải lịch sân:', e);
@@ -692,6 +717,26 @@ export default function DatSanPage() {
     fetchLichSan(selectedDate);
   }, [selectedDate, fetchLichSan]);
 
+  // Tải danh sách khung giờ đã bị chủ sân khóa trong khoảng ngày đặt theo tháng
+  useEffect(() => {
+    if (bookingMode !== 'MONTHLY' || !selectedCoSo?.id || !monthlyForm.tu_ngay || !monthlyForm.den_ngay) return;
+    let active = true;
+    fetch(`${API_BASE_URL}/dat-san/khoa-khung-gio-khoang?tu_ngay=${monthlyForm.tu_ngay}&den_ngay=${monthlyForm.den_ngay}&ma_co_so=${selectedCoSo.id}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!active) return;
+        if (json?.success && Array.isArray(json.data)) {
+          setMonthlyLockedSlots(json.data);
+        } else {
+          setMonthlyLockedSlots([]);
+        }
+      })
+      .catch(() => {
+        if (active) setMonthlyLockedSlots([]);
+      });
+    return () => { active = false; };
+  }, [bookingMode, selectedCoSo?.id, monthlyForm.tu_ngay, monthlyForm.den_ngay]);
+
   // Giờ mở cửa / đóng cửa của cơ sở (do Chủ sân quản lý trong Dashboard)
   const facilityOpenMin = useMemo(
     () => timeToMinutes(selectedCoSo?.gio_mo_cua || '06:00', 360),
@@ -741,6 +786,10 @@ export default function DatSanPage() {
     if (sanTrangThai && sanTrangThai !== 'SAN_SANG') return 'LOCKED_PITCH';
     if (timeToMinutes(slotStart, 0) < facilityOpenMin || timeToMinutes(slotEnd, 9999) > facilityCloseMin) return 'CLOSED';
     if (isSlotPast(slotStart)) return 'PAST';
+    const isOwnerLocked = lockedTimeSlots.some(
+      (k) => Number(k.ma_san) === Number(sanId) && isTimeOverlapping(slotStart, slotEnd, k.gio_bat_dau, k.gio_ket_thuc)
+    );
+    if (isOwnerLocked) return 'LOCKED_PITCH';
     const booked = rawBookings.some((b) => {
       if (b.ma_san !== sanId) return false;
       const valid = ['DA_THANH_TOAN', 'DA_COC', 'DANG_DA', 'DA_CHOT', 'Da Thanh Toan', 'DA_DAT'];
@@ -755,7 +804,7 @@ export default function DatSanPage() {
     if (cart.some((c) => c.holdSlotKeys.includes(lockKey))) return 'SELECTED';
     if (lockedSlots.includes(lockKey) && !myLockedSlotIds.includes(lockKey)) return 'LOCKED_OTHER';
     return 'AVAILABLE';
-  }, [facilityOpenMin, facilityCloseMin, isSlotPast, rawBookings, selectedDate, cart, lockedSlots, myLockedSlotIds]);
+  }, [facilityOpenMin, facilityCloseMin, isSlotPast, lockedTimeSlots, rawBookings, selectedDate, cart, lockedSlots, myLockedSlotIds]);
 
   const visibleTimeSlots = useMemo(() => {
     if (!onlyEmptySlots) return facilityTimeSlots;
@@ -767,11 +816,78 @@ export default function DatSanPage() {
     );
   }, [facilityTimeSlots, onlyEmptySlots, visibleCourts, getSlotStatus]);
 
+  const minutesToTimeStr = (mins: number) => {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  };
+
+  const isMonthlyRangeLocked = useCallback((startStr: string, endStr: string) => {
+    if (!startStr || !endStr || monthlyLockedSlots.length === 0) return false;
+    const selectedCourts = monthlyForm.ma_san_list;
+    const selectedWeekdays = monthlyForm.weekdays;
+    if (selectedCourts.length === 0) return false;
+    const dayMap = ['CN', '2', '3', '4', '5', '6', '7'];
+    return monthlyLockedSlots.some((k) => {
+      if (!selectedCourts.includes(String(k.ma_san))) return false;
+      if (k.ngay_khoa) {
+        if (selectedWeekdays.length === 0) return false;
+        const d = new Date(`${String(k.ngay_khoa).slice(0, 10)}T00:00:00`);
+        const code = dayMap[d.getDay()];
+        if (!selectedWeekdays.includes(code)) return false;
+      }
+      return isTimeOverlapping(startStr, endStr, k.gio_bat_dau, k.gio_ket_thuc);
+    });
+  }, [monthlyLockedSlots, monthlyForm.ma_san_list, monthlyForm.weekdays]);
+
+  // Tự động xóa giờ bắt đầu/kết thúc cố định nếu rơi vào khung giờ đã khóa hoặc ngoài giờ hoạt động
+  useEffect(() => {
+    if (bookingMode !== 'MONTHLY' || !monthlyForm.gio_bat_dau) return;
+    const startMin = timeToMinutes(monthlyForm.gio_bat_dau, -1);
+    const minEndStr = minutesToTimeStr(startMin + 60);
+    if (startMin < facilityOpenMin || startMin + 60 > facilityCloseMin || isMonthlyRangeLocked(monthlyForm.gio_bat_dau, minEndStr)) {
+      setMonthlyForm((prev) => ({ ...prev, gio_bat_dau: '', gio_ket_thuc: '' }));
+      return;
+    }
+    if (monthlyForm.gio_ket_thuc) {
+      const endMin = timeToMinutes(monthlyForm.gio_ket_thuc, -1);
+      if (endMin > facilityCloseMin || isMonthlyRangeLocked(monthlyForm.gio_bat_dau, monthlyForm.gio_ket_thuc)) {
+        setMonthlyForm((prev) => ({ ...prev, gio_ket_thuc: '' }));
+      }
+    }
+  }, [bookingMode, monthlyForm.gio_bat_dau, monthlyForm.gio_ket_thuc, facilityOpenMin, facilityCloseMin, isMonthlyRangeLocked]);
+
   const redirectToLoginForBooking = () => {
     showToast('info', 'Vui lòng đăng nhập tài khoản để thực hiện đặt sân!');
     setTimeout(() => {
       router.push(`/?login=true`);
     }, 650);
+  };
+
+  const isAuthExpiredResponse = (status: number, message?: string) => {
+    if (status === 401) return true;
+    if (status === 403) {
+      const msg = String(message || '').toLowerCase();
+      return msg.includes('token') || msg.includes('hết hạn') || msg.includes('đăng nhập');
+    }
+    return false;
+  };
+
+  const handleExpiredSession = () => {
+    try {
+      localStorage.removeItem('auth_user');
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('token');
+      localStorage.removeItem('soccer_current_user');
+      window.dispatchEvent(new Event('app:logout'));
+    } catch (_e) {}
+    setCurrentUser(null);
+    setIsCheckoutOpen(false);
+    setMonthlyQrModal({ isOpen: false, isCreating: false, isChecking: false, isPaid: false, data: null, error: '' });
+    showToast('error', 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!');
+    setTimeout(() => {
+      router.push('/?login=true');
+    }, 900);
   };
 
   const handleToggleSlot = (san: SanConItem, slot: { start: string; end: string }) => {
@@ -814,6 +930,14 @@ export default function DatSanPage() {
       socketRef.current?.emit('unlock_all');
       if (remainingKeys.length > 0) socketRef.current?.emit('lock_slots', remainingKeys);
       setMyLockedSlotIds(remainingKeys);
+      return;
+    }
+
+    const sameCourtSameDay = cart.find(
+      (c) => Number(c.san.id) === Number(san.id) && c.ngay_da === selectedDate
+    );
+    if (sameCourtSameDay) {
+      showToast('info', `Bạn đã chọn ${san.ten_san} trong ngày ${formatDateDMY(selectedDate)} rồi! Bạn có thể chọn sân khác cùng cơ sở hoặc đổi sang ngày khác.`);
       return;
     }
 
@@ -986,6 +1110,10 @@ export default function DatSanPage() {
         })
       });
       const data = await res.json();
+      if (isAuthExpiredResponse(res.status, data?.message)) {
+        handleExpiredSession();
+        return;
+      }
       if (!res.ok || !data.success || !data.data) {
         showToast('error', data.message || 'Không thể khởi tạo mã thanh toán VietQR.');
         return;
@@ -1047,9 +1175,6 @@ export default function DatSanPage() {
     const nextIso = toLocalDateISO(d);
     if (nextIso < today) return;
     setSelectedDate(nextIso);
-    setCart([]);
-    socketRef.current?.emit('unlock_all');
-    setMyLockedSlotIds([]);
   };
 
   const isSelectedOnline = Boolean(selectedCoSo && (selectedCoSo.da_lien_ket || selectedCoSo.ma_chu_san) && childCourts.length > 0);
@@ -1662,7 +1787,10 @@ export default function DatSanPage() {
               </div>
 
               {/* Nội dung đặt sân trực tiếp HOẶC nút liên hệ / chủ sân */}
-              {isSelectedOnline ? (
+              {isSelectedOnline ? (() => {
+                const isMonthlyEnabled = Number((selectedCoSo as any)?.cho_phep_dat_lich_co_dinh ?? 1) === 1;
+                const effectiveBookingMode = isMonthlyEnabled ? bookingMode : 'DAILY';
+                return (
                 <div className="p-3 sm:p-5 md:p-7 space-y-3 md:space-y-5">
                   {/* Nút chuyển chế độ Đặt theo ngày / Đặt theo tháng */}
                   <div className="inline-flex rounded-xl border p-1 gap-1 bg-slate-500/10 border-slate-500/20">
@@ -1670,32 +1798,34 @@ export default function DatSanPage() {
                       type="button"
                       onClick={() => setBookingMode('DAILY')}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                        bookingMode === 'DAILY'
+                        effectiveBookingMode === 'DAILY'
                           ? 'bg-emerald-600 text-white shadow'
                           : isDarkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-white'
                       }`}
                     >
                       Đặt theo ngày (Lẻ)
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBookingMode('MONTHLY');
-                        if (monthlyForm.ma_san_list.length === 0 && childCourts.length > 0) {
-                          setMonthlyForm((p) => ({ ...p, ma_san_list: [String(childCourts[0].id)] }));
-                        }
-                      }}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                        bookingMode === 'MONTHLY'
-                          ? 'bg-indigo-600 text-white shadow'
-                          : isDarkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-white'
-                      }`}
-                    >
-                      Đặt theo tháng (Cố định)
-                    </button>
+                    {isMonthlyEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBookingMode('MONTHLY');
+                          if (monthlyForm.ma_san_list.length === 0 && childCourts.length > 0) {
+                            setMonthlyForm((p) => ({ ...p, ma_san_list: [String(childCourts[0].id)] }));
+                          }
+                        }}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                          effectiveBookingMode === 'MONTHLY'
+                            ? 'bg-indigo-600 text-white shadow'
+                            : isDarkMode ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-600 hover:bg-white'
+                        }`}
+                      >
+                        Đặt theo tháng (Cố định)
+                      </button>
+                    )}
                   </div>
 
-                  {bookingMode === 'DAILY' ? (
+                  {effectiveBookingMode === 'DAILY' ? (
                   <>
                   {/* Thanh điều khiển ngày & lọc sân con (kiểu layout đặt sân chuẩn) */}
                   <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-3">
@@ -1778,7 +1908,7 @@ export default function DatSanPage() {
                       <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-indigo-600 inline-block" /> Trống</span>
                       <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-rose-600 inline-block" /> Đã đặt</span>
                       <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-amber-500 inline-block" /> Đang giữ (2h)</span>
-                      <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-500 inline-block" /> Đang chọn</span>
+                      <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-green-500 inline-block" /> Đang chọn</span>
                       <span className="flex items-center gap-1"><span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-slate-500 inline-block" /> Khóa sân</span>
                     </div>
                     <div className="text-emerald-400 font-black">
@@ -1786,24 +1916,23 @@ export default function DatSanPage() {
                     </div>
                   </div>
 
-                  {/* Ma trận Lịch Giờ */}
-                  <div className={`rounded-2xl border overflow-x-auto ${
+                  {/* Ma trận Lịch Giờ: Mobile giữ nguyên (cột sân), Tablet/PC xoay ngang (sân cột đứng, giờ hàng ngang, ô vuông) */}
+                  <div className={`md:hidden rounded-2xl border overflow-x-auto ${
                     isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-white'
                   }`}>
-                    <table className="w-full md:min-w-[640px] text-center border-collapse">
+                    <table className="w-full text-center border-collapse">
                       <thead>
                         <tr className={`border-b ${isDarkMode ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-slate-50'}`}>
-                          <th className="hidden md:table-cell p-3 text-[11px] font-black text-slate-400 w-24 sticky left-0 z-10 bg-inherit">GMT+7</th>
                           {visibleCourts.map((san) => (
-                            <th key={san.id} className="p-2 sm:p-3 min-w-[115px] sm:min-w-[140px]">
-                              <div className="text-xs sm:text-sm font-black flex items-center justify-center gap-1">
+                            <th key={san.id} className="p-2 min-w-[115px]">
+                              <div className="text-xs font-black flex items-center justify-center gap-1">
                                 <span>{getSportIcon(san.ten_loai)}</span>
                                 <span className="truncate">{san.ten_san}</span>
                                 {san.trang_thai !== 'SAN_SANG' && (
                                   <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] shrink-0">🔒 Khóa</span>
                                 )}
                               </div>
-                              <div className="text-[10px] sm:text-[11px] font-bold text-slate-400 mt-0.5 whitespace-nowrap">
+                              <div className="text-[10px] font-bold text-slate-400 mt-0.5 whitespace-nowrap">
                                 {san.ten_loai} • {Number((san.don_gia_phut || 5000) * 60).toLocaleString('vi-VN')} đ/h
                               </div>
                             </th>
@@ -1813,22 +1942,17 @@ export default function DatSanPage() {
                       <tbody className="divide-y divide-slate-800/20">
                         {onlyEmptySlots && visibleTimeSlots.length === 0 ? (
                           <tr>
-                            <td colSpan={visibleCourts.length + 1} className="p-6 text-center text-xs font-semibold text-slate-400">
+                            <td colSpan={visibleCourts.length} className="p-6 text-center text-xs font-semibold text-slate-400">
                               Không còn ca trống trong khung giờ đang hiển thị.
                             </td>
                           </tr>
                         ) : visibleTimeSlots.map((slot) => (
                           <tr key={slot.start} className="hover:bg-slate-500/5">
-                            <td className={`hidden md:table-cell p-2.5 text-xs font-black sticky left-0 z-10 ${
-                              isDarkMode ? 'bg-slate-950 text-blue-400' : 'bg-white text-blue-600'
-                            }`}>
-                              {slot.label} <span className="text-[10px] font-normal text-slate-400">{slot.start}</span>
-                            </td>
                             {visibleCourts.map((san) => {
                               const st = getSlotStatus(san.id, slot.start, slot.end, san.trang_thai);
                               const cls =
                                 st === 'SELECTED'
-                                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 ring-2 ring-emerald-300'
+                                  ? 'bg-green-500 hover:bg-green-400 text-white ring-2 ring-green-300 shadow-md shadow-green-500/30'
                                   : st === 'LOCKED_PITCH'
                                     ? 'bg-slate-700/70 text-slate-400 cursor-not-allowed'
                                     : st === 'BOOKED'
@@ -1852,12 +1976,106 @@ export default function DatSanPage() {
                                         : slot.label;
 
                               return (
-                                <td key={san.id} className="p-1 sm:p-1.5">
+                                <td key={san.id} className="p-1">
                                   <button
                                     type="button"
                                     disabled={st === 'LOCKED_PITCH' || st === 'BOOKED' || st === 'PAST' || st === 'CLOSED' || st === 'LOCKED_OTHER'}
                                     onClick={() => handleToggleSlot(san, slot)}
-                                    className={`w-full py-1.5 sm:py-2 px-2 sm:px-3 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap transition-all ${cls}`}
+                                    className={`w-full py-1.5 px-2 rounded-full text-[11px] font-black whitespace-nowrap transition-all ${cls}`}
+                                  >
+                                    {label}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Tablet & PC: Tên sân cột đứng bên trái, thời gian cột ngang bên trên, ô vuông từng khung giờ */}
+                  <div className={`hidden md:block rounded-2xl border overflow-x-auto ${
+                    isDarkMode ? 'border-slate-800 bg-slate-950/60' : 'border-slate-200 bg-white'
+                  }`}>
+                    <table className="w-full text-center border-collapse">
+                      <thead>
+                        <tr className={`border-b ${isDarkMode ? 'border-slate-800 bg-slate-900/80' : 'border-slate-200 bg-slate-50'}`}>
+                          <th className={`p-3 text-left text-xs font-black min-w-[190px] sticky left-0 z-20 border-r ${
+                            isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'
+                          }`}>
+                            Sân / Giờ (GMT+7)
+                          </th>
+                          {visibleTimeSlots.map((slot) => (
+                            <th key={slot.start} className="px-1.5 py-2.5 min-w-[68px]">
+                              <div className={`text-xs font-black ${isDarkMode ? 'text-blue-400' : 'text-blue-600'}`}>
+                                {slot.label}
+                              </div>
+                              <div className="text-[10px] font-semibold text-slate-400">
+                                {slot.start}
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/20">
+                        {onlyEmptySlots && visibleTimeSlots.length === 0 ? (
+                          <tr>
+                            <td colSpan={2} className="p-6 text-center text-xs font-semibold text-slate-400">
+                              Không còn ca trống trong khung giờ đang hiển thị.
+                            </td>
+                          </tr>
+                        ) : visibleCourts.map((san) => (
+                          <tr key={san.id} className="hover:bg-slate-500/5">
+                            <td className={`p-3 text-left sticky left-0 z-10 border-r ${
+                              isDarkMode ? 'bg-slate-950 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
+                            }`}>
+                              <div className="text-xs sm:text-sm font-black flex items-center gap-1.5">
+                                <span>{getSportIcon(san.ten_loai)}</span>
+                                <span className="truncate max-w-[130px]">{san.ten_san}</span>
+                                {san.trang_thai !== 'SAN_SANG' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] shrink-0">🔒 Khóa</span>
+                                )}
+                              </div>
+                              <div className="text-[11px] font-bold text-slate-400 mt-0.5 whitespace-nowrap">
+                                {san.ten_loai} • {Number((san.don_gia_phut || 5000) * 60).toLocaleString('vi-VN')} đ/h
+                              </div>
+                            </td>
+                            {visibleTimeSlots.map((slot) => {
+                              const st = getSlotStatus(san.id, slot.start, slot.end, san.trang_thai);
+                              const cls =
+                                st === 'SELECTED'
+                                  ? 'bg-green-500 hover:bg-green-400 text-white ring-2 ring-green-300 shadow-md shadow-green-500/30'
+                                  : st === 'LOCKED_PITCH'
+                                    ? 'bg-slate-700/70 text-slate-400 cursor-not-allowed'
+                                    : st === 'BOOKED'
+                                      ? 'bg-rose-600/80 text-white cursor-not-allowed opacity-85'
+                                      : st === 'LOCKED_OTHER'
+                                        ? 'bg-amber-500/80 text-slate-950 cursor-not-allowed'
+                                        : st === 'PAST' || st === 'CLOSED'
+                                          ? isDarkMode
+                                            ? 'bg-slate-800/70 text-slate-500 cursor-not-allowed'
+                                            : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                          : 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shadow-sm';
+                              const label =
+                                st === 'SELECTED'
+                                  ? `✓ ${slot.label}`
+                                  : st === 'LOCKED_PITCH'
+                                    ? '🔒'
+                                    : st === 'BOOKED'
+                                      ? 'Đã đặt'
+                                      : st === 'LOCKED_OTHER'
+                                        ? 'Giữ'
+                                        : slot.label;
+
+                              return (
+                                <td key={slot.start} className="p-1.5">
+                                  <button
+                                    type="button"
+                                    title={`${san.ten_san} • ${slot.start}–${slot.end}`}
+                                    disabled={st === 'LOCKED_PITCH' || st === 'BOOKED' || st === 'PAST' || st === 'CLOSED' || st === 'LOCKED_OTHER'}
+                                    onClick={() => handleToggleSlot(san, slot)}
+                                    className={`w-14 h-12 mx-auto rounded-xl text-[11px] font-black flex items-center justify-center leading-tight transition-all ${cls}`}
                                   >
                                     {label}
                                   </button>
@@ -2016,6 +2234,10 @@ export default function DatSanPage() {
                           })
                         });
                         const json = await res.json();
+                        if (isAuthExpiredResponse(res.status, json?.message)) {
+                          handleExpiredSession();
+                          return;
+                        }
                         if (!res.ok || !json.success) throw new Error(json.message || 'Không thể tạo mã thanh toán.');
                         const rawValidCourtDates: Array<{ ma_san: number; dates: string[] }> = Array.isArray(json.data?.valid_court_dates) && json.data.valid_court_dates.length > 0
                           ? json.data.valid_court_dates
@@ -2214,42 +2436,110 @@ export default function DatSanPage() {
 
                           <div>
                             <label className="block font-bold mb-1.5">4. Khung giờ cố định *</label>
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-2">
                               <select
                                 value={monthlyForm.gio_bat_dau}
                                 onChange={(e) => {
                                   const newStart = e.target.value;
-                                  const keepEnd = newStart && monthlyForm.gio_ket_thuc && toMinutes(monthlyForm.gio_ket_thuc) > toMinutes(newStart)
-                                    ? monthlyForm.gio_ket_thuc
-                                    : '';
-                                  setMonthlyForm({ ...monthlyForm, gio_bat_dau: newStart, gio_ket_thuc: keepEnd });
+                                  if (!newStart) {
+                                    setMonthlyForm({ ...monthlyForm, gio_bat_dau: '', gio_ket_thuc: '' });
+                                    resetMonthlyPreview();
+                                    return;
+                                  }
+                                  const prevDiff =
+                                    monthlyForm.gio_bat_dau && monthlyForm.gio_ket_thuc
+                                      ? toMinutes(monthlyForm.gio_ket_thuc) - toMinutes(monthlyForm.gio_bat_dau)
+                                      : 0;
+                                  const startMin = toMinutes(newStart);
+                                  const closeMin = facilityCloseMin;
+                                  const candidateDurations = [60, 90, 120];
+                                  let nextEnd = '';
+                                  if ([60, 90, 120].includes(prevDiff)) {
+                                    const candMin = startMin + prevDiff;
+                                    const candStr = minutesToTimeStr(candMin);
+                                    if (candMin <= closeMin && !isMonthlyRangeLocked(newStart, candStr)) {
+                                      nextEnd = candStr;
+                                    }
+                                  }
+                                  if (!nextEnd) {
+                                    for (const dMins of candidateDurations) {
+                                      const candMin = startMin + dMins;
+                                      const candStr = minutesToTimeStr(candMin);
+                                      if (candMin <= closeMin && !isMonthlyRangeLocked(newStart, candStr)) {
+                                        nextEnd = candStr;
+                                        break;
+                                      }
+                                    }
+                                  }
+                                  setMonthlyForm({ ...monthlyForm, gio_bat_dau: newStart, gio_ket_thuc: nextEnd });
                                   resetMonthlyPreview();
                                 }}
-                                className={`px-3 py-2 rounded-xl border font-bold outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                                className={`w-full px-3 py-2 rounded-xl border font-bold outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
                               >
-                                <option value="">-- Giờ bắt đầu --</option>
-                                {timeSlots.map((t) => (
-                                  <option key={t.start} value={t.start}>{t.start}</option>
-                                ))}
+                                <option value="">-- Chọn giờ bắt đầu --</option>
+                                {facilityTimeSlots
+                                  .filter((t) => toMinutes(t.start) + 60 <= facilityCloseMin)
+                                  .map((t) => {
+                                    const minEndStr = minutesToTimeStr(toMinutes(t.start) + 60);
+                                    const locked = isMonthlyRangeLocked(t.start, minEndStr);
+                                    return (
+                                      <option key={t.start} value={t.start} disabled={locked}>
+                                        {locked ? `🔒 ${t.start} (Đã khóa)` : t.start}
+                                      </option>
+                                    );
+                                  })}
                               </select>
-                              <select
-                                value={monthlyForm.gio_ket_thuc}
-                                disabled={!monthlyForm.gio_bat_dau}
-                                onChange={(e) => {
-                                  setMonthlyForm({ ...monthlyForm, gio_ket_thuc: e.target.value });
-                                  resetMonthlyPreview();
-                                }}
-                                className={`px-3 py-2 rounded-xl border font-bold outline-none disabled:opacity-50 disabled:cursor-not-allowed ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
-                              >
-                                <option value="">
-                                  {monthlyForm.gio_bat_dau ? '-- Giờ kết thúc --' : 'Chọn giờ bắt đầu trước'}
-                                </option>
-                                {timeSlots
-                                  .filter((t) => monthlyForm.gio_bat_dau && toMinutes(t.end) > toMinutes(monthlyForm.gio_bat_dau))
-                                  .map((t) => (
-                                    <option key={t.end} value={t.end}>{t.end}</option>
-                                  ))}
-                              </select>
+
+                              {monthlyForm.gio_bat_dau ? (() => {
+                                const startMin = toMinutes(monthlyForm.gio_bat_dau);
+                                const closeMin = facilityCloseMin;
+                                const currentDiff = monthlyForm.gio_ket_thuc ? toMinutes(monthlyForm.gio_ket_thuc) - startMin : 0;
+                                const durations = [
+                                  { mins: 60, label: '1h' },
+                                  { mins: 90, label: '1h30' },
+                                  { mins: 120, label: '2h' }
+                                ];
+                                return (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[11px] font-bold text-slate-400">Thời gian sử dụng:</span>
+                                    {durations.map((d) => {
+                                      const endMin = startMin + d.mins;
+                                      const endStr = minutesToTimeStr(endMin);
+                                      const exceedsClose = endMin > closeMin;
+                                      const slotLocked = isMonthlyRangeLocked(monthlyForm.gio_bat_dau, endStr);
+                                      const disabled = exceedsClose || slotLocked;
+                                      const active = currentDiff === d.mins;
+                                      return (
+                                        <button
+                                          key={d.mins}
+                                          type="button"
+                                          disabled={disabled}
+                                          onClick={() => {
+                                            setMonthlyForm({ ...monthlyForm, gio_ket_thuc: endStr });
+                                            resetMonthlyPreview();
+                                          }}
+                                          className={`px-3 py-1.5 rounded-xl border font-black text-xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                            active
+                                              ? 'border-indigo-500 bg-indigo-600 text-white shadow'
+                                              : isDarkMode ? 'border-slate-700 bg-slate-950 text-slate-300 hover:border-indigo-500/60' : 'border-slate-300 bg-slate-50 text-slate-700 hover:border-indigo-400'
+                                          }`}
+                                        >
+                                          {d.label}{' '}
+                                          {slotLocked && !exceedsClose ? (
+                                            <span className="opacity-80 font-normal">(🔒 Khóa)</span>
+                                          ) : !exceedsClose ? (
+                                            <span className="opacity-75 font-normal">({endStr})</span>
+                                          ) : null}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              })() : (
+                                <div className="text-[11px] text-slate-400 italic">
+                                  Chọn giờ bắt đầu trước để chọn thời gian sử dụng (1h / 1h30 / 2h)
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -2363,7 +2653,8 @@ export default function DatSanPage() {
                     );
                   })()}
                 </div>
-              ) : (
+                );
+              })() : (
                 <div className="p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4">
                   <div className="text-xs sm:text-sm text-slate-400 max-w-xl">
                     Cơ sở này chưa kích hoạt lịch đặt sân trực tuyến tự động. Bạn có thể gửi yêu cầu để đội ngũ Sport247 đặt hộ miễn phí, hoặc xác nhận quyền sở hữu nếu bạn là chủ sân.

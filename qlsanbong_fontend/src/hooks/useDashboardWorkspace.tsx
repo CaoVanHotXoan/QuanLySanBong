@@ -221,7 +221,7 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
   const [fixedScheduleModal, setFixedScheduleModal] = useState<{
     isOpen: boolean;
     data: {
-      ma_nguoi_dung?: number | '';
+      ma_nguoi_dung?: number | '' | 'NEW';
       ma_san: number | '';
       ten_doi_bong: string;
       so_dien_thoai: string;
@@ -5086,10 +5086,19 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
       ghi_chu
     } = fixedScheduleModal.data;
 
-    const customerName = (ten_doi_bong || '').trim() || userList.find((u) => u.id === Number(ma_nguoi_dung))?.ho_ten || 'Khách cố định';
+    const isCreatingNewCustomer = String(ma_nguoi_dung) === 'NEW';
+    const customerListSource = portalMode === 'CHU_SAN' ? chuSanCustomers : userList;
+    const matchedCustomer = customerListSource.find((u: any) => Number(u.id) === Number(ma_nguoi_dung))
+      || (currentAdminUser && Number(currentAdminUser.id) === Number(ma_nguoi_dung) ? currentAdminUser : null);
+    const customerName = (ten_doi_bong || '').trim() || matchedCustomer?.ho_ten || 'Khách cố định';
 
-    if (!ma_san || !ma_nguoi_dung || !so_dien_thoai.trim() || cac_thu_trong_tuan.length === 0 || !tu_ngay || !den_ngay) {
-      setToastMessage({ type: 'error', message: '⚠️ Vui lòng chọn khách hàng và điền đầy đủ các thông tin bắt buộc!' });
+    if (!ma_san || !ma_nguoi_dung || (isCreatingNewCustomer && !(ten_doi_bong || '').trim()) || !so_dien_thoai.trim() || cac_thu_trong_tuan.length === 0 || !tu_ngay || !den_ngay) {
+      setToastMessage({
+        type: 'error',
+        message: isCreatingNewCustomer
+          ? '⚠️ Vui lòng nhập Tên khách hàng / Đội bóng và Số điện thoại!'
+          : '⚠️ Vui lòng chọn khách hàng và điền đầy đủ các thông tin bắt buộc!'
+      });
       return;
     }
 
@@ -5098,7 +5107,8 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-          ma_nguoi_dung: Number(ma_nguoi_dung),
+          ma_nguoi_dung: isCreatingNewCustomer ? null : Number(ma_nguoi_dung),
+          tao_khach_moi: isCreatingNewCustomer,
           ma_san: Number(ma_san),
           ten_doi_bong: customerName,
           so_dien_thoai: so_dien_thoai.trim(),
@@ -6112,9 +6122,48 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     ? true
     : (!activeOwnerPkgExpired && !activeOwnerLostPkg && (activeOwnerMaxCourts === null || courtList.length < activeOwnerMaxCourts));
 
+  const [isTogglingFixedBooking, setIsTogglingFixedBooking] = useState(false);
 
+  const handleToggleFixedBooking = async (coSoId: number, enabled: boolean) => {
+    if (!coSoId || isTogglingFixedBooking) return;
+    setIsTogglingFixedBooking(true);
+    try {
+      const res = await fetch(`${API_BASE}/co-so/${coSoId}/lich-co-dinh`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ cho_phep_dat_lich_co_dinh: enabled ? 1 : 0 }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || 'Không thể cập nhật trạng thái đặt lịch cố định');
+      }
+      const nextVal = enabled ? 1 : 0;
+      setOwnerCoSoList((prev) =>
+        prev.map((c) => (Number(c.id) === Number(coSoId) ? { ...c, cho_phep_dat_lich_co_dinh: nextVal } : c))
+      );
+      setCoSoEditForm((prev: any) =>
+        prev && Number(prev.id) === Number(coSoId) ? { ...prev, cho_phep_dat_lich_co_dinh: nextVal } : prev
+      );
+      setAdminFacilityLocations((prev) =>
+        prev.map((c) => (Number(c.id) === Number(coSoId) ? { ...c, cho_phep_dat_lich_co_dinh: nextVal } : c))
+      );
+      setToastMessage({
+        type: 'success',
+        message: json?.message || (enabled ? 'Đã bật đặt sân lịch cố định!' : 'Đã tắt đặt sân lịch cố định!'),
+      });
+    } catch (err: any) {
+      setToastMessage({
+        type: 'error',
+        message: err?.message || 'Lỗi khi cập nhật chức năng đặt lịch cố định',
+      });
+    } finally {
+      setIsTogglingFixedBooking(false);
+    }
+  };
 
   return {
+    isTogglingFixedBooking,
+    handleToggleFixedBooking,
     isDarkMode,
     setIsDarkMode,
     toggleTheme,

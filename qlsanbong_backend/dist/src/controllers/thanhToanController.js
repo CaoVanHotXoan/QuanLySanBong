@@ -790,10 +790,10 @@ const xuLyWebhookPayOS = async (req, res) => {
         let webhookData = req.body;
         try {
             if (clientToVerify.webhooks && typeof clientToVerify.webhooks.verify === 'function') {
-                webhookData = clientToVerify.webhooks.verify(req.body);
+                webhookData = await clientToVerify.webhooks.verify(req.body);
             }
             else if (typeof clientToVerify.verifyPaymentWebhookData === 'function') {
-                webhookData = clientToVerify.verifyPaymentWebhookData(req.body);
+                webhookData = await clientToVerify.verifyPaymentWebhookData(req.body);
             }
         }
         catch (verifyErr) {
@@ -1530,7 +1530,8 @@ const taoYeuCauRutTien = async (req, res) => {
         const pool = await db_1.poolPromise;
         const dbReq = pool.request()
             .input('ma_chu_san', db_1.sql.Int, maChuSan)
-            .input('ghi_chu_chu_san', db_1.sql.NVarChar(255), ghi_chu_chu_san ? String(ghi_chu_chu_san).trim() : null);
+            .input('ghi_chu_chu_san', db_1.sql.NVarChar(255), ghi_chu_chu_san ? String(ghi_chu_chu_san).trim() : null)
+            .input('la_admin', db_1.sql.Bit, isAdminUser(req.user) ? 1 : 0);
         if (ma_co_so)
             dbReq.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
         const result = await dbReq.execute('dbo.sp_TaoYeuCauRutTien');

@@ -36,12 +36,44 @@ const coSoRoutes_1 = __importDefault(require("./src/routes/coSoRoutes"));
 const reminderService_1 = require("./src/services/reminderService");
 const app = (0, express_1.default)();
 const PORT = process.env.PORT || 5000;
-// Cấu hình Middleware
-app.use((0, cors_1.default)());
+// Ẩn thông tin framework và thêm các HTTP Security Headers
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+    if (process.env.NODE_ENV === 'production') {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+});
+// Cấu hình CORS chỉ cho phép các origin hợp lệ (vẫn cho phép server-to-server không có Origin như PayOS webhook)
+const allowedOrigins = new Set([
+    process.env.FRONTEND_URL,
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'https://sport247.vn',
+    'https://www.sport247.vn'
+]
+    .filter(Boolean)
+    .map((u) => String(u).replace(/\/+$/, '')));
+app.use((0, cors_1.default)({
+    origin: (origin, callback) => {
+        if (!origin)
+            return callback(null, true);
+        const cleanOrigin = origin.replace(/\/+$/, '');
+        if (allowedOrigins.has(cleanOrigin) || cleanOrigin.endsWith('.vercel.app')) {
+            return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} không được phép truy cập API`));
+    },
+    credentials: true
+}));
 app.use((0, compression_1.default)()); // Nén toàn bộ dữ liệu phản hồi API (Gzip/Brotli) giúp giảm 60-80% băng thông
-app.use(express_1.default.json({ limit: '50mb' }));
-app.use(express_1.default.urlencoded({ limit: '50mb', extended: true }));
-app.use(express_1.default.text({ type: ['text/plain', 'text/*'], limit: '50mb' }));
+app.use(express_1.default.json({ limit: '5mb' }));
+app.use(express_1.default.urlencoded({ limit: '5mb', extended: true }));
+app.use(express_1.default.text({ type: ['text/plain', 'text/*'], limit: '5mb' }));
 // Trang chào mừng & Kiểm tra trạng thái máy chủ
 app.get('/', (req, res) => {
     res.status(200).json({

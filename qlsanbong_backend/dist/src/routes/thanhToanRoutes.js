@@ -63,7 +63,7 @@ router.get('/doi-soat', authMiddleware_1.verifyToken, thanhToanController.layTon
 router.post('/rut-tien', authMiddleware_1.verifyToken, thanhToanController.taoYeuCauRutTien);
 router.put('/rut-tien/:id', authMiddleware_1.verifyToken, thanhToanController.xuLyYeuCauRutTien);
 // 4. Xác nhận Webhook URL với hệ thống PayOS
-router.post('/payos/confirm-webhook', thanhToanController.xacNhanWebhookUrl);
+router.post('/payos/confirm-webhook', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), thanhToanController.xacNhanWebhookUrl);
 // 5. Hủy đơn đặt sân tạm thời khi đóng modal
 router.post('/payos/huy-don-tam', thanhToanController.huyDonTamPayOS);
 // 6. Lấy danh sách ngân hàng thật (VietQR Open Banking API)
@@ -76,12 +76,12 @@ router.get('/tai-qr', thanhToanController.taiAnhQRCode);
 // Lấy danh sách giao dịch thanh toán (Thanh_Toan)
 router.get('/danh-sach', thanhToanController.layDanhSachThanhToan);
 // Lấy & Quản lý danh sách hoàn tiền / hủy đơn (Lich_Su_Hoan_Tien)
-router.get('/hoan-tien', thanhToanController.layDanhSachHoanTien);
-router.post('/hoan-tien', thanhToanController.themHoanTien);
-router.post('/hoan-tien/:id/xac-nhan', thanhToanController.xacNhanHoanTien);
-router.post('/hoan-tien/:id/hoan-tac', thanhToanController.hoanTacHoanTien);
-router.put('/hoan-tien/:id', thanhToanController.suaHoanTien);
-router.delete('/hoan-tien/:id', thanhToanController.xoaHoanTien);
+router.get('/hoan-tien', authMiddleware_1.verifyToken, thanhToanController.layDanhSachHoanTien);
+router.post('/hoan-tien', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), thanhToanController.themHoanTien);
+router.post('/hoan-tien/:id/xac-nhan', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), thanhToanController.xacNhanHoanTien);
+router.post('/hoan-tien/:id/hoan-tac', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), thanhToanController.hoanTacHoanTien);
+router.put('/hoan-tien/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), thanhToanController.suaHoanTien);
+router.delete('/hoan-tien/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), thanhToanController.xoaHoanTien);
 // Thanh toán đơn đặt sân truyền thống
 router.post('/', thanhToanController.thanhToanDon);
 router.post('/pos', authMiddleware_1.verifyToken, thanhToanController.thanhToanPOS);

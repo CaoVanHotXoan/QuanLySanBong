@@ -43,27 +43,28 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const dichVuController = __importStar(require("../controllers/dichVuController"));
+const authMiddleware_1 = require("../middlewares/authMiddleware");
 const router = express_1.default.Router();
 // Lấy danh sách dịch vụ (Dich_Vu)
 router.get('/', dichVuController.layDanhSachDichVu);
 // Lấy danh sách phiếu nhập kho (Phieu_Nhap_Kho)
 router.get('/phieu-nhap', dichVuController.layDanhSachPhieuNhapKho);
 // Nhập kho dịch vụ
-router.post('/nhap-kho', dichVuController.nhapKhoDichVu);
+router.post('/nhap-kho', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), dichVuController.nhapKhoDichVu);
 // Sửa phiếu nhập kho
-router.put('/phieu-nhap/:id', dichVuController.suaPhieuNhapKho);
+router.put('/phieu-nhap/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.suaPhieuNhapKho);
 // Xóa phiếu nhập kho
-router.delete('/phieu-nhap/:id', dichVuController.xoaPhieuNhapKho);
+router.delete('/phieu-nhap/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.xoaPhieuNhapKho);
 // Lấy danh sách chi tiết dịch vụ đã bán (Chi_Tiet_Dich_Vu)
 router.get('/chi-tiet-ban-hang', dichVuController.layDanhSachChiTietDichVu);
 // Bán/Thêm dịch vụ vào đơn đặt sân
-router.post('/them-vao-don', dichVuController.themDichVuVaoDon);
+router.post('/them-vao-don', authMiddleware_1.verifyToken, dichVuController.themDichVuVaoDon);
 // Cập nhật số lượng / Thêm / Xóa dịch vụ trong đơn đặt sân
-router.post('/cap-nhat-don', dichVuController.capNhatDichVuDon);
+router.post('/cap-nhat-don', authMiddleware_1.verifyToken, dichVuController.capNhatDichVuDon);
 // Thêm mới dịch vụ
-router.post('/', dichVuController.themDichVu);
+router.post('/', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.themDichVu);
 // Cập nhật dịch vụ
-router.put('/:id', dichVuController.suaDichVu);
+router.put('/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.suaDichVu);
 // Xóa dịch vụ
-router.delete('/:id', dichVuController.xoaDichVu);
+router.delete('/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.xoaDichVu);
 exports.default = router;

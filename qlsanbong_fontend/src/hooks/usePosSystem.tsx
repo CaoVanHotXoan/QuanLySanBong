@@ -131,6 +131,7 @@ export function usePosSystem() {
   const [timeSlotsList, setTimeSlotsList] = useState<KhungGioItem[]>(DEFAULT_TIME_SLOTS);
   const [gridSlots, setGridSlots] = useState<Record<string, SlotLichSan>>({});
   const [lockedSlots, setLockedSlots] = useState<string[]>([]);
+  const [lockedTimeSlots, setLockedTimeSlots] = useState<{ id: number; ma_san: number; gio_bat_dau: string; gio_ket_thuc: string; ly_do?: string | null }[]>([]);
   const [rawBookings, setRawBookings] = useState<any[]>([]);
   const isLoadedFromStorageRef = useRef<boolean>(false);
 
@@ -684,12 +685,15 @@ export function usePosSystem() {
     }
   };
 
-  const fetchDichVu = async () => {
+  const fetchDichVu = async (coSoOverride?: number | 'ALL') => {
     try {
       const { isChuSanOnly, userId } = getChuSanFilterUser();
-      const url = isChuSanOnly && userId
-        ? `${API_BASE_URL}/dich-vu?ma_chu_san=${userId}`
-        : `${API_BASE_URL}/dich-vu`;
+      const targetCoSo = coSoOverride !== undefined ? coSoOverride : selectedCoSoId;
+      const params = new URLSearchParams();
+      if (isChuSanOnly && userId) params.set('ma_chu_san', String(userId));
+      if (targetCoSo !== 'ALL' && Number(targetCoSo) > 0) params.set('ma_co_so', String(targetCoSo));
+      const qs = params.toString();
+      const url = qs ? `${API_BASE_URL}/dich-vu?${qs}` : `${API_BASE_URL}/dich-vu`;
       const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
@@ -700,12 +704,15 @@ export function usePosSystem() {
     }
   };
 
-  const fetchVouchers = async () => {
+  const fetchVouchers = async (coSoOverride?: number | 'ALL') => {
     try {
       const { isChuSanOnly, userId } = getChuSanFilterUser();
-      const url = isChuSanOnly && userId
-        ? `${API_BASE_URL}/khuyen-mai?ma_chu_san=${userId}`
-        : `${API_BASE_URL}/khuyen-mai`;
+      const targetCoSo = coSoOverride !== undefined ? coSoOverride : selectedCoSoId;
+      const params = new URLSearchParams();
+      if (isChuSanOnly && userId) params.set('ma_chu_san', String(userId));
+      if (targetCoSo !== 'ALL' && Number(targetCoSo) > 0) params.set('ma_co_so', String(targetCoSo));
+      const qs = params.toString();
+      const url = qs ? `${API_BASE_URL}/khuyen-mai?${qs}` : `${API_BASE_URL}/khuyen-mai`;
       const res = await fetch(url);
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
@@ -1014,6 +1021,16 @@ export function usePosSystem() {
     return st.includes('DA_THANH_TOAN') || st === 'HOAN_THANH';
   };
 
+  const doesBookingBelongToSelectedCoSo = useCallback((b: any) => {
+    if (selectedCoSoId === 'ALL') return true;
+    const targetId = Number(selectedCoSoId);
+    if (b?.ma_co_so && Number(b.ma_co_so) === targetId) return true;
+    if (b?.ma_san) {
+      return sanBongList.some((s) => Number(s.id) === Number(b.ma_san) && Number(s.ma_co_so) === targetId);
+    }
+    return false;
+  }, [selectedCoSoId, sanBongList]);
+
   // Danh sách các sân đang sử dụng / đang đá trong thời gian hiện tại (Hỗ trợ nhiều đơn cùng lúc)
   const currentlyPlayingPitches = useMemo(() => {
     const now = new Date();
@@ -1024,7 +1041,7 @@ export function usePosSystem() {
 
     // Gộp tất cả đơn đặt từ CSDL SQL Server (rawBookings & historyBookings)
     const playingBookings = [...rawBookings, ...historyBookings].filter((b) => {
-      if (!b) return false;
+      if (!b || !doesBookingBelongToSelectedCoSo(b)) return false;
       // Không đưa đơn bán lẻ dịch vụ (không có sân bóng) vào danh sách sân đang đá
       if (!b.ma_san || b.ma_san === 0 || String(b.ghi_chu || '').toLowerCase().includes('bán lẻ') || String(b.ghi_chu || '').toLowerCase().includes('ban le') || String(b.ten_san || '').toLowerCase().includes('quầy') || String(b.ten_loai || '').toLowerCase().includes('bán lẻ')) {
         return false;
@@ -1247,6 +1264,7 @@ export function usePosSystem() {
     });
 
     return combined.filter((item) => {
+      if (!doesBookingBelongToSelectedCoSo(item)) return false;
       // 1. Lọc theo trạng thái
       if (historyFilterStatus !== 'ALL') {
         const soTienDaTra = Number(item.so_tien_da_tra || item.tien_coc_da_tra || 0);
@@ -1306,7 +1324,7 @@ export function usePosSystem() {
 
       return true;
     });
-  }, [historyBookings, historyFilterStatus, historyFilterDate, historySearchKeyword, historyFilterPaymentMethod]);
+  }, [historyBookings, historyFilterStatus, historyFilterDate, historySearchKeyword, historyFilterPaymentMethod, doesBookingBelongToSelectedCoSo]);
 
   // Danh sách hóa đơn chờ thanh toán (CSDL SQL Server & POS)
   const pendingInvoices = useMemo(() => {
@@ -1315,6 +1333,7 @@ export function usePosSystem() {
 
     // Lấy từ CSDL tất cả các đơn có trạng thái Chờ thanh toán / Chưa thanh toán / CHO_XAC_NHAN
     historyBookings.forEach((b: any) => {
+      if (!doesBookingBelongToSelectedCoSo(b)) return;
       const st = (b.trang_thai || '').toUpperCase().replace(/\s+/g, '_');
       if (st.includes('CHO') || st.includes('CHUA') || b.trang_thai === 'Chờ thanh toán') {
         const idKey = b.ma_don_dat || b.id;
@@ -1341,17 +1360,22 @@ export function usePosSystem() {
     }
 
     return list;
-  }, [historyBookings, invoicesFilterPaymentMethod]);
+  }, [historyBookings, invoicesFilterPaymentMethod, doesBookingBelongToSelectedCoSo]);
 
   // Tải ma trận lịch đặt sân thực tế theo ngày
   const fetchLichSan = useCallback(async (ngayISO: string, currentSanList: SanBong[]) => {
     if (!currentSanList || currentSanList.length === 0) return;
     setIsRefreshing(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/dat-san/lich-san?ngay_da=${ngayISO}`);
+      const [res, lockRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/dat-san/lich-san?ngay_da=${ngayISO}`),
+        fetch(`${API_BASE_URL}/dat-san/khoa-khung-gio?ngay_khoa=${ngayISO}`)
+      ]);
       const data = await res.json();
       const bookings = data.success && Array.isArray(data.data) ? data.data : [];
       setRawBookings(bookings);
+      const lockJson = await lockRes.json();
+      setLockedTimeSlots(lockJson?.success && Array.isArray(lockJson.data) ? lockJson.data : []);
 
       const newGrid: Record<string, SlotLichSan> = {};
       const activeSlots = timeSlotsList.length > 0 ? timeSlotsList : DEFAULT_TIME_SLOTS;
@@ -1479,6 +1503,22 @@ export function usePosSystem() {
       fetchLichSan(formattedDateISO, sanBongList);
     }
   }, [formattedDateISO, sanBongList, fetchLichSan]);
+
+  // Khi đổi cơ sở đang xem: tải lại Dịch vụ, Voucher theo cơ sở và dọn giỏ POS cũ để không lẫn cơ sở
+  const prevCoSoRef = useRef<number | 'ALL'>(selectedCoSoId);
+  useEffect(() => {
+    if (!isCoSoLoaded) return;
+    void fetchDichVu(selectedCoSoId);
+    void fetchVouchers(selectedCoSoId);
+    if (prevCoSoRef.current !== selectedCoSoId) {
+      prevCoSoRef.current = selectedCoSoId;
+      setAppliedVoucher(null);
+      setSelectedSlots([]);
+      setSelectedPitches([]);
+      setSelectedServices([]);
+      setLoadedBookingState(null);
+    }
+  }, [selectedCoSoId, isCoSoLoaded]);
 
   // Tải lịch sử khi chuyển sang tab history
   useEffect(() => {
@@ -1757,10 +1797,29 @@ export function usePosSystem() {
     });
   }, [sanBongList, selectedCoSoId, filterLoaiSan, filterSanId, searchKeyword]);
 
-  // Lọc danh sách khung giờ theo ngày đang xem (currentDate): Không hiển thị các khung giờ đã qua trong quá khứ
+  // Lọc danh sách khung giờ theo ngày đang xem (currentDate) và giờ mở/đóng cửa của cơ sở đang chọn
   const availableTimeSlots = useMemo(() => {
     const rawSlots = timeSlotsList.length > 0 ? timeSlotsList : DEFAULT_TIME_SLOTS;
     if (!currentDate) return [];
+
+    const activeCoSo = selectedCoSoId !== 'ALL'
+      ? coSoList.find((c) => Number(c.id) === Number(selectedCoSoId))
+      : null;
+    const toMin = (t?: string | null, fallback = 0) => {
+      if (!t) return fallback;
+      const clean = String(t).trim().slice(0, 5);
+      if (clean === '24:00') return 24 * 60;
+      const [h, m] = clean.split(':').map(Number);
+      return Number.isFinite(h) ? h * 60 + (Number.isFinite(m) ? m : 0) : fallback;
+    };
+    const openMin = activeCoSo ? toMin(activeCoSo.gio_mo_cua || '06:00', 360) : 0;
+    const closeMin = activeCoSo ? toMin(activeCoSo.gio_dong_cua || '23:00', 24 * 60) : 24 * 60;
+
+    const facilitySlots = rawSlots.filter((slot) => {
+      const sMin = toMin(slot.start, 0);
+      const eMin = toMin(slot.end, 24 * 60);
+      return sMin >= openMin && eMin <= closeMin;
+    });
 
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -1773,31 +1832,36 @@ export function usePosSystem() {
 
     // 2. Nếu ngày đang xem là HÔM NAY -> Tự động ẩn hoàn toàn toàn bộ các ca giờ đã bắt đầu hoặc trôi qua trong quá khứ
     if (selectedDay === today) {
-      return rawSlots.filter((slot) => {
+      return facilitySlots.filter((slot) => {
         const [startHourStr, startMinStr] = slot.start.split(':');
         const slotStartMinutes = parseInt(startHourStr, 10) * 60 + parseInt(startMinStr || '0', 10);
         return slotStartMinutes >= currentMinutesTick;
       });
     }
 
-    // 3. Nếu là ngày tương lai -> Hiển thị đầy đủ tất cả khung giờ trong ngày
-    return rawSlots;
-  }, [currentDate, timeSlotsList, currentMinutesTick]);
+    // 3. Nếu là ngày tương lai -> Hiển thị đầy đủ tất cả khung giờ trong giờ hoạt động của cơ sở
+    return facilitySlots;
+  }, [currentDate, timeSlotsList, currentMinutesTick, selectedCoSoId, coSoList]);
 
-  // Thống kê nhanh hôm nay
+  // Thống kê nhanh hôm nay (theo cơ sở đang chọn)
   const statsSummary = useMemo(() => {
-    const totalPitches = sanBongList.length;
+    const scopedPitches = sanBongList.filter((s) => selectedCoSoId === 'ALL' || Number(s.ma_co_so) === Number(selectedCoSoId));
+    const totalPitches = scopedPitches.length;
+    const scopedPitchIds = new Set(scopedPitches.map((s) => Number(s.id)));
     let bookedSlotsCount = 0;
     let totalSlotsCount = 0;
 
     Object.values(gridSlots).forEach((slot) => {
+      if (!scopedPitchIds.has(Number(slot.ma_san))) return;
       totalSlotsCount++;
       if (slot.trang_thai === 'DA_CHOT') {
         bookedSlotsCount++;
       }
     });
 
-    const bookedPitchesSet = new Set(rawBookings.map((b) => b.ma_san));
+    const bookedPitchesSet = new Set(
+      rawBookings.filter((b) => scopedPitchIds.has(Number(b.ma_san))).map((b) => b.ma_san)
+    );
     const activePitchesCount = bookedPitchesSet.size;
     const availablePitchesCount = Math.max(0, totalPitches - activePitchesCount);
 
@@ -1808,7 +1872,7 @@ export function usePosSystem() {
       bookedSlotsCount,
       totalSlotsCount,
     };
-  }, [sanBongList, gridSlots, rawBookings]);
+  }, [sanBongList, selectedCoSoId, gridSlots, rawBookings]);
 
   // Render lịch popup
   const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
@@ -2414,6 +2478,7 @@ export function usePosSystem() {
           ma_code: code,
           tong_tien: rawOrderTotal,
           ma_nguoi_dung: currentUser?.id || null,
+          ma_co_so: selectedCoSoId !== 'ALL' ? selectedCoSoId : undefined,
           ngay_da: formattedDateISO,
           gio_bat_dau: selectedPitches[0]?.startTime || '17:00',
         }),
@@ -2477,6 +2542,7 @@ export function usePosSystem() {
           ma_code: code,
           tong_tien: rawOrderTotal,
           ma_nguoi_dung: currentUser?.id || null,
+          ma_co_so: selectedCoSoId !== 'ALL' ? selectedCoSoId : undefined,
           ngay_da: formattedDateISO,
           gio_bat_dau: selectedPitches[0]?.startTime || '17:00',
         }),
@@ -4272,6 +4338,7 @@ export function usePosSystem() {
     setGridSlots,
     lockedSlots,
     setLockedSlots,
+    lockedTimeSlots,
     rawBookings,
     setRawBookings,
     isLoadingData,

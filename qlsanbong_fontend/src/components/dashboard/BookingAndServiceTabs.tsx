@@ -34,6 +34,7 @@ import {
 } from '../../types/dashboard';
 
 export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
+  const [isFixedSearchOpen, setIsFixedSearchOpen] = useState(false);
   const {
     isDarkMode,
     portalMode,
@@ -93,6 +94,10 @@ export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
     setRefundIsChoosingCustomer,
     setRefundIsChoosingOrder,
     setTabPage,
+    selectedOwnerCoSoId,
+    ownerCoSoList,
+    isTogglingFixedBooking,
+    handleToggleFixedBooking,
     getPaginatedData,
     getSportIcon,
     filteredBookingList,
@@ -1319,57 +1324,119 @@ export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
                     isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'
                   }`}>
                     {/* Header Bảng & Bộ Lọc Nhanh */}
-                    <div className={`p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b ${
+                    <div className={`px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b ${
                       isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'
                     }`}>
-                      <div>
-                        <h3 className="text-base font-black flex items-center gap-2">
-                          <CalendarClock className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                          Hợp Đồng Thuê Sân Cố Định (Lịch Tháng)
+                      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                        <h3 className="text-sm sm:text-base font-black flex items-center gap-2 whitespace-nowrap">
+                          <CalendarClock className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          Thuê Sân Cố Định (Lịch Tháng)
                         </h3>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        {/* Thanh Tìm Kiếm Nhanh */}
-                        <div className="relative min-w-[180px] max-w-xs">
-                          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={fixedScheduleSearch}
-                            onChange={(e) => {
-                              setFixedScheduleSearch(e.target.value);
-                              setTabPage('LICH_CO_DINH', 1);
-                            }}
-                            placeholder="🔍 Tìm đội bóng, SĐT, sân..."
-                            className={`w-full pl-8 pr-7 py-2 rounded-xl text-xs font-semibold outline-none border transition-all ${
-                              isDarkMode
-                                ? 'bg-[#070d1e] border-emerald-900/60 text-emerald-200 placeholder-slate-500 focus:border-emerald-500'
-                                : 'bg-white border-slate-300 text-slate-700 shadow-sm placeholder-slate-400 focus:border-emerald-500'
-                            }`}
-                          />
-                          {fixedScheduleSearch && (
+                        {(() => {
+                          const targetCoSo =
+                            activeOwnerCoSo ||
+                            ownerCoSoList?.find((c: any) => Number(c.id) === Number(selectedOwnerCoSoId)) ||
+                            ownerCoSoList?.[0];
+                          const targetCoSoId = Number(targetCoSo?.id || selectedOwnerCoSoId || 0);
+                          if (!targetCoSoId) return null;
+                          const isEnabled = Number(targetCoSo?.cho_phep_dat_lich_co_dinh ?? 1) === 1;
+                          return (
                             <button
                               type="button"
+                              role="switch"
+                              aria-checked={isEnabled}
+                              disabled={isTogglingFixedBooking}
+                              onClick={() => handleToggleFixedBooking(targetCoSoId, !isEnabled)}
+                              title={isEnabled ? 'Nhấn để tắt đặt sân lịch cố định cho cơ sở này' : 'Nhấn để bật đặt sân lịch cố định cho cơ sở này'}
+                              className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                                isEnabled
+                                  ? isDarkMode
+                                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                    : 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                  : isDarkMode
+                                    ? 'bg-slate-800 border-slate-700 text-slate-400'
+                                    : 'bg-slate-100 border-slate-300 text-slate-500'
+                              }`}
+                            >
+                              <span
+                                className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors ${
+                                  isEnabled ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-600'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                                    isEnabled ? 'translate-x-4' : 'translate-x-1'
+                                  }`}
+                                />
+                              </span>
+                              <span>{isEnabled ? 'Bật đặt lịch cố định' : 'Đã tắt lịch cố định'}</span>
+                            </button>
+                          );
+                        })()}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {/* Thanh Tìm Kiếm Thu Gọn (Bấm icon mới hiện ô nhập) */}
+                        {isFixedSearchOpen || fixedScheduleSearch ? (
+                          <div className="relative w-48 sm:w-56">
+                            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={fixedScheduleSearch}
+                              onChange={(e) => {
+                                setFixedScheduleSearch(e.target.value);
+                                setTabPage('LICH_CO_DINH', 1);
+                              }}
+                              onBlur={() => {
+                                if (!fixedScheduleSearch.trim()) setIsFixedSearchOpen(false);
+                              }}
+                              placeholder="Tìm đội bóng, SĐT, sân..."
+                              className={`w-full pl-8 pr-7 py-2 rounded-xl text-xs font-semibold outline-none border transition-all ${
+                                isDarkMode
+                                  ? 'bg-[#070d1e] border-emerald-500 text-emerald-200 placeholder-slate-500'
+                                  : 'bg-white border-emerald-500 text-slate-700 shadow-sm placeholder-slate-400'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => {
                                 setFixedScheduleSearch('');
                                 setTabPage('LICH_CO_DINH', 1);
+                                setIsFixedSearchOpen(false);
                               }}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
+                              title="Đóng tìm kiếm"
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setIsFixedSearchOpen(true)}
+                            title="Tìm đội bóng, SĐT, sân"
+                            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                              isDarkMode
+                                ? 'bg-[#070d1e] border-emerald-900/60 text-emerald-300 hover:border-emerald-500'
+                                : 'bg-white border-slate-300 text-slate-600 shadow-xs hover:border-emerald-500 hover:text-emerald-600'
+                            }`}
+                          >
+                            <Search className="w-4 h-4" />
+                          </button>
+                        )}
 
                         {/* Lọc Trạng Thái Hợp Đồng */}
-                        <div className="relative min-w-[140px]">
+                        <div className="relative min-w-[135px]">
                           <select
                             value={fixedScheduleStatusFilter}
                             onChange={(e) => {
                               setFixedScheduleStatusFilter(e.target.value);
                               setTabPage('LICH_CO_DINH', 1);
                             }}
-                            className={`w-full text-xs font-bold pl-3 pr-8 py-2 rounded-xl border transition-all cursor-pointer outline-none appearance-none ${
+                            className={`w-full text-xs font-bold pl-3 pr-7 py-2 rounded-xl border transition-all cursor-pointer outline-none appearance-none ${
                               isDarkMode
                                 ? 'bg-[#070d1e] border-emerald-900/60 text-emerald-200 hover:border-emerald-500 focus:border-emerald-500'
                                 : 'bg-white border-slate-300 text-slate-700 shadow-xs hover:border-emerald-500 focus:border-emerald-500'
@@ -1381,18 +1448,18 @@ export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
                             <option value="DA_KET_THUC">Đã kết thúc</option>
                             <option value="DA_HUY">Đã hủy</option>
                           </select>
-                          <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
+                          <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
                         </div>
 
                         {/* Lọc Theo Sân Bóng */}
-                        <div className="relative min-w-[130px]">
+                        <div className="relative min-w-[120px]">
                           <select
                             value={fixedScheduleCourtFilter}
                             onChange={(e) => {
                               setFixedScheduleCourtFilter(e.target.value);
                               setTabPage('LICH_CO_DINH', 1);
                             }}
-                            className={`w-full text-xs font-bold pl-3 pr-8 py-2 rounded-xl border transition-all cursor-pointer outline-none appearance-none ${
+                            className={`w-full text-xs font-bold pl-3 pr-7 py-2 rounded-xl border transition-all cursor-pointer outline-none appearance-none ${
                               isDarkMode
                                 ? 'bg-[#070d1e] border-emerald-900/60 text-emerald-200 hover:border-emerald-500 focus:border-emerald-500'
                                 : 'bg-white border-slate-300 text-slate-700 shadow-xs hover:border-emerald-500 focus:border-emerald-500'
@@ -1405,17 +1472,18 @@ export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
                               </option>
                             ))}
                           </select>
-                          <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
+                          <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
                         </div>
 
-                        {/* Nút Thêm Lịch Cố Định Mới */}
+                        {/* Nút Thêm Lịch Cố Định Mới (Chỉ hiện dấu +) */}
                         <button
                           type="button"
                           onClick={handleOpenAddFixedScheduleModal}
-                          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-slate-950 font-black text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
+                          title="Thêm Lịch Cố Định"
+                          aria-label="Thêm Lịch Cố Định"
+                          className="w-9 h-9 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-slate-950 font-black flex items-center justify-center shadow-md shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
                         >
                           <Plus className="w-4 h-4 stroke-[3]" />
-                          <span>+ Thêm Lịch Cố Định</span>
                         </button>
                       </div>
                     </div>
@@ -1445,7 +1513,7 @@ export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
                           {pagedData.items.length === 0 ? (
                             <tr>
                               <td colSpan={10} className="p-8 text-center text-slate-400 italic font-medium">
-                                Không tìm thấy hợp đồng lịch cố định nào phù hợp với bộ lọc!
+                                Không tìm thấy lịch cố định nào phù hợp với bộ lọc!
                               </td>
                             </tr>
                           ) : (

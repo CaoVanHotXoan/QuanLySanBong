@@ -1619,7 +1619,8 @@ export const taoYeuCauRutTien = async (req: AuthRequest, res: Response) => {
         const pool = await poolPromise;
         const dbReq = pool.request()
             .input('ma_chu_san', sql.Int, maChuSan)
-            .input('ghi_chu_chu_san', sql.NVarChar(255), ghi_chu_chu_san ? String(ghi_chu_chu_san).trim() : null);
+            .input('ghi_chu_chu_san', sql.NVarChar(255), ghi_chu_chu_san ? String(ghi_chu_chu_san).trim() : null)
+            .input('la_admin', sql.Bit, isAdminUser(req.user) ? 1 : 0);
         if (ma_co_so) dbReq.input('ma_co_so', sql.Int, Number(ma_co_so));
 
         const result = await dbReq.execute('dbo.sp_TaoYeuCauRutTien');

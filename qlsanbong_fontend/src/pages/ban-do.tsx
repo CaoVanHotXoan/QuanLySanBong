@@ -77,14 +77,17 @@ export default function BanDoSanPage() {
   // Modal nhỏ khi nhấn vào địa điểm trên bản đồ / danh sách
   const [modalCoSo, setModalCoSo] = useState<CoSoMapItem | null>(null);
 
-  // Dropdown gọn cho Toàn quốc (3 miền) & Thể thao
+  // Dropdown gọn cho Toàn quốc (3 miền) & Thể thao + trạng thái mở ô tìm kiếm
   const [openDropdown, setOpenDropdown] = useState<'REGION' | 'SPORT' | null>(null);
+  const [isSearchExpanded, setIsSearchExpanded] = useState<boolean>(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
         setOpenDropdown(null);
+        setIsSearchExpanded(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -313,19 +316,23 @@ export default function BanDoSanPage() {
           isDarkMode={isDarkMode}
         />
 
-        {/* THANH CÔNG CỤ 1 HÀNG SIÊU GỌN TRÊN CÙNG */}
-        <div ref={toolbarRef} className="pointer-events-none absolute top-2.5 left-3 right-3 z-20 flex justify-center">
-          <div className={`pointer-events-auto relative inline-flex flex-wrap items-center gap-1.5 px-2 py-1.5 rounded-2xl border shadow-xl backdrop-blur-xl max-w-full ${
-            isDarkMode
-              ? 'bg-slate-900/95 border-slate-700/80 text-white'
-              : 'bg-white/95 border-slate-200 text-slate-900'
-          }`}>
-            {/* Ô tìm kiếm nhỏ gọn + icon Tìm */}
-            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border w-36 sm:w-44 ${
-              isDarkMode ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-50 border-slate-200'
+        {/* THANH CÔNG CỤ NỔI HIỆN ĐẠI: ICON TÌM KIẾM + THỂ THAO + TOÀN QUỐC TRÊN 1 HÀNG */}
+        <div
+          ref={toolbarRef}
+          className={`pointer-events-none absolute top-3 left-3 right-3 z-30 flex items-center gap-1.5 sm:gap-2 ${
+            isSearchExpanded || searchKeyword ? 'flex-wrap sm:flex-nowrap' : 'flex-nowrap'
+          }`}
+        >
+          {/* Nút tìm kiếm chỉ hiện icon, nhấn vào mới mở rộng ô nhập */}
+          {isSearchExpanded || searchKeyword ? (
+            <div className={`pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-full border shadow-lg backdrop-blur-xl w-full sm:w-64 transition-all ${
+              isDarkMode
+                ? 'bg-slate-900/95 border-slate-700/80 text-white'
+                : 'bg-white/95 border-slate-200 text-slate-900'
             }`}>
-              <Search className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <Search className="w-4 h-4 text-emerald-500 shrink-0" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
@@ -334,20 +341,14 @@ export default function BanDoSanPage() {
                     setFocusCenter([Number(displayedCoSoList[0].vi_do), Number(displayedCoSoList[0].kinh_do)]);
                     setFocusZoom(12);
                     setFocusTrigger((n) => n + 1);
+                  } else if (e.key === 'Escape') {
+                    setSearchKeyword('');
+                    setIsSearchExpanded(false);
                   }
                 }}
-                placeholder="Tìm sân..."
-                className="w-full bg-transparent text-[11px] font-semibold outline-none placeholder:text-slate-400"
+                placeholder="Tìm kiếm sân..."
+                className="w-full bg-transparent text-xs font-semibold outline-none placeholder:text-slate-400"
               />
-              {searchKeyword && (
-                <button
-                  type="button"
-                  onClick={() => setSearchKeyword('')}
-                  className="text-slate-400 hover:text-rose-400 cursor-pointer shrink-0"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -357,23 +358,125 @@ export default function BanDoSanPage() {
                     setFocusTrigger((n) => n + 1);
                   }
                 }}
-                className="text-[10px] font-black text-emerald-500 hover:text-emerald-400 shrink-0 cursor-pointer"
+                className="text-[11px] font-black text-emerald-500 hover:text-emerald-400 shrink-0 cursor-pointer"
               >
                 Tìm
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchKeyword('');
+                  setIsSearchExpanded(false);
+                }}
+                className="text-slate-400 hover:text-rose-400 cursor-pointer shrink-0"
+                title="Đóng tìm kiếm"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setIsSearchExpanded(true);
+                setTimeout(() => searchInputRef.current?.focus(), 40);
+              }}
+              title="Tìm kiếm sân"
+              aria-label="Mở tìm kiếm sân"
+              className={`pointer-events-auto w-9 h-9 rounded-full border shadow-lg backdrop-blur-xl flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                isDarkMode
+                  ? 'bg-slate-900/95 border-slate-700/80 text-emerald-400 hover:border-emerald-500'
+                  : 'bg-white/95 border-slate-200 text-emerald-600 hover:border-emerald-500'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          )}
 
-            {/* Dropdown gọn 1: Toàn quốc -> Đổ 3 Miền Bắc / Trung / Nam */}
+          {/* Nút lọc Thể thao dạng dropdown đổ xuống */}
+          <div className="pointer-events-auto relative">
+            <button
+              type="button"
+              onClick={() => setOpenDropdown((d) => (d === 'SPORT' ? null : 'SPORT'))}
+              className={`px-3 py-2 rounded-full border text-[11px] font-black flex items-center gap-1.5 shadow-md backdrop-blur-xl cursor-pointer transition-all whitespace-nowrap ${
+                selectedSport !== 'ALL'
+                  ? 'bg-emerald-600 text-white border-emerald-500'
+                  : isDarkMode
+                    ? 'bg-slate-900/95 border-slate-700/80 hover:border-emerald-500 text-slate-100'
+                    : 'bg-white/95 border-slate-200 hover:border-emerald-500 text-slate-800'
+              }`}
+            >
+              <span>
+                {selectedSport === 'ALL'
+                  ? '🏅 Thể thao'
+                  : `${getSportIcon(selectedSport)} ${selectedSport}`}
+              </span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openDropdown === 'SPORT' ? 'rotate-180' : ''}`} />
+            </button>
+
+            {openDropdown === 'SPORT' && (
+              <div className={`absolute left-0 mt-1.5 w-52 rounded-2xl border shadow-2xl p-1.5 z-40 max-h-80 overflow-y-auto ${
+                isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+              }`}>
+                {(() => {
+                  const dynamicList = loaiSanList.length > 0
+                    ? [
+                        { key: 'ALL', label: 'Tất cả môn', icon: '🏅' },
+                        ...loaiSanList.map((ls) => ({
+                          key: ls.ten_loai,
+                          label: ls.ten_loai,
+                          icon: ls.icon && !String(ls.icon).includes('-') && !String(ls.icon).startsWith('http')
+                            ? ls.icon
+                            : getSportIcon(ls.ten_loai)
+                        }))
+                      ]
+                    : SPORT_CHIPS;
+                  return dynamicList.map((sp) => {
+                    const matchedCount =
+                      sp.key === 'ALL'
+                        ? totalCount
+                        : sportCounts.find((s) =>
+                            s.loai_san_chinh.toLowerCase() === sp.key.toLowerCase() ||
+                            (sp.key.toLowerCase() === 'quần vợt' && s.loai_san_chinh.toLowerCase() === 'tennis') ||
+                            (sp.key.toLowerCase() === 'tennis' && s.loai_san_chinh.toLowerCase() === 'quần vợt')
+                          )?.so_co_so || 0;
+                    const active = selectedSport === sp.key;
+                    return (
+                      <button
+                        key={sp.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSport(sp.key);
+                          setOpenDropdown(null);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-[11px] font-bold flex items-center justify-between cursor-pointer mt-0.5 first:mt-0 ${
+                          active
+                            ? 'bg-emerald-600 text-white'
+                            : isDarkMode ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
+                        }`}
+                      >
+                        <span>{sp.icon} {sp.key === 'ALL' ? 'Tất cả môn' : sp.label}</span>
+                        <span className="opacity-80">{matchedCount}</span>
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
+            )}
+          </div>
+
+          {/* Nhóm lọc Vùng / Tỉnh + Ẩn/Hiện danh sách */}
+          <div className="pointer-events-auto flex items-center gap-1.5 ml-auto">
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setOpenDropdown((d) => (d === 'REGION' ? null : 'REGION'))}
-                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black flex items-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
+                className={`px-3 py-2 rounded-full border text-[11px] font-black flex items-center gap-1 shadow-md backdrop-blur-xl cursor-pointer transition-all whitespace-nowrap ${
                   selectedVung !== 'ALL' && selectedTinh === 'ALL'
                     ? 'bg-emerald-600 text-white border-emerald-500'
                     : isDarkMode
-                      ? 'bg-slate-950/70 border-slate-700 hover:border-emerald-500 text-slate-100'
-                      : 'bg-slate-50 border-slate-200 hover:border-emerald-500 text-slate-800'
+                      ? 'bg-slate-900/95 border-slate-700/80 hover:border-emerald-500 text-slate-100'
+                      : 'bg-white/95 border-slate-200 hover:border-emerald-500 text-slate-800'
                 }`}
               >
                 <span>
@@ -385,7 +488,7 @@ export default function BanDoSanPage() {
               </button>
 
               {openDropdown === 'REGION' && (
-                <div className={`absolute left-0 mt-1.5 w-48 rounded-2xl border shadow-2xl p-1.5 z-40 ${
+                <div className={`absolute right-0 mt-1.5 w-48 rounded-2xl border shadow-2xl p-1.5 z-40 ${
                   isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
                 }`}>
                   <button
@@ -433,151 +536,72 @@ export default function BanDoSanPage() {
               )}
             </div>
 
-            {/* Dropdown gọn 2: Thể thao -> Đổ các môn thể thao */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setOpenDropdown((d) => (d === 'SPORT' ? null : 'SPORT'))}
-                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black flex items-center gap-1 cursor-pointer transition-all whitespace-nowrap ${
-                  selectedSport !== 'ALL'
-                    ? 'bg-emerald-600 text-white border-emerald-500'
-                    : isDarkMode
-                      ? 'bg-slate-950/70 border-slate-700 hover:border-emerald-500 text-slate-100'
-                      : 'bg-slate-50 border-slate-200 hover:border-emerald-500 text-slate-800'
-                }`}
-              >
-                <span>
-                  {selectedSport === 'ALL'
-                    ? '🏅 Thể thao'
-                    : `${getSportIcon(selectedSport)} ${selectedSport}`}
-                </span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openDropdown === 'SPORT' ? 'rotate-180' : ''}`} />
-              </button>
-
-              {openDropdown === 'SPORT' && (
-                <div className={`absolute left-0 mt-1.5 w-52 rounded-2xl border shadow-2xl p-1.5 z-40 max-h-80 overflow-y-auto ${
-                  isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-                }`}>
-                  {(() => {
-                    const dynamicList = loaiSanList.length > 0
-                      ? [
-                          { key: 'ALL', label: 'Tất cả môn', icon: '🏅' },
-                          ...loaiSanList.map((ls) => ({
-                            key: ls.ten_loai,
-                            label: ls.ten_loai,
-                            icon: ls.icon && !String(ls.icon).includes('-') && !String(ls.icon).startsWith('http')
-                              ? ls.icon
-                              : getSportIcon(ls.ten_loai)
-                          }))
-                        ]
-                      : SPORT_CHIPS;
-                    return dynamicList.map((sp) => {
-                      const matchedCount =
-                        sp.key === 'ALL'
-                          ? totalCount
-                          : sportCounts.find((s) =>
-                              s.loai_san_chinh.toLowerCase() === sp.key.toLowerCase() ||
-                              (sp.key.toLowerCase() === 'quần vợt' && s.loai_san_chinh.toLowerCase() === 'tennis') ||
-                              (sp.key.toLowerCase() === 'tennis' && s.loai_san_chinh.toLowerCase() === 'quần vợt')
-                            )?.so_co_so || 0;
-                      const active = selectedSport === sp.key;
-                      return (
-                        <button
-                          key={sp.key}
-                          type="button"
-                          onClick={() => {
-                            setSelectedSport(sp.key);
-                            setOpenDropdown(null);
-                          }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-[11px] font-bold flex items-center justify-between cursor-pointer mt-0.5 first:mt-0 ${
-                            active
-                              ? 'bg-emerald-600 text-white'
-                              : isDarkMode ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                          }`}
-                        >
-                          <span>{sp.icon} {sp.key === 'ALL' ? 'Tất cả môn' : sp.label}</span>
-                          <span className="opacity-80">{matchedCount}</span>
-                        </button>
-                      );
-                    });
-                  })()}
-                </div>
-              )}
-            </div>
-
-            {/* Chọn Tỉnh gọn */}
             <select
               value={selectedTinh}
               onChange={(e) => handleSelectTinhDropdown(e.target.value)}
-              className={`hidden md:block px-2.5 py-1.5 rounded-xl border text-[11px] font-bold outline-none cursor-pointer max-w-[140px] ${
+              className={`hidden lg:block px-3 py-2 rounded-full border text-[11px] font-bold outline-none shadow-md backdrop-blur-xl cursor-pointer max-w-[145px] ${
                 isDarkMode
-                  ? 'bg-slate-950/70 border-slate-700 text-white'
-                  : 'bg-slate-50 border-slate-200 text-slate-900'
+                  ? 'bg-slate-900/95 border-slate-700/80 text-white'
+                  : 'bg-white/95 border-slate-200 text-slate-900'
               }`}
             >
-              <option value="ALL">📍 34 tỉnh, thành phố ({totalCount})</option>
+              <option value="ALL">📍 34 tỉnh, thành ({totalCount})</option>
               {tinhList.map((t) => (
                 <option key={t.id} value={t.ten_ngan}>
                   {t.ten_ngan} ({t.so_co_so_trong_tinh})
                 </option>
               ))}
             </select>
-
-            {/* Nút Ẩn/Hiện danh sách gọn */}
-            <button
-              type="button"
-              onClick={() => setShowSidebar((v) => !v)}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black flex items-center gap-1 cursor-pointer shrink-0"
-              aria-label={showSidebar ? 'Ẩn danh sách cơ sở' : `Hiện danh sách ${displayedCoSoList.length} cơ sở`}
-              title={showSidebar ? 'Ẩn danh sách cơ sở' : 'Hiện danh sách cơ sở'}
-            >
-              {showSidebar ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{showSidebar ? 'Ẩn' : `Danh sách (${displayedCoSoList.length})`}</span>
-            </button>
           </div>
         </div>
 
-        {/* DANH SÁCH CỤM SÂN NỔI BÊN TRÁI (CÓ THỂ ẨN/HIỆN) */}
+        {/* DANH SÁCH CỤM SÂN: NGANG Ở DƯỚI TRÊN ĐIỆN THOẠI, DỌC BÊN TRÁI TRÊN DESKTOP */}
         {showSidebar && (
-          <aside className={`absolute left-3 top-24 z-20 flex w-[min(220px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl md:top-14 md:w-[300px] ${
+          <aside className={`absolute bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl md:left-3 md:right-auto ${
             isSidebarCollapsed
-              ? 'bottom-auto max-h-none md:bottom-auto'
-              : 'bottom-auto max-h-[30vh] md:bottom-12 md:max-h-none'
+              ? 'right-auto w-auto md:top-auto md:bottom-12 md:w-auto'
+              : 'right-14 max-h-[38vh] md:max-h-none md:top-16 md:bottom-12 md:w-[300px]'
           } ${
             isDarkMode
               ? 'bg-slate-900/92 border-slate-700/80 text-white'
               : 'bg-white/95 border-slate-200 text-slate-900'
           }`}>
-            <div className={`flex items-center justify-between gap-2 border-b px-2.5 py-2 md:px-4 md:py-3 ${
-              isDarkMode ? 'border-slate-800' : 'border-slate-200'
+            <div className={`flex items-center justify-between gap-2 ${
+              isSidebarCollapsed
+                ? 'px-3 py-2'
+                : `border-b px-2.5 py-2 md:px-4 md:py-3 ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`
             }`}>
               <div>
-                <div className="text-xs font-black md:text-sm">
+                <div className="text-xs font-black md:text-sm whitespace-nowrap">
                   {isLoading ? 'Đang tải...' : `${displayedCoSoList.length} cụm sân`}
                 </div>
-                <div className="hidden text-[11px] text-slate-400 md:block">
-                  {selectedTinh !== 'ALL'
-                    ? `Khu vực: ${selectedTinh}`
-                    : selectedVung !== 'ALL'
-                      ? `Vùng: ${selectedVung}`
-                      : 'Nhấn vào cụm trên bản đồ hoặc chọn sân'}
-                </div>
+                {!isSidebarCollapsed && (
+                  <div className="hidden text-[11px] text-slate-400 md:block">
+                    {selectedTinh !== 'ALL'
+                      ? `Khu vực: ${selectedTinh}`
+                      : selectedVung !== 'ALL'
+                        ? `Vùng: ${selectedVung}`
+                        : 'Nhấn vào cụm trên bản đồ hoặc chọn sân'}
+                  </div>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setFilterMode((m) => (m === 'ALL' ? 'ONLINE' : 'ALL'))}
-                  aria-pressed={filterMode === 'ONLINE'}
-                  className={`cursor-pointer whitespace-nowrap rounded-lg border px-2 py-1 text-[9px] font-black md:px-2.5 md:text-[10px] ${
-                    filterMode === 'ONLINE'
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                      : isDarkMode
-                        ? 'border-slate-700 text-slate-300 hover:border-emerald-500'
-                        : 'border-slate-300 text-slate-700 hover:border-emerald-500'
-                  }`}
-                >
-                  {filterMode === 'ONLINE' ? '★ Đặt Online' : 'Đặt Online'}
-                </button>
+                {!isSidebarCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterMode((m) => (m === 'ALL' ? 'ONLINE' : 'ALL'))}
+                    aria-pressed={filterMode === 'ONLINE'}
+                    className={`cursor-pointer whitespace-nowrap rounded-lg border px-2 py-1 text-[9px] font-black md:px-2.5 md:text-[10px] ${
+                      filterMode === 'ONLINE'
+                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
+                        : isDarkMode
+                          ? 'border-slate-700 text-slate-300 hover:border-emerald-500'
+                          : 'border-slate-300 text-slate-700 hover:border-emerald-500'
+                    }`}
+                  >
+                    {filterMode === 'ONLINE' ? '★ Đặt Online' : 'Đặt Online'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
@@ -590,15 +614,15 @@ export default function BanDoSanPage() {
                       : 'border-slate-300 text-slate-600 hover:border-emerald-500 hover:text-emerald-600'
                   }`}
                 >
-                  {isSidebarCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+                  {isSidebarCollapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                 </button>
               </div>
             </div>
 
             {!isSidebarCollapsed && (
-              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-1.5 md:space-y-2 md:p-2.5">
+              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2 md:space-y-2 md:p-2.5">
                 {!isLoading && displayedCoSoList.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400">
+                  <div className="w-full p-4 text-center text-xs text-slate-400">
                     Không có cụm sân phù hợp bộ lọc.
                   </div>
                 ) : (

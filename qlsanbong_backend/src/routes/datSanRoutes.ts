@@ -6,7 +6,7 @@
 
 import express, { Router } from 'express';
 import * as datSanController from '../controllers/datSanController';
-import { verifyToken } from '../middlewares/authMiddleware';
+import { authorizeRoles, verifyToken } from '../middlewares/authMiddleware';
 
 const router: Router = express.Router();
 
@@ -21,9 +21,9 @@ router.put('/loai-san/:id', verifyToken, datSanController.suaLoaiSan);
 router.delete('/loai-san/:id', verifyToken, datSanController.xoaLoaiSan);
 
 // Thêm, sửa, xóa sân bóng (San_Bong)
-router.post('/san-bong', datSanController.themSanBong);
-router.put('/san-bong/:id', datSanController.suaSanBong);
-router.delete('/san-bong/:id', datSanController.xoaSanBong);
+router.post('/san-bong', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.themSanBong);
+router.put('/san-bong/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.suaSanBong);
+router.delete('/san-bong/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.xoaSanBong);
 
 // Lấy danh sách khung giờ từ CSDL (Chỉnh sửa khung giờ hệ thống chỉ dành cho Admin)
 router.get('/khung-gio', datSanController.layDanhSachKhungGio);
@@ -41,15 +41,22 @@ router.delete('/khung-gio-gia/:id', datSanController.xoaKhungGioGia);
 
 // Lấy & Quản lý tất cả đơn đặt sân & thanh toán (Admin Dashboard)
 router.get('/tat-ca-don', datSanController.layTatCaDonDat);
-router.post('/don-dat-thanh-toan', datSanController.themDonDatVaThanhToan);
-router.put('/don-dat-thanh-toan/:id', datSanController.suaDonDatVaThanhToan);
-router.delete('/don-dat-thanh-toan/:id', datSanController.xoaDonDatVaThanhToan);
+router.post('/don-dat-thanh-toan', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), datSanController.themDonDatVaThanhToan);
+router.put('/don-dat-thanh-toan/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), datSanController.suaDonDatVaThanhToan);
+router.delete('/don-dat-thanh-toan/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.xoaDonDatVaThanhToan);
 router.post('/pos/don-dat-thanh-toan', verifyToken, datSanController.themDonDatVaThanhToan);
 router.put('/pos/don-dat-thanh-toan/:id', verifyToken, datSanController.suaDonDatVaThanhToan);
 router.post('/vao-san/:id', datSanController.vaoSan);
 
 // Lấy lịch đặt sân theo ngày
 router.get('/lich-san', datSanController.layLichSan);
+
+// Quản lý khóa / mở khóa khung giờ theo ngày và sân (Chủ sân)
+router.get('/khoa-khung-gio', datSanController.layDanhSachKhoaKhungGio);
+router.get('/khoa-khung-gio-khoang', datSanController.layKhoaKhungGioTrongKhoang);
+router.post('/khoa-khung-gio', verifyToken, datSanController.khoaKhungGio);
+router.post('/mo-khoa-khung-gio', verifyToken, datSanController.moKhoaKhungGio);
+router.delete('/khoa-khung-gio', verifyToken, datSanController.moKhoaKhungGio);
 
 // Tìm kiếm ngày và ca trống cho khách hàng
 router.get('/tim-ca-trong', datSanController.timKiemCaTrong);
@@ -78,9 +85,9 @@ router.post('/xac-nhan-doi-san', datSanController.xacNhanDoiSan);
 
 // Quản lý Đổi Sân cho Admin (sp_LayDanhSachDoiSan, sp_ThemDoiSanAdmin, sp_SuaDoiSanAdmin, sp_XoaDoiSanAdmin)
 router.get('/doi-san/danh-sach', datSanController.layDanhSachDoiSan);
-router.post('/doi-san/admin', datSanController.themDoiSanAdmin);
-router.put('/doi-san/admin/:id', datSanController.suaDoiSanAdmin);
-router.delete('/doi-san/admin/:id', datSanController.xoaDoiSanAdmin);
+router.post('/doi-san/admin', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), datSanController.themDoiSanAdmin);
+router.put('/doi-san/admin/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), datSanController.suaDoiSanAdmin);
+router.delete('/doi-san/admin/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), datSanController.xoaDoiSanAdmin);
 
 // Gia hạn thời gian sân đang đá & Chuyển sân đá tiếp & Bán lẻ dịch vụ
 router.post('/kiem-tra-gia-han', datSanController.kiemTraGiaHan);

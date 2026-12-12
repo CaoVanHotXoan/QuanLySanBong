@@ -74,12 +74,12 @@ router.delete('/users/:id', authMiddleware_1.verifyToken, authController.xoaNguo
 // Lấy danh sách vai trò (Vai_Tro)
 router.get('/vai-tro', authController.layDanhSachVaiTro);
 // Thêm vai trò mới
-router.post('/vai-tro', authController.themVaiTro);
+router.post('/vai-tro', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), authController.themVaiTro);
 // Cập nhật vai trò
-router.put('/vai-tro/:id', authController.suaVaiTro);
+router.put('/vai-tro/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), authController.suaVaiTro);
 // Xóa vai trò
-router.delete('/vai-tro/:id', authController.xoaVaiTro);
+router.delete('/vai-tro/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), authController.xoaVaiTro);
 // Quản lý Cấu hình hệ thống & Bật/Tắt chức năng (Dashboard Admin)
 router.get('/cau-hinh', authController.layDanhSachCauHinh);
-router.put('/cau-hinh/:ma_cau_hinh', authController.capNhatCauHinh);
+router.put('/cau-hinh/:ma_cau_hinh', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), authController.capNhatCauHinh);
 exports.default = router;

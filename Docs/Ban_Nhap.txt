@@ -63,11 +63,11 @@ Huy Sân:
 fix lỗi không ảnh hưởng đến tất cả các chức năng của toàn bộ trang web
 Có thể tùy chỉnh CSDL nhưng phải dùng procedure và cập nhật vào 
 2 file QuanLySanBong.sql và ThuTuc.sql
-File QuanLySanBong.sql thì chứa dữ liệu table không chứa procedure
+File QuanLySanBong.sql thì chứa dữ liệu, bảng không chứa procedure
 File ThuTuc.sql thì chứa toàn bộ procedure 
 Nếu có thay đổi csdl thì cũng nạp qua bên sql server luôn
 
-
+Em đã sửa đúng với comment, Thầy xem giúp em ạ
 
 Khi đê
 Và deploy fontend trên vercel không bị lỗi

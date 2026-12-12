@@ -47,6 +47,7 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
     setPayoutProcessModal,
     isProcessingPayout,
     currentAdminUser,
+    chuSanCustomers,
     courtList,
     categoryList,
     bookingList,
@@ -470,19 +471,24 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
         const binCode = yc.ma_bin_ngan_hang || '970422';
         const qrUrl = `https://img.vietqr.io/image/${binCode}-${yc.so_tai_khoan}-compact2.png?amount=${Math.round(Number(yc.so_tien_rut || 0))}&addInfo=${encodeURIComponent(`CHITRA_YCRT${yc.id}`)}&accountName=${encodeURIComponent(yc.ten_chu_tai_khoan || '')}`;
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-            <div className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl space-y-4 text-xs ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-slate-900'}`}>
-              <div className="flex items-center justify-between pb-3 border-b border-slate-800/40">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-sm">
+            <div className={`w-full max-w-md max-h-[calc(100vh-3rem)] overflow-y-auto p-4 sm:p-5 rounded-3xl border shadow-2xl space-y-3 text-xs ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-slate-900'}`}>
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-800/40">
                 <h3 className="font-black text-base">💸 Chi Trả Rút Tiền #YCRT-{yc.id}</h3>
                 <button type="button" onClick={() => setPayoutProcessModal({ isOpen: false, item: null, ma_giao_dich_chi: '', ghi_chu_admin: '' })}><X className="w-5 h-5" /></button>
               </div>
               <div className="text-center space-y-2">
-                <div className="p-2.5 bg-white rounded-2xl inline-block border-2 border-emerald-500/40">
-                  <img src={qrUrl} alt="VietQR Chi Trả Chủ Sân" className="w-52 h-52 object-contain" />
+                <div className="p-2 bg-white rounded-2xl inline-block border-2 border-emerald-500/40">
+                  <img src={qrUrl} alt="VietQR Chi Trả Chủ Sân" className="w-40 h-40 object-contain" />
                 </div>
                 <div className="text-base font-black text-emerald-400">{Number(yc.so_tien_rut || 0).toLocaleString('vi-VN')} đ</div>
-                <div className="text-slate-400">
-                  {yc.ten_ngan_hang} • <b className="font-mono text-white">{yc.so_tai_khoan}</b> • {yc.ten_chu_tai_khoan}
+                <div className={`rounded-xl px-3 py-2 border space-y-0.5 ${isDarkMode ? 'bg-slate-900/70 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+                  <div className="text-[11px] font-semibold">{yc.ten_ngan_hang}</div>
+                  <div className="text-xs">
+                    <b className={`font-mono ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{yc.so_tai_khoan}</b>
+                    <span className="mx-1.5 opacity-50">•</span>
+                    <span className={`font-black uppercase ${isDarkMode ? 'text-emerald-300' : 'text-slate-800'}`}>{yc.ten_chu_tai_khoan}</span>
+                  </div>
                 </div>
               </div>
               <div className="space-y-2.5">
@@ -4544,42 +4550,137 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                   </select>
                 </div>
 
-                {/* Khách Hàng Đã Có Tài Khoản */}
-                <div>
-                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
-                    Khách Hàng (Đã Có Tài Khoản) <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={fixedScheduleModal.data.ma_nguoi_dung || ''}
-                    onChange={(e) => {
-                      const uId = Number(e.target.value);
-                      const selectedUser = userList.find((u) => u.id === uId);
-                      setFixedScheduleModal((prev) => ({
-                        ...prev,
-                        data: {
-                          ...prev.data,
-                          ma_nguoi_dung: uId || '',
-                          ten_doi_bong: selectedUser ? selectedUser.ho_ten : prev.data.ten_doi_bong,
-                          so_dien_thoai: selectedUser?.so_dien_thoai || prev.data.so_dien_thoai
-                        }
-                      }));
-                    }}
-                    required
-                    className={`w-full p-2.5 rounded-xl border font-bold outline-none cursor-pointer ${
-                      isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
-                    }`}
-                  >
-                    <option value="">-- Chọn khách hàng đã có tài khoản --</option>
-                    {userList
-                      .slice()
-                      .sort((a, b) => (a.ho_ten || '').localeCompare(b.ho_ten || '', 'vi'))
-                      .map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.ho_ten} {u.so_dien_thoai ? `• ${u.so_dien_thoai}` : ''} {u.email ? `(${u.email})` : ''}
-                        </option>
-                      ))}
-                  </select>
-                </div>
+                {/* Khách Hàng (Đã đặt tại cơ sở / TK đang đăng nhập / Tạo mới) */}
+                {(() => {
+                  const rawCustomers = portalMode === 'CHU_SAN' ? (chuSanCustomers || []) : (userList || []);
+                  const sortedCustomers = rawCustomers
+                    .slice()
+                    .sort((a: any, b: any) => (a.ho_ten || '').localeCompare(b.ho_ten || '', 'vi'));
+                  const loggedId = Number(currentAdminUser?.id || 0);
+                  const hasLoggedInList = loggedId > 0 && sortedCustomers.some((u: any) => Number(u.id) === loggedId);
+                  const isNewCustomer = String(fixedScheduleModal.data.ma_nguoi_dung) === 'NEW';
+
+                  return (
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block font-bold text-slate-700 dark:text-slate-300">
+                          Khách Hàng <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          {currentAdminUser && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFixedScheduleModal((prev) => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    ma_nguoi_dung: Number(currentAdminUser.id),
+                                    ten_doi_bong: currentAdminUser.ho_ten || prev.data.ten_doi_bong,
+                                    so_dien_thoai: currentAdminUser.so_dien_thoai || prev.data.so_dien_thoai
+                                  }
+                                }))
+                              }
+                              className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-blue-500/15 text-blue-500 hover:bg-blue-500/25 cursor-pointer"
+                            >
+                              Dùng TK đang đăng nhập
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFixedScheduleModal((prev) => ({
+                                ...prev,
+                                data: {
+                                  ...prev.data,
+                                  ma_nguoi_dung: isNewCustomer ? '' : 'NEW',
+                                  ten_doi_bong: isNewCustomer ? '' : '',
+                                  so_dien_thoai: isNewCustomer ? '' : ''
+                                }
+                              }))
+                            }
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg cursor-pointer ${
+                              isNewCustomer
+                                ? 'bg-emerald-500 text-slate-950'
+                                : 'bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25'
+                            }`}
+                          >
+                            {isNewCustomer ? '← Chọn có sẵn' : '+ Tạo khách mới'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {!isNewCustomer ? (
+                        <select
+                          value={fixedScheduleModal.data.ma_nguoi_dung || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === 'NEW') {
+                              setFixedScheduleModal((prev) => ({
+                                ...prev,
+                                data: { ...prev.data, ma_nguoi_dung: 'NEW', ten_doi_bong: '', so_dien_thoai: '' }
+                              }));
+                              return;
+                            }
+                            const uId = Number(val);
+                            const selectedUser =
+                              sortedCustomers.find((u: any) => Number(u.id) === uId) ||
+                              (currentAdminUser && Number(currentAdminUser.id) === uId ? currentAdminUser : null);
+                            setFixedScheduleModal((prev) => ({
+                              ...prev,
+                              data: {
+                                ...prev.data,
+                                ma_nguoi_dung: uId || '',
+                                ten_doi_bong: selectedUser ? selectedUser.ho_ten : prev.data.ten_doi_bong,
+                                so_dien_thoai: selectedUser?.so_dien_thoai || prev.data.so_dien_thoai
+                              }
+                            }));
+                          }}
+                          required
+                          className={`w-full p-2.5 rounded-xl border font-bold outline-none cursor-pointer ${
+                            isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
+                          }`}
+                        >
+                          <option value="">
+                            {sortedCustomers.length > 0
+                              ? '-- Chọn khách hàng đã đặt tại cơ sở --'
+                              : '-- Chưa có khách đặt, chọn TK đang đăng nhập hoặc Tạo mới --'}
+                          </option>
+                          {currentAdminUser && !hasLoggedInList && (
+                            <option value={currentAdminUser.id}>
+                              ★ [TK đang đăng nhập] {currentAdminUser.ho_ten}
+                              {currentAdminUser.so_dien_thoai ? ` • ${currentAdminUser.so_dien_thoai}` : ''}
+                            </option>
+                          )}
+                          {sortedCustomers.map((u: any) => (
+                            <option key={u.id} value={u.id}>
+                              {u.ho_ten}
+                              {u.so_dien_thoai ? ` • ${u.so_dien_thoai}` : ''}
+                              {u.so_don_dat ? ` (${u.so_don_dat} đơn)` : (u.email ? ` (${u.email})` : '')}
+                            </option>
+                          ))}
+                          <option value="NEW">+ Tạo mới khách hàng (nhập tên &amp; SĐT)</option>
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          required
+                          value={fixedScheduleModal.data.ten_doi_bong || ''}
+                          onChange={(e) =>
+                            setFixedScheduleModal((prev) => ({
+                              ...prev,
+                              data: { ...prev.data, ten_doi_bong: e.target.value }
+                            }))
+                          }
+                          placeholder="Nhập tên khách hàng / tên đội bóng mới *"
+                          className={`w-full p-2.5 rounded-xl border font-bold outline-none ${
+                            isDarkMode ? 'bg-[#070d1e] border-emerald-500 text-white' : 'bg-white border-emerald-500 text-[#0f172a]'
+                          }`}
+                        />
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -4666,57 +4767,99 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
               </div>
 
               {/* KHUNG GIỜ ĐÁ */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
-                    Giờ Bắt Đầu <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={fixedScheduleModal.data.gio_bat_dau}
-                    onChange={(e) =>
-                      setFixedScheduleModal((prev) => ({
-                        ...prev,
-                        data: { ...prev.data, gio_bat_dau: e.target.value },
-                        checkResult: { checked: false, loading: false }
-                      }))
-                    }
-                    className={`w-full p-2.5 rounded-xl border font-mono font-bold outline-none ${
-                      isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300'
-                    }`}
-                  >
-                    {TIME_OPTIONS_24H.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {(() => {
+                const toMin = (hhmm: string) => {
+                  const [h = 0, m = 0] = (hhmm || '').split(':').map(Number);
+                  return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
+                };
+                const startStr = fixedScheduleModal.data.gio_bat_dau || '';
+                const endStr = fixedScheduleModal.data.gio_ket_thuc || '';
+                const startMin = startStr ? toMin(startStr) : 0;
+                const currentDiff = startStr && endStr ? toMin(endStr) - startMin : 0;
+                const durations = [
+                  { mins: 60, label: '1h' },
+                  { mins: 90, label: '1h30' },
+                  { mins: 120, label: '2h' }
+                ];
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                    <div>
+                      <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                        Giờ Bắt Đầu <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        value={startStr}
+                        onChange={(e) => {
+                          const newStart = e.target.value;
+                          const keepMins = [60, 90, 120].includes(currentDiff) ? currentDiff : 90;
+                          const nextEndMin = newStart ? toMin(newStart) + keepMins : 0;
+                          const nextEnd = newStart && nextEndMin <= 24 * 60
+                            ? `${String(Math.floor(nextEndMin / 60)).padStart(2, '0')}:${String(nextEndMin % 60).padStart(2, '0')}`
+                            : '';
+                          setFixedScheduleModal((prev) => ({
+                            ...prev,
+                            data: { ...prev.data, gio_bat_dau: newStart, gio_ket_thuc: nextEnd },
+                            checkResult: { checked: false, loading: false }
+                          }));
+                        }}
+                        className={`w-full p-2.5 rounded-xl border font-mono font-bold outline-none ${
+                          isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300'
+                        }`}
+                      >
+                        <option value="">-- Chọn giờ bắt đầu --</option>
+                        {TIME_OPTIONS_24H.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                <div>
-                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
-                    Giờ Kết Thúc <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={fixedScheduleModal.data.gio_ket_thuc}
-                    onChange={(e) =>
-                      setFixedScheduleModal((prev) => ({
-                        ...prev,
-                        data: { ...prev.data, gio_ket_thuc: e.target.value },
-                        checkResult: { checked: false, loading: false }
-                      }))
-                    }
-                    className={`w-full p-2.5 rounded-xl border font-mono font-bold outline-none ${
-                      isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300'
-                    }`}
-                  >
-                    {TIME_OPTIONS_24H.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                    <div>
+                      <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                        Thời Gian Sử Dụng <span className="text-rose-500">*</span>
+                      </label>
+                      {startStr ? (
+                        <div className="flex flex-wrap gap-2">
+                          {durations.map((d) => {
+                            const endMin = startMin + d.mins;
+                            const disabled = endMin > 24 * 60;
+                            const computedEnd = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+                            const active = currentDiff === d.mins;
+                            return (
+                              <button
+                                key={d.mins}
+                                type="button"
+                                disabled={disabled}
+                                onClick={() =>
+                                  setFixedScheduleModal((prev) => ({
+                                    ...prev,
+                                    data: { ...prev.data, gio_ket_thuc: computedEnd },
+                                    checkResult: { checked: false, loading: false }
+                                  }))
+                                }
+                                className={`flex-1 min-w-[78px] py-2 px-2.5 rounded-xl border font-black text-xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  active
+                                    ? 'bg-emerald-500 border-emerald-400 text-slate-950 shadow-md shadow-emerald-500/25'
+                                    : isDarkMode
+                                      ? 'bg-[#070d1e] border-emerald-900/60 text-slate-300 hover:border-emerald-500'
+                                      : 'bg-white border-slate-300 text-slate-700 hover:border-emerald-500'
+                                }`}
+                              >
+                                {d.label} {!disabled && <span className="font-mono font-normal opacity-75">({computedEnd})</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className={`p-2.5 rounded-xl border text-xs italic ${isDarkMode ? 'bg-[#070d1e]/50 border-slate-800 text-slate-500' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>
+                          Chọn giờ bắt đầu trước
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* THỜI HẠN HIỆU LỰC HỢP ĐỒNG */}
               <div className="grid grid-cols-2 gap-3">

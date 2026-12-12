@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const multer_1 = __importDefault(require("multer"));
 const uploadController_1 = require("../controllers/uploadController");
+const authMiddleware_1 = require("../middlewares/authMiddleware");
 const router = express_1.default.Router();
 // Cấu hình lưu trữ bộ nhớ tạm (Memory Storage) cho Multer
 const storage = multer_1.default.memoryStorage();
@@ -25,7 +26,7 @@ const upload = (0, multer_1.default)({
 });
 // Endpoint: POST /api/upload
 // Hỗ trợ multipart/form-data (trường 'image', 'video' hoặc 'file') lẫn JSON { url: "..." }
-router.post('/', (req, res, next) => {
+router.post('/', authMiddleware_1.verifyToken, (req, res, next) => {
     upload.fields([
         { name: 'image', maxCount: 1 },
         { name: 'video', maxCount: 1 },
@@ -46,5 +47,5 @@ router.post('/', (req, res, next) => {
     });
 }, uploadController_1.uploadImage);
 // Endpoint: POST /api/upload/delete - Xóa ảnh cũ trên Cloudinary
-router.post('/delete', uploadController_1.deleteImage);
+router.post('/delete', authMiddleware_1.verifyToken, uploadController_1.deleteImage);
 exports.default = router;

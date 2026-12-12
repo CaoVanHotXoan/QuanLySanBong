@@ -180,6 +180,7 @@ CREATE TABLE Co_So (
     payos_client_id NVARCHAR(120) NULL,
     payos_api_key NVARCHAR(120) NULL,
     payos_checksum_key NVARCHAR(120) NULL,
+    cho_phep_dat_lich_co_dinh BIT DEFAULT 1,
     trang_thai BIT DEFAULT 1,
     ngay_tao DATETIME DEFAULT GETDATE(),
     FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL,
@@ -329,6 +330,26 @@ CREATE TABLE Khung_Gio (
     thu_tu INT NOT NULL,
     trang_thai BIT DEFAULT 1
 );
+GO
+
+-- 3.5b. Bảng Khoa_Khung_Gio (Chủ sân khóa/mở cố định từng khung giờ theo sân/cơ sở)
+IF OBJECT_ID('dbo.Khoa_Khung_Gio', 'U') IS NULL
+BEGIN
+    CREATE TABLE Khoa_Khung_Gio (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        ma_co_so INT NULL,
+        ma_san INT NOT NULL,
+        ngay_khoa DATE NULL, -- NULL = Khóa cố định mọi ngày cho cơ sở/sân
+        gio_bat_dau TIME NOT NULL,
+        gio_ket_thuc TIME NOT NULL,
+        ly_do NVARCHAR(255) NULL,
+        nguoi_khoa INT NULL,
+        ngay_tao DATETIME DEFAULT GETDATE(),
+        FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE NO ACTION,
+        FOREIGN KEY (ma_san) REFERENCES San(id) ON DELETE CASCADE,
+        FOREIGN KEY (nguoi_khoa) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL
+    );
+END;
 GO
 
 -- 3.6. Bảng Lich_Co_Dinh (Hợp đồng thuê sân cố định định kỳ theo tuần/tháng)

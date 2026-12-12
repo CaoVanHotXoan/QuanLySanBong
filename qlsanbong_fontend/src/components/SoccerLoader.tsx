@@ -39,88 +39,117 @@ interface SoccerLoaderProps {
   fullScreen?: boolean;
 }
 
+const FLOATING_SPORTS = [
+  { icon: '⚽', top: '12%', left: '10%', size: 'text-4xl', rotate: '-12deg', delay: '0s', dur: '3.2s' },
+  { icon: '🏸', top: '16%', right: '14%', size: 'text-3xl', rotate: '18deg', delay: '0.2s', dur: '2.9s' },
+  { icon: '🏀', top: '36%', left: '18%', size: 'text-3xl', rotate: '8deg', delay: '0.1s', dur: '3.5s' },
+  { icon: '🎾', top: '28%', right: '20%', size: 'text-4xl', rotate: '-18deg', delay: '0.3s', dur: '3.1s' },
+  { icon: '🏐', bottom: '22%', left: '14%', size: 'text-4xl', rotate: '15deg', delay: '0.15s', dur: '3.4s' },
+  { icon: '🏓', bottom: '18%', right: '18%', size: 'text-3xl', rotate: '-10deg', delay: '0.25s', dur: '2.8s' },
+  { icon: '⚽', bottom: '12%', left: '44%', size: 'text-2xl', rotate: '25deg', delay: '0.1s', dur: '3.0s' },
+  { icon: '🏅', top: '14%', left: '46%', size: 'text-2xl', rotate: '-8deg', delay: '0.35s', dur: '3.3s' },
+];
+
 /**
- * Hiệu ứng Loading hình 12 Trái Banh xoay tròn (Thay thế khối spinner truyền thống)
+ * Hiệu ứng Loading phong cách Sport247 đồng bộ với SplashScreen
  */
 export default function SoccerLoader({
   message = "Đang tải dữ liệu...",
   fullScreen = true,
 }: SoccerLoaderProps) {
-  // 12 vị trí góc quanh vòng tròn (30 độ mỗi quả bóng)
-  const balls = Array.from({ length: 12 });
-  const radius = 48; // Bán kính vòng xoay (px)
+  const core = (
+    <div className="relative flex flex-col items-center justify-center gap-5 px-6 select-none">
+      <div className="absolute -inset-14 rounded-full bg-emerald-400/20 blur-3xl pointer-events-none animate-pulse" />
 
-  const content = (
-    <div className="flex flex-col items-center justify-center gap-6 select-none animate-fade-in">
-      {/* Vòng xoay 12 trái banh bóng đá */}
-      <div className="relative w-32 h-32 flex items-center justify-center">
-        {balls.map((_, i) => {
-          const angleDeg = i * 30 - 90; // Bắt đầu từ vị trí 12h
-          const angleRad = (angleDeg * Math.PI) / 180;
-          const x = Math.round(Math.cos(angleRad) * radius);
-          const y = Math.round(Math.sin(angleRad) * radius);
-          const delay = ((i / 12) * 1.0 - 1.0).toFixed(2);
+      {/* Logo Card phóng to nảy nhẹ + ánh sáng lướt qua */}
+      <div
+        style={{ animation: 'loaderLogoIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards' }}
+        className={`relative rounded-3xl bg-white shadow-2xl shadow-black/40 flex items-center justify-center overflow-hidden ${
+          fullScreen ? 'w-24 h-24 sm:w-28 sm:h-28 p-4' : 'w-16 h-16 p-2.5'
+        }`}
+      >
+        <div
+          style={{ animation: 'loaderShine 1.4s ease-in-out infinite' }}
+          className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-emerald-200/50 to-transparent pointer-events-none"
+        />
+        <img
+          src="/logo-bird-transparent.png"
+          alt="Sport247 Logo"
+          className="relative w-full h-full object-contain"
+        />
+      </div>
 
-          return (
-            <div
-              key={i}
-              className="absolute transition-all"
-              style={{
-                transform: `translate(${x}px, ${y}px)`,
-                animation: `soccerSpinFade 1.1s linear infinite`,
-                animationDelay: `${delay}s`,
-              }}
-            >
-              <div className="w-5 h-5 rounded-full shadow-md filter drop-shadow-sm hover:scale-110 transition-transform">
-                <SoccerBallIcon className="w-5 h-5" />
-              </div>
-            </div>
-          );
-        })}
+      {/* Chữ SPORT247 & thông báo */}
+      <div className="relative text-center space-y-2">
+        <div
+          className={`font-black text-white drop-shadow-md tracking-[0.35em] pl-[0.35em] ${
+            fullScreen ? 'text-2xl sm:text-4xl' : 'text-lg sm:text-xl'
+          }`}
+        >
+          SPORT247
+        </div>
+        <div className="text-[11px] sm:text-xs font-bold tracking-[0.18em] text-emerald-200/90 uppercase">
+          {message || 'Sân Thể Thao Trực Tuyến 24/7'}
+        </div>
 
-        {/* Trái banh trung tâm phát sáng nhẹ */}
-        <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center animate-pulse">
-          <div className="w-3 h-3 rounded-full bg-emerald-400"></div>
+        {/* Thanh tiến trình chạy mượt */}
+        <div className="w-36 h-1 mx-auto mt-3 rounded-full bg-white/15 overflow-hidden">
+          <div
+            style={{ animation: 'loaderProgress 1.2s ease-in-out infinite' }}
+            className="h-full rounded-full bg-gradient-to-r from-emerald-300 via-white to-teal-300"
+          />
         </div>
       </div>
 
-      {/* Dòng chữ thông báo tải dữ liệu */}
-      {message && (
-        <div className="flex flex-col items-center gap-1.5 text-center">
-          <div className="text-sm font-black tracking-wide text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-4 py-1.5 rounded-full shadow-lg flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            <span>{message}</span>
-          </div>
-          <span className="text-[11px] font-medium text-slate-400">Vui lòng chờ trong giây lát...</span>
-        </div>
-      )}
-
       <style jsx global>{`
-        @keyframes soccerSpinFade {
-          0% {
-            opacity: 1;
-            transform: scale(1.15) translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
-          }
-          50% {
-            opacity: 0.35;
-            transform: scale(0.9) translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
-          }
-          100% {
-            opacity: 0.12;
-            transform: scale(0.8) translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
-          }
+        @keyframes loaderFloat {
+          0%, 100% { transform: translateY(0px) rotate(var(--r, 0deg)) scale(1); }
+          50% { transform: translateY(-10px) rotate(calc(var(--r, 0deg) + 8deg)) scale(1.06); }
+        }
+        @keyframes loaderLogoIn {
+          0% { opacity: 0; transform: scale(0.75) translateY(10px); }
+          100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes loaderShine {
+          0% { transform: translateX(-160%) skewX(-20deg); }
+          100% { transform: translateX(260%) skewX(-20deg); }
+        }
+        @keyframes loaderProgress {
+          0% { transform: translateX(-100%); width: 55%; }
+          50% { transform: translateX(60%); width: 70%; }
+          100% { transform: translateX(210%); width: 55%; }
         }
       `}</style>
     </div>
   );
 
   if (!fullScreen) {
-    return <div className="py-12 flex items-center justify-center">{content}</div>;
+    return (
+      <div className="py-12 flex items-center justify-center rounded-2xl bg-gradient-to-br from-[#065f46] via-[#064e3b] to-[#022c22]">
+        {core}
+      </div>
+    );
   }
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/85 backdrop-blur-md transition-all duration-300">
-      {content}
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-gradient-to-br from-[#065f46] via-[#064e3b] to-[#022c22] select-none transition-all duration-300">
+      {FLOATING_SPORTS.map((item, idx) => (
+        <span
+          key={idx}
+          style={{
+            top: item.top,
+            left: item.left,
+            right: item.right,
+            bottom: item.bottom,
+            ['--r' as any]: item.rotate,
+            animation: `loaderFloat ${item.dur} ease-in-out ${item.delay} infinite`,
+          }}
+          className={`absolute ${item.size} opacity-20 pointer-events-none select-none`}
+        >
+          {item.icon}
+        </span>
+      ))}
+      {core}
     </div>
   );
 }

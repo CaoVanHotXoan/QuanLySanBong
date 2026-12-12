@@ -34,8 +34,9 @@ export type TabType =
   | 'CO_SO_CUA_TOI'
   | 'KHACH_HANG_SAN'
   | 'VOUCHER'
-  // 3. Quản Lý Sân Bóng (San_Bong, Loai_San, Khung_Gio_Gia)
+  // 3. Quản Lý Sân (San_Bong, Loai_San, Khung_Gio_Gia, Khoa_Khung_Gio)
   | 'SAN_BONG'
+  | 'QUAN_LY_KHUNG_GIO'
   // 4. Dịch Vụ & Kho (Dich_Vu, Phieu_Nhap_Kho)
   | 'DICH_VU'
   | 'PHIEU_NHAP_KHO'
@@ -619,10 +620,11 @@ export const CHU_SAN_SIDEBAR_GROUPS: SidebarGroup[] = [
     ]
   },
   {
-    groupTitle: 'QUẢN LÝ SÂN BÓNG',
+    groupTitle: 'QUẢN LÝ SÂN',
     groupIcon: Trophy,
     items: [
-      { id: 'SAN_BONG', label: 'Danh Sách Sân', icon: Layers, tableHint: 'San' }
+      { id: 'SAN_BONG', label: 'Danh Sách Sân', icon: Layers, tableHint: 'San' },
+      { id: 'QUAN_LY_KHUNG_GIO', label: 'Quản Lý Khung Giờ', icon: Clock, tableHint: 'Khoa_Khung_Gio' }
     ]
   },
   {
@@ -639,7 +641,7 @@ export const CHU_SAN_SIDEBAR_GROUPS: SidebarGroup[] = [
     items: [
       { id: 'DON_DAT_THANH_TOAN', label: 'Đơn Đặt Sân & Thanh Toán', icon: Receipt, tableHint: 'Don_Dat_San, Thanh_Toan' },
       { id: 'DOI_SOAT_RUT_TIEN', label: 'Ngân Hàng & Ví Rút Tiền', icon: CreditCard, badge: 'Mới', tableHint: 'Yeu_Cau_Rut_Tien' },
-      { id: 'LICH_CO_DINH', label: 'Hợp Đồng Lịch Cố Định', icon: CalendarClock, tableHint: 'Lich_Co_Dinh' },
+      { id: 'LICH_CO_DINH', label: 'Thuê Sân Cố Định', icon: CalendarClock, tableHint: 'Lich_Co_Dinh' },
       { id: 'HOAN_TIEN', label: 'Hủy Sân và Đổi Sân', icon: ArrowLeftRight, tableHint: 'Lich_Su_Hoan_Tien, Lich_Su_Doi_San' }
     ]
   },

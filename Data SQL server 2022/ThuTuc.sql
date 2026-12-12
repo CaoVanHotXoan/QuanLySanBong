@@ -868,11 +868,18 @@ END;
 GO
 
 CREATE OR ALTER PROCEDURE sp_LayDanhSachDichVu
-    @ma_chu_san INT = NULL
+    @ma_chu_san INT = NULL,
+    @ma_co_so INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
+        DECLARE @resolved_chu_san INT = @ma_chu_san;
+        IF @resolved_chu_san IS NULL AND @ma_co_so IS NOT NULL AND @ma_co_so > 0
+        BEGIN
+            SELECT TOP 1 @resolved_chu_san = ma_chu_san FROM dbo.Co_So WHERE id = @ma_co_so;
+        END;
+
         SELECT 
             id, 
             ten_dich_vu, 
@@ -882,7 +889,13 @@ BEGIN
             hinh_anh,
             ma_chu_san
         FROM Dich_Vu
-        WHERE (@ma_chu_san IS NULL OR ma_chu_san = @ma_chu_san)
+        WHERE (
+            (@ma_co_so IS NOT NULL AND @ma_co_so > 0 AND (
+                (@resolved_chu_san IS NOT NULL AND ma_chu_san = @resolved_chu_san)
+                OR (@resolved_chu_san IS NULL AND ma_chu_san IS NULL)
+            ))
+            OR ((@ma_co_so IS NULL OR @ma_co_so <= 0) AND (@resolved_chu_san IS NULL OR ma_chu_san = @resolved_chu_san))
+        )
         ORDER BY id ASC;
     END TRY
     BEGIN CATCH
@@ -1765,6 +1778,18 @@ BEGIN
             ;THROW 50024, N'Khung giờ đặt vượt quá thời gian mở/đóng cửa trong ngày của cơ sở! Vui lòng chọn khung giờ kết thúc trước hoặc đúng giờ đóng cửa.', 1;
         END;
 
+        -- 3c. Kiểm tra khung giờ bị chủ sân khóa
+        IF EXISTS (
+            SELECT 1
+            FROM #TempSanDat t
+            INNER JOIN Khoa_Khung_Gio k ON t.ma_san = k.ma_san AND (k.ngay_khoa IS NULL OR k.ngay_khoa = t.ngay_da)
+            WHERE k.gio_bat_dau < t.gio_ket_thuc
+              AND t.gio_bat_dau < k.gio_ket_thuc
+        )
+        BEGIN
+            ;THROW 50025, N'Một trong các khung giờ bạn chọn đã bị chủ sân khóa. Vui lòng chọn khung giờ khác!', 1;
+        END;
+
         -- 4. Kiểm tra xung đột thời gian (trùng lịch) với các đơn đặt sẵn có
         IF EXISTS (
             SELECT 1 
@@ -1915,6 +1940,18 @@ BEGIN
                 DECLARE @errHoursMsg NVARCHAR(255) = N'Cơ sở hoạt động từ ' + @cs_open_str + N' đến ' + @cs_close_str + N'. Vui lòng đặt trong khung giờ này (giờ kết thúc tối đa ' + @cs_close_str + N').';
                 ;THROW 50012, @errHoursMsg, 1;
             END;
+        END;
+
+        -- Kiểm tra khung giờ có bị chủ sân khóa hay không
+        IF EXISTS (
+            SELECT 1 FROM Khoa_Khung_Gio
+            WHERE ma_san = @ma_san
+              AND (ngay_khoa IS NULL OR ngay_khoa = @ngay_da)
+              AND gio_bat_dau < CAST(@gio_ket_thuc AS TIME)
+              AND CAST(@gio_bat_dau AS TIME) < gio_ket_thuc
+        )
+        BEGIN
+            ;THROW 50013, N'Khung giờ này đã bị chủ sân khóa. Vui lòng chọn khung giờ khác!', 1;
         END;
 
         -- Tính số phút đá = giờ kết thúc trừ giờ bắt đầu
@@ -2088,9 +2125,33 @@ BEGIN
             END;
         END;
 
+        -- Kiểm tra khung giờ có bị chủ sân khóa hay không
+        IF EXISTS (
+            SELECT 1 FROM Khoa_Khung_Gio
+            WHERE ma_san = @ma_san
+              AND (ngay_khoa IS NULL OR ngay_khoa = @ngay_da)
+              AND gio_bat_dau < CAST(@gio_ket_thuc AS TIME)
+              AND CAST(@gio_bat_dau AS TIME) < gio_ket_thuc
+        )
+        BEGIN
+            ;THROW 50013, N'Khung giờ này đã bị chủ sân khóa. Vui lòng chọn khung giờ khác!', 1;
+        END;
+
         IF @ngay_da < CAST(GETDATE() AS DATE)
         BEGIN
             ;THROW 50012, N'Không thể đặt sân cho ngày trong quá khứ.', 1;
+        END;
+
+        -- Kiểm tra khung giờ có bị chủ sân khóa hay không
+        IF EXISTS (
+            SELECT 1 FROM Khoa_Khung_Gio
+            WHERE ma_san = @ma_san
+              AND (ngay_khoa IS NULL OR ngay_khoa = @ngay_da)
+              AND gio_bat_dau < CAST(@gio_ket_thuc AS TIME)
+              AND CAST(@gio_bat_dau AS TIME) < gio_ket_thuc
+        )
+        BEGIN
+            ;THROW 50013, N'Khung giờ này đã bị chủ sân khóa. Vui lòng chọn khung giờ khác!', 1;
         END;
 
         -- Kiểm tra trùng lịch
@@ -6394,6 +6455,17 @@ BEGIN
                       AND trang_thai != 'DA_HUY'
                       AND gio_bat_dau < @clean_gkt
                       AND (gio_ket_thuc IS NULL OR gio_ket_thuc > @clean_gbd);
+                END
+                ELSE IF EXISTS (
+                    SELECT 1 FROM dbo.Khoa_Khung_Gio
+                    WHERE ma_san = @ma_san
+                      AND (ngay_khoa IS NULL OR ngay_khoa = @cur)
+                      AND gio_bat_dau < @clean_gkt
+                      AND gio_ket_thuc > @clean_gbd
+                )
+                BEGIN
+                    SET @is_conflict = 1;
+                    SET @conflict_reason = N'Khung giờ đã bị chủ sân khóa';
                 END;
 
                 INSERT INTO #DanhSachNgayDuKien (ngay_da, thu_tieng_viet, bi_trung, ly_do_trung)
@@ -6520,6 +6592,12 @@ BEGIN
                       AND trang_thai != 'DA_HUY'
                       AND gio_bat_dau < @clean_gkt
                       AND (gio_ket_thuc IS NULL OR gio_ket_thuc > @clean_gbd)
+                ) OR EXISTS (
+                    SELECT 1 FROM dbo.Khoa_Khung_Gio
+                    WHERE ma_san = @ma_san
+                      AND (ngay_khoa IS NULL OR ngay_khoa = @cur)
+                      AND gio_bat_dau < @clean_gkt
+                      AND gio_ket_thuc > @clean_gbd
                 )
                 BEGIN
                     SET @trung = 1;
@@ -8842,6 +8920,7 @@ BEGIN
                       AND cs.payos_api_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_api_key)) <> ''
                       AND cs.payos_checksum_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_checksum_key)) <> ''
                      THEN 1 ELSE 0 END AS da_cau_hinh_payos_rieng,
+                ISNULL(cs.cho_phep_dat_lich_co_dinh, 1) AS cho_phep_dat_lich_co_dinh,
                 cs.trang_thai,
                 cs.ngay_tao,
                 ISNULL(nd.ho_ten, N'Chưa liên kết') AS ten_chu_san,
@@ -8904,7 +8983,7 @@ BEGIN
                 cs.che_do_thanh_toan, cs.ty_le_phi_san,
                 cs.ten_ngan_hang, cs.ma_bin_ngan_hang, cs.so_tai_khoan, cs.ten_chu_tai_khoan,
                 cs.payos_client_id, cs.payos_api_key, cs.payos_checksum_key,
-                cs.trang_thai, cs.ngay_tao,
+                cs.cho_phep_dat_lich_co_dinh, cs.trang_thai, cs.ngay_tao,
                 nd.ho_ten, nd.so_dien_thoai
             HAVING (@ban_kinh_km IS NULL OR @vi_do_khach IS NULL OR @kinh_do_khach IS NULL OR 
                     (ROUND(6371 * ACOS(
@@ -8988,6 +9067,7 @@ BEGIN
                   AND cs.payos_api_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_api_key)) <> ''
                   AND cs.payos_checksum_key IS NOT NULL AND LTRIM(RTRIM(cs.payos_checksum_key)) <> ''
                  THEN 1 ELSE 0 END AS da_cau_hinh_payos_rieng,
+            ISNULL(cs.cho_phep_dat_lich_co_dinh, 1) AS cho_phep_dat_lich_co_dinh,
             cs.trang_thai,
             cs.ngay_tao,
             ISNULL(nd.ho_ten, N'Chưa phân công') AS ten_chu_san,
@@ -9024,6 +9104,27 @@ GO
 -- =====================================================================
 -- 150. THỦ TỤC THÊM CƠ SỞ THỂ THAO MỚI (dbo.sp_ThemCoSo)
 -- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_CapNhatChoPhepLichCoDinh
+    @ma_co_so INT,
+    @cho_phep_dat_lich_co_dinh BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM Co_So WHERE id = @ma_co_so)
+    BEGIN
+        ;THROW 50404, N'Cơ sở không tồn tại!', 1;
+    END;
+
+    UPDATE Co_So
+    SET cho_phep_dat_lich_co_dinh = @cho_phep_dat_lich_co_dinh
+    WHERE id = @ma_co_so;
+
+    SELECT id, ten_co_so, ISNULL(cho_phep_dat_lich_co_dinh, 1) AS cho_phep_dat_lich_co_dinh
+    FROM Co_So
+    WHERE id = @ma_co_so;
+END;
+GO
+
 CREATE OR ALTER PROCEDURE dbo.sp_ThemCoSo
     @ten_co_so NVARCHAR(150),
     @dia_chi NVARCHAR(255),
@@ -11206,12 +11307,20 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_TaoYeuCauRutTien
     @ma_chu_san INT,
     @ma_co_so INT = NULL,
-    @ghi_chu_chu_san NVARCHAR(255) = NULL
+    @ghi_chu_chu_san NVARCHAR(255) = NULL,
+    @la_admin BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
+            IF @la_admin = 1 AND @ma_co_so IS NOT NULL
+            BEGIN
+                SELECT TOP 1 @ma_chu_san = ISNULL(cs.ma_chu_san, @ma_chu_san)
+                FROM Co_So cs
+                WHERE cs.id = @ma_co_so;
+            END;
+
             DECLARE @ten_nh NVARCHAR(100), @bin_nh VARCHAR(20), @stk VARCHAR(50), @chu_tk NVARCHAR(100);
 
             SELECT TOP 1
@@ -13150,4 +13259,228 @@ END;
 GO
 
 EXEC dbo.sp_CapNhatDanhMucTinhThanhHanhChinhMoi;
+GO
+
+-- =====================================================================
+-- QUẢN LÝ KHÓA / MỞ KHUNG GIỜ CỐ ĐỊNH THEO SÂN / CƠ SỞ (CHỦ SÂN)
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_LayKhoaKhungGioTrongKhoang
+    @tu_ngay DATE,
+    @den_ngay DATE,
+    @ma_co_so INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT
+        k.id,
+        ISNULL(k.ma_co_so, s.ma_co_so) AS ma_co_so,
+        k.ma_san,
+        s.ten_san,
+        CONVERT(VARCHAR(10), k.ngay_khoa, 23) AS ngay_khoa,
+        CONVERT(VARCHAR(5), k.gio_bat_dau, 108) AS gio_bat_dau,
+        CONVERT(VARCHAR(5), k.gio_ket_thuc, 108) AS gio_ket_thuc,
+        k.ly_do
+    FROM dbo.Khoa_Khung_Gio k
+    INNER JOIN dbo.San s ON k.ma_san = s.id
+    WHERE (k.ngay_khoa IS NULL OR k.ngay_khoa BETWEEN @tu_ngay AND @den_ngay)
+      AND (@ma_co_so IS NULL OR ISNULL(k.ma_co_so, s.ma_co_so) = @ma_co_so)
+    ORDER BY k.gio_bat_dau ASC, k.ma_san ASC;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_LayDanhSachKhoaKhungGio
+    @ngay_khoa DATE = NULL,
+    @ma_co_so INT = NULL,
+    @ma_san INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT
+        k.id,
+        ISNULL(k.ma_co_so, s.ma_co_so) AS ma_co_so,
+        k.ma_san,
+        s.ten_san,
+        CONVERT(VARCHAR(10), k.ngay_khoa, 23) AS ngay_khoa,
+        CONVERT(VARCHAR(5), k.gio_bat_dau, 108) AS gio_bat_dau,
+        CONVERT(VARCHAR(5), k.gio_ket_thuc, 108) AS gio_ket_thuc,
+        k.ly_do,
+        k.nguoi_khoa,
+        k.ngay_tao
+    FROM dbo.Khoa_Khung_Gio k
+    INNER JOIN dbo.San s ON k.ma_san = s.id
+    WHERE (k.ngay_khoa IS NULL OR @ngay_khoa IS NULL OR k.ngay_khoa = @ngay_khoa)
+      AND (@ma_co_so IS NULL OR ISNULL(k.ma_co_so, s.ma_co_so) = @ma_co_so)
+      AND (@ma_san IS NULL OR k.ma_san = @ma_san)
+    ORDER BY k.gio_bat_dau ASC, k.ma_san ASC;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_KhoaKhungGio
+    @ma_san INT = NULL,
+    @ma_co_so INT = NULL,
+    @ngay_khoa DATE = NULL,
+    @gio_bat_dau TIME,
+    @gio_ket_thuc TIME,
+    @ly_do NVARCHAR(255) = NULL,
+    @nguoi_khoa INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        IF @gio_bat_dau >= @gio_ket_thuc
+        BEGIN
+            ;THROW 50030, N'Giờ bắt đầu phải nhỏ hơn giờ kết thúc.', 1;
+        END;
+
+        IF @ma_san IS NOT NULL
+        BEGIN
+            DECLARE @resolved_co_so INT;
+            SELECT @resolved_co_so = ma_co_so FROM dbo.San WHERE id = @ma_san;
+            IF @resolved_co_so IS NULL AND NOT EXISTS (SELECT 1 FROM dbo.San WHERE id = @ma_san)
+            BEGIN
+                ;THROW 50031, N'Sân không tồn tại.', 1;
+            END;
+
+            IF @ngay_khoa IS NOT NULL AND (
+                EXISTS (
+                    SELECT 1 FROM dbo.Don_Dat_San d
+                    WHERE d.ma_san = @ma_san
+                      AND d.ngay_da = @ngay_khoa
+                      AND d.trang_thai NOT IN ('DA_HUY', 'HOAN_THANH', 'KET_THUC', N'Đã hủy', N'Hoàn thành', N'Kết thúc')
+                      AND NOT (d.trang_thai IN ('CHO_THANH_TOAN', 'CHUA_THANH_TOAN') AND d.ghi_chu LIKE '%PayOS%')
+                      AND d.gio_bat_dau < @gio_ket_thuc
+                      AND @gio_bat_dau < d.gio_ket_thuc
+                ) OR EXISTS (
+                    SELECT 1 FROM dbo.Chi_Tiet_Don_Dat ct
+                    INNER JOIN dbo.Don_Dat_San d ON ct.ma_don_dat = d.id
+                    WHERE ct.ma_san = @ma_san
+                      AND ct.ngay_da = @ngay_khoa
+                      AND d.trang_thai NOT IN ('DA_HUY', 'HOAN_THANH', 'KET_THUC', N'Đã hủy', N'Hoàn thành', N'Kết thúc')
+                      AND NOT (d.trang_thai IN ('CHO_THANH_TOAN', 'CHUA_THANH_TOAN') AND d.ghi_chu LIKE '%PayOS%')
+                      AND ct.gio_bat_dau < @gio_ket_thuc
+                      AND @gio_bat_dau < ct.gio_ket_thuc
+                )
+            )
+            BEGIN
+                ;THROW 50032, N'Khung giờ này đã có đơn đặt sân, không thể khóa!', 1;
+            END;
+
+            IF NOT EXISTS (
+                SELECT 1 FROM dbo.Khoa_Khung_Gio
+                WHERE ma_san = @ma_san
+                  AND (ngay_khoa IS NULL OR (@ngay_khoa IS NOT NULL AND ngay_khoa = @ngay_khoa))
+                  AND gio_bat_dau < @gio_ket_thuc
+                  AND @gio_bat_dau < gio_ket_thuc
+            )
+            BEGIN
+                INSERT INTO dbo.Khoa_Khung_Gio (ma_co_so, ma_san, ngay_khoa, gio_bat_dau, gio_ket_thuc, ly_do, nguoi_khoa)
+                VALUES (ISNULL(@ma_co_so, @resolved_co_so), @ma_san, @ngay_khoa, @gio_bat_dau, @gio_ket_thuc, @ly_do, @nguoi_khoa);
+            END;
+
+            SELECT 1 AS locked_count, 0 AS skipped_booked_count;
+            RETURN;
+        END;
+
+        IF @ma_co_so IS NULL
+        BEGIN
+            ;THROW 50033, N'Vui lòng chọn sân hoặc cơ sở để khóa khung giờ.', 1;
+        END;
+
+        DECLARE @locked_count INT = 0;
+
+        INSERT INTO dbo.Khoa_Khung_Gio (ma_co_so, ma_san, ngay_khoa, gio_bat_dau, gio_ket_thuc, ly_do, nguoi_khoa)
+        SELECT @ma_co_so, s.id, @ngay_khoa, @gio_bat_dau, @gio_ket_thuc, @ly_do, @nguoi_khoa
+        FROM dbo.San s
+        WHERE s.ma_co_so = @ma_co_so
+          AND NOT EXISTS (
+              SELECT 1 FROM dbo.Khoa_Khung_Gio k
+              WHERE k.ma_san = s.id
+                AND (k.ngay_khoa IS NULL OR (@ngay_khoa IS NOT NULL AND k.ngay_khoa = @ngay_khoa))
+                AND k.gio_bat_dau < @gio_ket_thuc AND @gio_bat_dau < k.gio_ket_thuc
+          )
+          AND (
+              @ngay_khoa IS NULL
+              OR (
+                  NOT EXISTS (
+                      SELECT 1 FROM dbo.Don_Dat_San d
+                      WHERE d.ma_san = s.id AND d.ngay_da = @ngay_khoa
+                        AND d.trang_thai NOT IN ('DA_HUY', 'HOAN_THANH', 'KET_THUC', N'Đã hủy', N'Hoàn thành', N'Kết thúc')
+                        AND NOT (d.trang_thai IN ('CHO_THANH_TOAN', 'CHUA_THANH_TOAN') AND d.ghi_chu LIKE '%PayOS%')
+                        AND d.gio_bat_dau < @gio_ket_thuc AND @gio_bat_dau < d.gio_ket_thuc
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM dbo.Chi_Tiet_Don_Dat ct
+                      INNER JOIN dbo.Don_Dat_San d ON ct.ma_don_dat = d.id
+                      WHERE ct.ma_san = s.id AND ct.ngay_da = @ngay_khoa
+                        AND d.trang_thai NOT IN ('DA_HUY', 'HOAN_THANH', 'KET_THUC', N'Đã hủy', N'Hoàn thành', N'Kết thúc')
+                        AND NOT (d.trang_thai IN ('CHO_THANH_TOAN', 'CHUA_THANH_TOAN') AND d.ghi_chu LIKE '%PayOS%')
+                        AND ct.gio_bat_dau < @gio_ket_thuc AND @gio_bat_dau < ct.gio_ket_thuc
+                  )
+              )
+          );
+
+        SET @locked_count = @@ROWCOUNT;
+        SELECT @locked_count AS locked_count, 0 AS skipped_booked_count;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_MoKhoaKhungGio
+    @id INT = NULL,
+    @ma_san INT = NULL,
+    @ma_co_so INT = NULL,
+    @ngay_khoa DATE = NULL,
+    @gio_bat_dau TIME = NULL,
+    @gio_ket_thuc TIME = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        DECLARE @unlocked_count INT = 0;
+
+        IF @id IS NOT NULL
+        BEGIN
+            DELETE FROM dbo.Khoa_Khung_Gio WHERE id = @id;
+            SET @unlocked_count = @@ROWCOUNT;
+            SELECT @unlocked_count AS unlocked_count;
+            RETURN;
+        END;
+
+        IF @ma_san IS NOT NULL AND @gio_bat_dau IS NOT NULL
+        BEGIN
+            DECLARE @end1 TIME = ISNULL(@gio_ket_thuc, DATEADD(HOUR, 1, @gio_bat_dau));
+            DELETE FROM dbo.Khoa_Khung_Gio
+            WHERE ma_san = @ma_san
+              AND (@ngay_khoa IS NULL OR ngay_khoa IS NULL OR ngay_khoa = @ngay_khoa)
+              AND gio_bat_dau < @end1
+              AND @gio_bat_dau < gio_ket_thuc;
+            SET @unlocked_count = @@ROWCOUNT;
+            SELECT @unlocked_count AS unlocked_count;
+            RETURN;
+        END;
+
+        IF @ma_co_so IS NOT NULL AND @gio_bat_dau IS NOT NULL
+        BEGIN
+            DECLARE @end2 TIME = ISNULL(@gio_ket_thuc, DATEADD(HOUR, 1, @gio_bat_dau));
+            DELETE k
+            FROM dbo.Khoa_Khung_Gio k
+            INNER JOIN dbo.San s ON k.ma_san = s.id
+            WHERE s.ma_co_so = @ma_co_so
+              AND (@ngay_khoa IS NULL OR k.ngay_khoa IS NULL OR k.ngay_khoa = @ngay_khoa)
+              AND k.gio_bat_dau < @end2
+              AND @gio_bat_dau < k.gio_ket_thuc;
+            SET @unlocked_count = @@ROWCOUNT;
+            SELECT @unlocked_count AS unlocked_count;
+            RETURN;
+        END;
+
+        ;THROW 50034, N'Thiếu thông tin để mở khóa khung giờ.', 1;
+    END TRY
+    BEGIN CATCH
+        ;THROW;
+    END CATCH;
+END;
 GO

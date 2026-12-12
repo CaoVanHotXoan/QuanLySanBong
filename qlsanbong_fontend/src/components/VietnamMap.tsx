@@ -7,7 +7,7 @@ import type { TileLayer as LeafletTileLayer } from 'leaflet';
 type MapBaseLayer = 'DEFAULT' | 'SATELLITE';
 
 const MAP_TILE_URLS: Record<MapBaseLayer, string> = {
-  DEFAULT: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  DEFAULT: 'https://mt{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}',
   SATELLITE: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 };
 
@@ -156,12 +156,23 @@ export function getSportIcon(loaiSan?: string): string {
   const s = (loaiSan || '').toLowerCase();
   if (s.includes('cầu lông') || s.includes('cau long')) return '🏸';
   if (s.includes('pickleball')) return '🏓';
-  if (s.includes('tennis')) return '🎾';
+  if (s.includes('tennis') || s.includes('quần vợt')) return '🎾';
   if (s.includes('bóng rổ') || s.includes('bong ro')) return '🏀';
   if (s.includes('bóng chuyền') || s.includes('bong chuyen')) return '🏐';
   if (s.includes('bóng bàn') || s.includes('bong ban')) return '🏓';
   if (s.includes('bóng đá') || s.includes('bong da') || !s) return '⚽';
   return '🏟️';
+}
+
+function getSportPinColor(loaiSan?: string): string {
+  const s = (loaiSan || '').toLowerCase();
+  if (s.includes('cầu lông') || s.includes('cau long')) return '#2563eb';
+  if (s.includes('pickleball')) return '#0891b2';
+  if (s.includes('tennis') || s.includes('quần vợt')) return '#ea580c';
+  if (s.includes('bóng rổ') || s.includes('bong ro')) return '#d97706';
+  if (s.includes('bóng chuyền') || s.includes('bong chuyen')) return '#dc2626';
+  if (s.includes('bóng đá') || s.includes('bong da') || !s) return '#16a34a';
+  return '#059669';
 }
 
 export default function VietnamMap({
@@ -247,15 +258,17 @@ export default function VietnamMap({
       // Lớp Tile làm mờ (nước ngoài & vùng biển ngoài đất liền)
       blurredTileLayerRef.current = L.tileLayer(MAP_TILE_URLS[baseLayerModeRef.current], {
         pane: 'blurredBasePane',
+        subdomains: ['0', '1', '2', '3'],
         attribution: '',
-        maxZoom: 19
+        maxZoom: 20
       }).addTo(map);
 
       // Lớp Tile sắc nét (chỉ hiển thị trong đất liền Việt Nam)
       crispTileLayerRef.current = L.tileLayer(MAP_TILE_URLS[baseLayerModeRef.current], {
         pane: 'vnCrispPane',
+        subdomains: ['0', '1', '2', '3'],
         attribution: '',
-        maxZoom: 19
+        maxZoom: 20
       }).addTo(map);
 
       // Vẽ lớp phủ mờ dịu nhẹ ngoài đất liền để nhìn vẫn thấy nền nhưng tách biệt rõ với Việt Nam
@@ -488,7 +501,7 @@ export default function VietnamMap({
         return;
       }
 
-      // CẤP 3: PHÓNG CHI TIẾT VÀO TỈNH (Zoom > 9) -> SÂN THỂ THAO + ICON MÔN TƯƠNG ỨNG
+      // CẤP 3: PHÓNG CHI TIẾT VÀO TỈNH (Zoom > 9) -> GHIM GIỌT NƯỚC SẠCH ĐẸP + TOOLTIP KHI HOVER
       coSoList.forEach((cs) => {
         if (!cs.vi_do || !cs.kinh_do) return;
         if (cs.vi_do < 8.15 || cs.vi_do > 23.6 || cs.kinh_do < 102.0 || cs.kinh_do > 109.65) return;
@@ -496,28 +509,21 @@ export default function VietnamMap({
         const isVerified = Boolean(cs.da_lien_ket || cs.ma_chu_san);
         const isSelected = selectedCoSo?.id === cs.id;
 
-        const bg = isSelected
-          ? '#f59e0b'
-          : isVerified
-            ? '#10b981'
-            : '#2563eb';
-        const borderColor = isSelected ? '#ffffff' : isVerified ? '#fde68a' : '#e2e8f0';
+        const bg = isSelected ? '#f59e0b' : getSportPinColor(cs.loai_san_chinh);
+        const pinSize = isSelected ? 40 : 32;
         const sportEmoji = getSportIcon(cs.loai_san_chinh);
         const starBadge = isVerified
-          ? `<span style="position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#fbbf24;color:#0f172a;font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;">★</span>`
+          ? `<span style="position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#fbbf24;color:#0f172a;font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.35);">★</span>`
           : '';
 
         const venueIcon = L.divIcon({
           className: 'vn-venue-marker',
           html: `
-            <div style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;transform:translate(-50%,-100%);">
-              <div style="position:relative;width:${isSelected ? '42px' : '34px'};height:${isSelected ? '42px' : '34px'};background:${bg};border:2.5px solid ${borderColor};border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 5px 14px rgba(0,0,0,0.45);transition:all 0.2s;">
-                <span style="font-size:${isSelected ? '19px' : '16px'};line-height:1;">${sportEmoji}</span>
-                ${starBadge}
+            <div style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;transform:translate(-50%,-100%);transition:transform 0.15s;">
+              <div style="position:relative;width:${pinSize}px;height:${pinSize}px;background:${bg};border:2.5px solid #ffffff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:${isSelected ? '0 0 0 4px rgba(245,158,11,0.35), 0 8px 18px rgba(0,0,0,0.4)' : '0 4px 12px rgba(0,0,0,0.32)'};">
+                <span style="transform:rotate(45deg);font-size:${isSelected ? '17px' : '14px'};line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.25));">${sportEmoji}</span>
               </div>
-              <div style="background:${isSelected ? '#0f172a' : 'rgba(15,23,42,0.88)'};color:${isSelected ? '#fbbf24' : '#ffffff'};padding:2px 7px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;margin-top:3px;border:1px solid ${isSelected ? '#f59e0b' : 'rgba(255,255,255,0.2)'};box-shadow:0 2px 6px rgba(0,0,0,0.35);max-width:145px;overflow:hidden;text-overflow:ellipsis;">
-                ${cs.ten_co_so}
-              </div>
+              ${starBadge}
             </div>
           `,
           iconSize: [0, 0],
@@ -528,6 +534,16 @@ export default function VietnamMap({
           icon: venueIcon,
           zIndexOffset: isSelected ? 1000 : isVerified ? 500 : 100
         });
+
+        const safeName = String(cs.ten_co_so || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const safeSport = String(cs.loai_san_chinh || 'Thể thao').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        marker.bindTooltip(
+          `<div style="font-family:system-ui,sans-serif;padding:2px 4px;">
+            <div style="font-weight:800;font-size:12px;color:#0f172a;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeName}</div>
+            <div style="font-size:10px;color:#475569;margin-top:1px;">${sportEmoji} ${safeSport}${isVerified ? ' • <span style="color:#059669;font-weight:700;">Đặt Online</span>' : ''}</div>
+          </div>`,
+          { direction: 'top', offset: [0, -34], opacity: 0.98 }
+        );
 
         marker.on('click', () => {
           onSelectCoSo(cs);
@@ -587,45 +603,6 @@ export default function VietnamMap({
         style={{ background: isDarkMode ? '#091526' : '#dce8f0' }}
       />
 
-      <div className="absolute bottom-3 left-3 z-[1200] flex flex-col items-center gap-1 rounded-2xl border border-slate-300/80 bg-white/95 p-1.5 shadow-xl backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/95 md:bottom-24 md:left-[320px]">
-        <div className="flex items-center gap-1">
-          {([
-            { mode: 'DEFAULT', label: 'Mặc định', Icon: Map },
-            { mode: 'SATELLITE', label: 'Vệ tinh', Icon: Satellite }
-          ] as const).map(({ mode, label, Icon }) => {
-            const isSelected = baseLayerMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setBaseLayerMode(mode)}
-                aria-pressed={isSelected}
-                aria-label={`Chuyển sang bản đồ ${label.toLowerCase()}`}
-                className={`flex w-[4.5rem] flex-col items-center gap-1 rounded-xl p-1.5 text-[10px] font-extrabold transition-colors ${
-                  isSelected
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className={`flex h-9 w-full items-center justify-center overflow-hidden rounded-lg border ${
-                  mode === 'SATELLITE'
-                    ? 'border-emerald-900/30 bg-[linear-gradient(135deg,#405c36_0%,#788b4d_42%,#9b8c5a_65%,#315c4d_100%)]'
-                    : 'border-slate-300 bg-[linear-gradient(145deg,#d9e8d2_0_34%,#f2eee2_35%_62%,#d1e5eb_63%)]'
-                }`}>
-                  <Icon className={`h-5 w-5 drop-shadow ${mode === 'SATELLITE' ? 'text-white' : 'text-blue-700'}`} />
-                </span>
-                {label}
-              </button>
-            );
-          })}
-        </div>
-        {baseLayerMode === 'SATELLITE' && (
-          <span className="max-w-40 text-center text-[8px] leading-tight text-slate-500 dark:text-slate-400">
-            Imagery © Esri, Maxar, Earthstar Geographics, GIS User Community
-          </span>
-        )}
-      </div>
-
       {/* Góc dưới trái: Chú giải + Cấp hiển thị hiện tại */}
       <div className={`hidden sm:flex items-center gap-3 absolute bottom-3 left-3 z-10 px-3 py-1.5 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-lg ${
         isDarkMode
@@ -644,47 +621,21 @@ export default function VietnamMap({
         </span>
       </div>
 
-      {/* Góc phải dưới phía trên nút zoom: 3 Miền VN & GPS */}
-      <div className="absolute bottom-24 right-3 z-10 flex flex-col gap-2">
-        {currentZoom > 6.25 && (
-          <button
-            type="button"
-            onClick={() => {
-              if (mapRef.current) {
-                mapRef.current.fitBounds(
-                  [
-                    [8.45, 102.10],
-                    [23.45, 109.50]
-                  ],
-                  { paddingTopLeft: [16, 56], paddingBottomRight: [16, 20], maxZoom: 5.5, animate: true }
-                );
-              }
-              onResetOverview?.();
-            }}
-            className={`px-3 py-2 rounded-xl text-[11px] font-black shadow-lg flex items-center gap-1.5 backdrop-blur-md cursor-pointer border ${
-              isDarkMode
-                ? 'bg-slate-900/95 hover:bg-emerald-600 text-white border-slate-700'
-                : 'bg-white/95 hover:bg-emerald-600 text-slate-900 hover:text-white border-slate-300'
-            }`}
-            title="Thu nhỏ về 3 miền Bắc - Trung - Nam"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-emerald-500" />
-            <span>3 Miền VN</span>
-          </button>
-        )}
+      {/* Góc phải dưới ngay phía trên nút zoom: nút GPS chỉ hiện icon */}
+      <div className="absolute bottom-[84px] right-[10px] z-10 flex flex-col gap-2">
         <button
           type="button"
           onClick={onLocateUser}
           disabled={isLocating}
-          className={`px-3 py-2 rounded-xl text-[11px] font-black shadow-lg flex items-center gap-1.5 backdrop-blur-md cursor-pointer border ${
+          aria-label="Tìm sân gần vị trí của tôi"
+          className={`w-[34px] h-[34px] rounded-lg shadow-lg flex items-center justify-center backdrop-blur-md cursor-pointer border transition-colors ${
             isDarkMode
               ? 'bg-slate-900/95 hover:bg-blue-600 text-white border-slate-700'
               : 'bg-white/95 hover:bg-blue-600 text-slate-900 hover:text-white border-slate-300'
           }`}
           title="Tìm sân gần vị trí của tôi"
         >
-          <LocateFixed className={`w-3.5 h-3.5 ${isLocating ? 'animate-spin text-blue-400' : 'text-blue-500'}`} />
-          <span>{isLocating ? 'Đang định vị...' : 'Gần tôi'}</span>
+          <LocateFixed className={`w-4 h-4 ${isLocating ? 'animate-spin text-blue-400' : 'text-blue-500'}`} />
         </button>
       </div>
     </div>

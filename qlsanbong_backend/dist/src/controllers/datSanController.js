@@ -56,7 +56,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.timKiemCaTrong = exports.xoaLichCoDinh = exports.capNhatLichCoDinh = exports.huyLichCoDinh = exports.doiTrangThaiLichCoDinh = exports.themLichCoDinh = exports.kiemTraTrungLichCoDinh = exports.layChiTietLichCoDinh = exports.layDanhSachLichCoDinh = exports.banLeDichVu = exports.chuyenSanDaTiep = exports.xacNhanGiaHan = exports.kiemTraGiaHan = exports.vaoSan = exports.xoaDonDatVaThanhToan = exports.suaDonDatVaThanhToan = exports.themDonDatVaThanhToan = exports.resetKhungGio = exports.xoaKhungGio = exports.suaKhungGio = exports.themKhungGio = exports.layTatCaKhungGioAdmin = exports.layDanhSachKhungGio = exports.ketThucTranDau = exports.ketThucDaLinhHoat = exports.batDauDaLinhHoat = exports.datSanLinhHoat = exports.tinhGiaLinhHoat = exports.xacNhanDoiSan = exports.kiemTraDoiSan = exports.huyDonVaHoanCoc = exports.layLichSuKhachHang = exports.datSan = exports.datNhieuSan = exports.layLichSan = exports.layTatCaDonDat = exports.xoaKhungGioGia = exports.suaKhungGioGia = exports.themKhungGioGia = exports.layKhungGioGia = exports.xoaSanBong = exports.suaSanBong = exports.themSanBong = exports.xoaLoaiSan = exports.suaLoaiSan = exports.themLoaiSan = exports.layDanhSachLoaiSan = exports.layDanhSachSan = exports.cleanDateForSql = exports.cleanTimeForSql = void 0;
-exports.kiemTraThanhToanLichCoDinh = exports.taoQrThanhToanLichCoDinh = exports.xoaDoiSanAdmin = exports.suaDoiSanAdmin = exports.themDoiSanAdmin = exports.layDanhSachDoiSan = void 0;
+exports.moKhoaKhungGio = exports.khoaKhungGio = exports.layKhoaKhungGioTrongKhoang = exports.layDanhSachKhoaKhungGio = exports.kiemTraThanhToanLichCoDinh = exports.taoQrThanhToanLichCoDinh = exports.xoaDoiSanAdmin = exports.suaDoiSanAdmin = exports.themDoiSanAdmin = exports.layDanhSachDoiSan = void 0;
 const db_1 = require("../config/db");
 const cacheService_1 = __importDefault(require("../services/cacheService"));
 const datSanService = __importStar(require("../services/datSanService"));
@@ -849,7 +849,7 @@ const datSan = async (req, res) => {
         const tong_tien_val = tong_tien ? parseFloat(tong_tien) : tien_san_val;
         const gio_bd_clean = (gio_bat_dau && gio_bat_dau.length === 5) ? `${gio_bat_dau}:00` : (gio_bat_dau || '06:00:00');
         const gio_kt_clean = (gio_ket_thuc && gio_ket_thuc.length === 5) ? `${gio_ket_thuc}:00` : (gio_ket_thuc || '07:30:00');
-        // 3. Thực hiện lưu trực tiếp vào bảng Don_Dat_San
+        // 3. Kiểm tra trùng lịch nguyên tử (UPDLOCK, HOLDLOCK) và lưu vào Don_Dat_San
         let booking = null;
         try {
             const insertRes = await pool.request()
@@ -864,17 +864,42 @@ const datSan = async (req, res) => {
                 .input('ghi_chu', db_1.sql.NVarChar(db_1.sql.MAX), ghi_chu || null)
                 .input('trang_thai', db_1.sql.VarChar(30), trang_thai_chuan)
                 .query(`
-                    INSERT INTO Don_Dat_San (
-                        ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, 
-                        tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai, ngay_tao
+                    SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+                    BEGIN TRANSACTION;
+                    IF EXISTS (
+                        SELECT 1 FROM Don_Dat_San WITH (UPDLOCK, HOLDLOCK)
+                        WHERE ma_san = @ma_san
+                          AND ngay_da = @ngay_da
+                          AND trang_thai NOT IN ('DA_HUY', 'HUY', 'Huy', 'CHUA_THANH_TOAN_HET_HAN')
+                          AND gio_bat_dau < CAST(@gio_ket_thuc AS TIME)
+                          AND CAST(@gio_bat_dau AS TIME) < gio_ket_thuc
                     )
-                    OUTPUT inserted.*
-                    VALUES (
-                        @ma_nguoi_dung, @ma_san, @ngay_da, @gio_bat_dau, @gio_ket_thuc, 
-                        @tien_san, @tong_tien, @phuong_thuc, @ghi_chu, @trang_thai, GETDATE()
-                    )
+                    BEGIN
+                        ROLLBACK TRANSACTION;
+                        SELECT 1 AS is_conflict;
+                    END
+                    ELSE
+                    BEGIN
+                        INSERT INTO Don_Dat_San (
+                            ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc, 
+                            tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai, ngay_tao
+                        )
+                        OUTPUT inserted.*, 0 AS is_conflict
+                        VALUES (
+                            @ma_nguoi_dung, @ma_san, @ngay_da, @gio_bat_dau, @gio_ket_thuc, 
+                            @tien_san, @tong_tien, @phuong_thuc, @ghi_chu, @trang_thai, GETDATE()
+                        );
+                        COMMIT TRANSACTION;
+                    END
                 `);
-            booking = insertRes.recordset && insertRes.recordset[0];
+            const row = insertRes.recordset && insertRes.recordset[0];
+            if (row && row.is_conflict === 1) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'Khung giờ này vừa có người đặt. Vui lòng chọn khung giờ khác!'
+                });
+            }
+            booking = row;
         }
         catch (insertErr) {
             console.warn('Thử fallback lưu Don_Dat_San:', insertErr.message);
@@ -2479,7 +2504,10 @@ const themLichCoDinh = async (req, res) => {
                 message: 'Vui lòng điền đầy đủ các thông tin bắt buộc của hợp đồng lịch cố định!'
             });
         }
-        const currentUserId = req.user?.id || req.body.ma_nguoi_dung || null;
+        const isCreatingNewCustomer = Boolean(req.body.tao_khach_moi) || req.body.ma_nguoi_dung === null;
+        const currentUserId = isCreatingNewCustomer
+            ? null
+            : (req.body.ma_nguoi_dung ? Number(req.body.ma_nguoi_dung) : (req.user?.id || null));
         const result = await datSanService.themLichCoDinh({
             ma_nguoi_dung: currentUserId ? Number(currentUserId) : undefined,
             ma_san: Number(ma_san),
@@ -3026,3 +3054,138 @@ const kiemTraThanhToanLichCoDinh = async (req, res) => {
     }
 };
 exports.kiemTraThanhToanLichCoDinh = kiemTraThanhToanLichCoDinh;
+/**
+ * Quản lý Khóa / Mở Khung Giờ theo ngày & sân (Chủ sân)
+ */
+const layDanhSachKhoaKhungGio = async (req, res) => {
+    try {
+        const rawNgay = req.query.ngay_khoa || req.query.ngay_da;
+        const ngay_khoa = rawNgay ? (0, exports.cleanDateForSql)(rawNgay) : null;
+        const ma_co_so = req.query.ma_co_so ? parseInt(String(req.query.ma_co_so), 10) : null;
+        const ma_san = req.query.ma_san ? parseInt(String(req.query.ma_san), 10) : null;
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('ngay_khoa', db_1.sql.Date, ngay_khoa)
+            .input('ma_co_so', db_1.sql.Int, Number.isFinite(ma_co_so) ? ma_co_so : null)
+            .input('ma_san', db_1.sql.Int, Number.isFinite(ma_san) ? ma_san : null)
+            .execute('sp_LayDanhSachKhoaKhungGio');
+        return res.status(200).json({
+            success: true,
+            data: result.recordset || []
+        });
+    }
+    catch (error) {
+        console.error('Lỗi layDanhSachKhoaKhungGio:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể lấy danh sách khung giờ đã khóa.'
+        });
+    }
+};
+exports.layDanhSachKhoaKhungGio = layDanhSachKhoaKhungGio;
+const layKhoaKhungGioTrongKhoang = async (req, res) => {
+    try {
+        const tu_ngay = (0, exports.cleanDateForSql)(req.query.tu_ngay);
+        const den_ngay = (0, exports.cleanDateForSql)(req.query.den_ngay || req.query.tu_ngay);
+        const ma_co_so = req.query.ma_co_so ? parseInt(String(req.query.ma_co_so), 10) : null;
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('tu_ngay', db_1.sql.Date, tu_ngay)
+            .input('den_ngay', db_1.sql.Date, den_ngay)
+            .input('ma_co_so', db_1.sql.Int, Number.isFinite(ma_co_so) ? ma_co_so : null)
+            .execute('sp_LayKhoaKhungGioTrongKhoang');
+        return res.status(200).json({
+            success: true,
+            data: result.recordset || []
+        });
+    }
+    catch (error) {
+        console.error('Lỗi layKhoaKhungGioTrongKhoang:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể lấy danh sách khung giờ đã khóa trong khoảng ngày.'
+        });
+    }
+};
+exports.layKhoaKhungGioTrongKhoang = layKhoaKhungGioTrongKhoang;
+const khoaKhungGio = async (req, res) => {
+    try {
+        const { ma_san, ma_co_so, ngay_khoa, gio_bat_dau, gio_ket_thuc, ly_do } = req.body;
+        if (!gio_bat_dau || !gio_ket_thuc) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vui lòng cung cấp đầy đủ giờ bắt đầu và giờ kết thúc.'
+            });
+        }
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('ma_san', db_1.sql.Int, ma_san ? parseInt(String(ma_san), 10) : null)
+            .input('ma_co_so', db_1.sql.Int, ma_co_so ? parseInt(String(ma_co_so), 10) : null)
+            .input('ngay_khoa', db_1.sql.Date, ngay_khoa ? (0, exports.cleanDateForSql)(ngay_khoa) : null)
+            .input('gio_bat_dau', db_1.sql.VarChar(8), (0, exports.cleanTimeForSql)(gio_bat_dau))
+            .input('gio_ket_thuc', db_1.sql.VarChar(8), (0, exports.cleanTimeForSql)(gio_ket_thuc))
+            .input('ly_do', db_1.sql.NVarChar(255), ly_do ? String(ly_do).trim() : null)
+            .input('nguoi_khoa', db_1.sql.Int, req.user?.id || null)
+            .execute('sp_KhoaKhungGio');
+        cacheService_1.default.delPrefix('lich_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('booking_updated');
+            io.emit('slots_updated');
+        }
+        const row = result.recordset?.[0] || { locked_count: 1, skipped_booked_count: 0 };
+        return res.status(200).json({
+            success: true,
+            data: row,
+            message: 'Đã khóa cố định khung giờ cho cơ sở thành công!'
+        });
+    }
+    catch (error) {
+        console.error('Lỗi khoaKhungGio:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể khóa khung giờ.'
+        });
+    }
+};
+exports.khoaKhungGio = khoaKhungGio;
+const moKhoaKhungGio = async (req, res) => {
+    try {
+        const source = { ...req.query, ...req.body };
+        const id = source.id ? parseInt(String(source.id), 10) : null;
+        const ma_san = source.ma_san ? parseInt(String(source.ma_san), 10) : null;
+        const ma_co_so = source.ma_co_so ? parseInt(String(source.ma_co_so), 10) : null;
+        const ngay_khoa = source.ngay_khoa ? (0, exports.cleanDateForSql)(source.ngay_khoa) : null;
+        const gio_bat_dau = source.gio_bat_dau ? (0, exports.cleanTimeForSql)(source.gio_bat_dau) : null;
+        const gio_ket_thuc = source.gio_ket_thuc ? (0, exports.cleanTimeForSql)(source.gio_ket_thuc) : null;
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('id', db_1.sql.Int, Number.isFinite(id) ? id : null)
+            .input('ma_san', db_1.sql.Int, Number.isFinite(ma_san) ? ma_san : null)
+            .input('ma_co_so', db_1.sql.Int, Number.isFinite(ma_co_so) ? ma_co_so : null)
+            .input('ngay_khoa', db_1.sql.Date, ngay_khoa)
+            .input('gio_bat_dau', db_1.sql.VarChar(8), gio_bat_dau)
+            .input('gio_ket_thuc', db_1.sql.VarChar(8), gio_ket_thuc)
+            .execute('sp_MoKhoaKhungGio');
+        cacheService_1.default.delPrefix('lich_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('booking_updated');
+            io.emit('slots_updated');
+        }
+        const row = result.recordset?.[0] || { unlocked_count: 1 };
+        return res.status(200).json({
+            success: true,
+            data: row,
+            message: 'Đã mở khóa khung giờ thành công!'
+        });
+    }
+    catch (error) {
+        console.error('Lỗi moKhoaKhungGio:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể mở khóa khung giờ.'
+        });
+    }
+};
+exports.moKhoaKhungGio = moKhoaKhungGio;

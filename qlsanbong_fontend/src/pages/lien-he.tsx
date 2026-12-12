@@ -17,7 +17,9 @@ import {
   Loader2,
   CalendarCheck2,
   UserCheck,
-  ArrowLeft
+  ArrowLeft,
+  HelpCircle,
+  ChevronDown
 } from 'lucide-react';
 import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
@@ -28,6 +30,46 @@ import { AuthUser } from '@/pages/Login/login';
 export default function LienHePage() {
   const router = useRouter();
   const { isDarkMode } = useAppTheme(true);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  const faqItems = [
+    {
+      tag: 'Đặt sân',
+      question: 'Làm thế nào để đổi lịch hoặc hủy sân sau khi đã thanh toán thành công?',
+      answer:
+        'Bạn đăng nhập tài khoản, vào mục Lịch sử đặt sân (/history), chọn đơn đặt cần thay đổi rồi bấm "Đổi sân / Đổi giờ" hoặc "Hủy đơn". Hệ thống hỗ trợ đối chiếu khung giờ trống theo thời gian thực và xử lý yêu cầu hoàn tiền theo quy định của cơ sở.',
+    },
+    {
+      tag: 'Thanh toán',
+      question: 'Thời gian nhận lại tiền hoàn khi hủy sân hoặc gặp sự cố là bao lâu?',
+      answer:
+        'Sau khi yêu cầu hủy sân và hoàn cọc được xác nhận trên hệ thống, khoản tiền hoàn sẽ được đối soát và chuyển khoản về tài khoản ngân hàng bạn đã cung cấp trong vòng 1–3 ngày làm việc.',
+    },
+    {
+      tag: 'Sự cố',
+      question: 'Trời mưa to hoặc thời tiết xấu không thể thi đấu thì xử lý như thế nào?',
+      answer:
+        'Nếu thời tiết xấu bất khả kháng khiến sân không thể tổ chức thi đấu, bạn vui lòng liên hệ trực tiếp số hotline của cơ sở hoặc gửi yêu cầu tại trang Liên hệ để được chủ sân hỗ trợ dời sang khung giờ/ngày khác hoặc hoàn tiền cọc.',
+    },
+    {
+      tag: 'Đặt sân',
+      question: 'Làm sao để biết chủ sân đã ghi nhận lịch đặt của tôi?',
+      answer:
+        'Ngay khi bạn hoàn tất chuyển khoản VietQR/PayOS, webhook tự động xác nhận giao dịch trong vài giây, chuyển trạng thái đơn sang "Đã cọc" / "Đã thanh toán", đồng bộ tức thời lên màn hình POS của chủ sân và hiển thị rõ trong Lịch sử đặt sân của bạn.',
+    },
+    {
+      tag: 'Chi phí',
+      question: 'Sport247 có thu thêm phụ phí đặt chỗ hay chênh lệch giá sân không?',
+      answer:
+        'Không. Giá sân hiển thị trên Sport247 được đồng bộ trực tiếp từ bảng giá niêm yết của từng cơ sở (bao gồm hệ số khung giờ thường hoặc khung giờ vàng), khách hàng chỉ thanh toán tiền cọc 30% hoặc toàn bộ theo đúng đơn giá công khai.',
+    },
+    {
+      tag: 'Hóa đơn',
+      question: 'Tôi có thể yêu cầu xuất hóa đơn đỏ (VAT) cho cơ quan hoặc công ty không?',
+      answer:
+        'Có. Bạn có thể ghi chú thông tin xuất hóa đơn (Tên công ty, Mã số thuế, Email nhận hóa đơn điện tử) ngay khi đặt sân hoặc gửi qua biểu mẫu Liên hệ bên trên để Sport247 chuyển thông tin cho đơn vị quản lý sân hỗ trợ xuất hóa đơn theo quy định.',
+    },
+  ];
   const [aboutData, setAboutData] = useState<AboutUsData | null>(null);
 
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
@@ -564,6 +606,90 @@ export default function LienHePage() {
           </div>
 
         </div>
+
+        {/* KHỐI CÂU HỎI THƯỜNG GẶP (FAQ ACCORDION - KHÔNG CÓ Ô TÌM KIẾM) */}
+        <section
+          className={`mt-8 sm:mt-10 rounded-3xl border p-6 sm:p-8 shadow-xl transition-colors ${
+            isDarkMode
+              ? 'bg-[#0b132b] border-emerald-900/50 text-white'
+              : 'bg-white border-slate-200 text-slate-900'
+          }`}
+        >
+          <div className="mb-6">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold mb-3 ${
+                isDarkMode
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              Giải đáp tức thì
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black tracking-tight">
+              Câu hỏi thường gặp của người chơi
+            </h2>
+          </div>
+
+          <div className="space-y-3">
+            {faqItems.map((item, idx) => {
+              const isOpen = openFaqIndex === idx;
+              return (
+                <div
+                  key={idx}
+                  className={`rounded-2xl border transition-all overflow-hidden ${
+                    isDarkMode
+                      ? isOpen
+                        ? 'bg-[#070d1e] border-emerald-500/50'
+                        : 'bg-[#070d1e]/70 border-slate-800 hover:border-slate-700'
+                      : isOpen
+                        ? 'bg-slate-50/70 border-emerald-300'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                    className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 min-w-0">
+                      <span
+                        className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                          isDarkMode
+                            ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                            : 'bg-slate-100 text-slate-600 border border-slate-200'
+                        }`}
+                      >
+                        {item.tag}
+                      </span>
+                      <span className="font-extrabold text-sm sm:text-[15px] leading-snug">
+                        {item.question}
+                      </span>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-emerald-500' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <div
+                      className={`px-4 sm:px-5 pb-4 pt-1 text-xs sm:text-sm leading-relaxed border-t ${
+                        isDarkMode
+                          ? 'text-slate-300 border-slate-800/80'
+                          : 'text-slate-600 border-slate-100'
+                      }`}
+                    >
+                      {item.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
       </main>
 

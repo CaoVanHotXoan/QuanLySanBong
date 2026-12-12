@@ -109,6 +109,7 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
     loaiSanList,
     gridSlots,
     lockedSlots,
+    lockedTimeSlots,
     rawBookings,
     isLoadingData,
     coSoList,
@@ -707,6 +708,11 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                               const slotIdInCart = `pitch_${san.id}_${slot.start}`;
                               const isSelectedInCart = selectedSlots.some((s) => s.id === slotIdInCart);
                               const isLockedByOther = lockedSlots.includes(slotKeyRealtime) && !isSelectedInCart;
+                              const isCourtLocked = san.trang_thai && san.trang_thai !== 'SAN_SANG';
+                              const ownerLockedSlot = (lockedTimeSlots || []).find(
+                                (k: any) => Number(k.ma_san) === Number(san.id) && isTimeOverlapping(slot.start, slot.end, k.gio_bat_dau, k.gio_ket_thuc)
+                              );
+                              const isOwnerLocked = Boolean(isCourtLocked || ownerLockedSlot);
 
                               const findMatchingOrder = (list: any[]) => list.find((b) => {
                                 const bNgay = (b.ngay_da || '').substring(0, 10);
@@ -818,6 +824,22 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                                 );
                               }
 
+                              if (isOwnerLocked) {
+                                return (
+                                  <div
+                                    key={slot.start}
+                                    className="w-full h-16 p-2 rounded-xl border border-slate-600/70 bg-slate-800/80 flex flex-col items-center justify-center gap-0.5 select-none cursor-not-allowed text-center opacity-85"
+                                    title={ownerLockedSlot?.ly_do ? `Đã khóa: ${ownerLockedSlot.ly_do}` : (isCourtLocked ? 'Sân đang khóa' : 'Chủ sân đã khóa khung giờ này')}
+                                  >
+                                    <div className="flex items-center gap-1 text-xs font-black text-slate-300 uppercase">
+                                      <LockIcon className="w-3 h-3 text-amber-400" />
+                                      <span>ĐÃ KHÓA</span>
+                                    </div>
+                                    <span className="text-[9px] text-slate-400 font-mono">{slot.label}</span>
+                                  </div>
+                                );
+                              }
+
                               // Trạng thái Trống (Khả dụng)
                               return (
                                 <button
@@ -921,6 +943,11 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                                 const slotIdInCart = `pitch_${san.id}_${slot.start}`;
                                 const isSelectedInCart = selectedSlots.some((s) => s.id === slotIdInCart);
                                 const isLockedByOther = lockedSlots.includes(slotKeyRealtime) && !isSelectedInCart;
+                                const isCourtLocked2 = san.trang_thai && san.trang_thai !== 'SAN_SANG';
+                                const ownerLockedSlot2 = (lockedTimeSlots || []).find(
+                                  (k: any) => Number(k.ma_san) === Number(san.id) && isTimeOverlapping(slot.start, slot.end, k.gio_bat_dau, k.gio_ket_thuc)
+                                );
+                                const isOwnerLocked2 = Boolean(isCourtLocked2 || ownerLockedSlot2);
 
                                 const findMatchingOrder2 = (list: any[]) => list.find((b) => {
                                   const bNgay = (b.ngay_da || '').substring(0, 10);
@@ -1020,6 +1047,18 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                                       >
                                         <span className="text-[10px] font-black text-amber-400 uppercase">TẠM KHÓA</span>
                                         <span className="text-[9px] text-amber-300/80 font-mono">{slot.label}</span>
+                                      </div>
+                                    ) : isOwnerLocked2 ? (
+                                      // KHÓA KHUNG GIỜ / KHÓA SÂN BỞI CHỦ SÂN
+                                      <div
+                                        className="w-full h-14 lg:h-16 p-1.5 rounded-xl border border-slate-600/70 bg-slate-800/80 flex flex-col items-center justify-center gap-0.5 select-none cursor-not-allowed text-center opacity-85"
+                                        title={ownerLockedSlot2?.ly_do ? `Đã khóa: ${ownerLockedSlot2.ly_do}` : (isCourtLocked2 ? 'Sân đang khóa' : 'Chủ sân đã khóa khung giờ này')}
+                                      >
+                                        <div className="flex items-center gap-1 text-[10px] font-black text-slate-300 uppercase">
+                                          <LockIcon className="w-3 h-3 text-amber-400" />
+                                          <span>ĐÃ KHÓA</span>
+                                        </div>
+                                        <span className="text-[9px] text-slate-400 font-mono">{slot.label}</span>
                                       </div>
                                     ) : (
                                       // TRẠNG THÁI: TRỐNG (XANH LÁ HIỆN ĐẠI + GIÁ TIỀN GỌN GÀNG)

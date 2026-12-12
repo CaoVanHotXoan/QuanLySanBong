@@ -99,6 +99,7 @@ router.post('/', coSoController.themCoSo);
 router.post('/:id/goi-dich-vu/gia-han-vi', authMiddleware_1.verifyToken, coSoController.giaHanGoiBangVi);
 router.post('/:id/goi-dich-vu/tao-qr', authMiddleware_1.verifyToken, coSoController.taoQRThanhToanGoi);
 router.put('/:id/goi-dich-vu/tu-dong-gia-han', authMiddleware_1.verifyToken, coSoController.capNhatTuDongGiaHan);
+router.put('/:id/lich-co-dinh', authMiddleware_1.verifyToken, coSoController.capNhatChoPhepLichCoDinh);
 router.put('/:id/goi-dich-vu', coSoController.capNhatGoiDichVuCoSo);
 router.put('/:id/toa-do', coSoController.capNhatToaDoCoSo);
 router.put('/:id', coSoController.suaCoSo);

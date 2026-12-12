@@ -2020,3 +2020,34 @@ export const capNhatTuDongGiaHan = async (req: AuthRequest, res: Response) => {
         return res.status(400).json({ success: false, message: error.message });
     }
 };
+
+/**
+ * Bật / tắt chức năng đặt sân lịch cố định theo từng cơ sở riêng biệt
+ * PUT /api/co-so/:id/lich-co-dinh
+ */
+export const capNhatChoPhepLichCoDinh = async (req: AuthRequest, res: Response) => {
+    try {
+        const coSoId = parseInt(String(req.params.id), 10);
+        const { cho_phep_dat_lich_co_dinh } = req.body || {};
+        if (isNaN(coSoId) || cho_phep_dat_lich_co_dinh === undefined) {
+            return res.status(400).json({ success: false, message: 'Dữ liệu cập nhật không hợp lệ.' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('ma_co_so', sql.Int, coSoId)
+            .input('cho_phep_dat_lich_co_dinh', sql.Bit, Boolean(cho_phep_dat_lich_co_dinh) ? 1 : 0)
+            .execute('dbo.sp_CapNhatChoPhepLichCoDinh');
+
+        return res.status(200).json({
+            success: true,
+            data: result.recordset?.[0] || null,
+            message: Boolean(cho_phep_dat_lich_co_dinh)
+                ? 'Đã bật đặt sân cố định (Lịch Tháng) cho cơ sở này!'
+                : 'Đã tắt đặt sân cố định (Lịch Tháng) cho cơ sở này!'
+        });
+    } catch (error: any) {
+        console.error('Lỗi capNhatChoPhepLichCoDinh:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};

@@ -24,7 +24,14 @@ export const verifyToken = async (req: AuthRequest, res: Response, next: NextFun
         });
     }
 
-    const secretKey = process.env.JWT_SECRET || 'super_secret_jwt_key_qlsanbong_2026';
+    const secretKey = process.env.JWT_SECRET;
+    if (!secretKey) {
+        console.error('❌ Thiếu biến môi trường JWT_SECRET!');
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi cấu hình bảo mật máy chủ.'
+        });
+    }
     let decoded: JwtPayload;
     try {
         decoded = jwt.verify(authHeader.split(' ')[1], secretKey) as JwtPayload;
@@ -66,8 +73,10 @@ export const verifyToken = async (req: AuthRequest, res: Response, next: NextFun
  * @param  {...string} roles - Danh sách vai trò được phép truy cập (VD: 'ADMIN', 'NHAN_VIEN')
  */
 export const authorizeRoles = (...roles: string[]) => {
+    const normalizedAllowed = roles.map((r) => String(r).trim().toUpperCase().replace(/\s+/g, '_'));
     return (req: AuthRequest, res: Response, next: NextFunction) => {
-        if (!req.user || !roles.includes(req.user.vai_tro)) {
+        const userRole = String(req.user?.vai_tro || '').trim().toUpperCase().replace(/\s+/g, '_');
+        if (!req.user || !normalizedAllowed.includes(userRole)) {
             return res.status(403).json({
                 success: false,
                 message: `Bạn không có quyền thực hiện hành động này. Yêu cầu quyền: [${roles.join(', ')}]`

@@ -6,6 +6,7 @@
 
 import express, { Router } from 'express';
 import * as dichVuController from '../controllers/dichVuController';
+import { authorizeRoles, verifyToken } from '../middlewares/authMiddleware';
 
 const router: Router = express.Router();
 
@@ -16,30 +17,30 @@ router.get('/', dichVuController.layDanhSachDichVu);
 router.get('/phieu-nhap', dichVuController.layDanhSachPhieuNhapKho);
 
 // Nhập kho dịch vụ
-router.post('/nhap-kho', dichVuController.nhapKhoDichVu);
+router.post('/nhap-kho', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN', 'NHAN_VIEN'), dichVuController.nhapKhoDichVu);
 
 // Sửa phiếu nhập kho
-router.put('/phieu-nhap/:id', dichVuController.suaPhieuNhapKho);
+router.put('/phieu-nhap/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.suaPhieuNhapKho);
 
 // Xóa phiếu nhập kho
-router.delete('/phieu-nhap/:id', dichVuController.xoaPhieuNhapKho);
+router.delete('/phieu-nhap/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.xoaPhieuNhapKho);
 
 // Lấy danh sách chi tiết dịch vụ đã bán (Chi_Tiet_Dich_Vu)
 router.get('/chi-tiet-ban-hang', dichVuController.layDanhSachChiTietDichVu);
 
 // Bán/Thêm dịch vụ vào đơn đặt sân
-router.post('/them-vao-don', dichVuController.themDichVuVaoDon);
+router.post('/them-vao-don', verifyToken, dichVuController.themDichVuVaoDon);
 
 // Cập nhật số lượng / Thêm / Xóa dịch vụ trong đơn đặt sân
-router.post('/cap-nhat-don', dichVuController.capNhatDichVuDon);
+router.post('/cap-nhat-don', verifyToken, dichVuController.capNhatDichVuDon);
 
 // Thêm mới dịch vụ
-router.post('/', dichVuController.themDichVu);
+router.post('/', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.themDichVu);
 
 // Cập nhật dịch vụ
-router.put('/:id', dichVuController.suaDichVu);
+router.put('/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.suaDichVu);
 
 // Xóa dịch vụ
-router.delete('/:id', dichVuController.xoaDichVu);
+router.delete('/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'CHU_SAN'), dichVuController.xoaDichVu);
 
 export default router;

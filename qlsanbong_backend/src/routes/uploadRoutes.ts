@@ -1,6 +1,7 @@
 import express, { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { uploadImage, deleteImage } from '../controllers/uploadController';
+import { verifyToken } from '../middlewares/authMiddleware';
 
 const router: Router = express.Router();
 
@@ -22,7 +23,7 @@ const upload = multer({
 
 // Endpoint: POST /api/upload
 // Hỗ trợ multipart/form-data (trường 'image', 'video' hoặc 'file') lẫn JSON { url: "..." }
-router.post('/', (req: Request, res: Response, next: NextFunction) => {
+router.post('/', verifyToken, (req: Request, res: Response, next: NextFunction) => {
     upload.fields([
         { name: 'image', maxCount: 1 },
         { name: 'video', maxCount: 1 },
@@ -44,6 +45,6 @@ router.post('/', (req: Request, res: Response, next: NextFunction) => {
 }, uploadImage as any);
 
 // Endpoint: POST /api/upload/delete - Xóa ảnh cũ trên Cloudinary
-router.post('/delete', deleteImage as any);
+router.post('/delete', verifyToken, deleteImage as any);
 
 export default router;

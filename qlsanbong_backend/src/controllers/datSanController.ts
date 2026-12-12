@@ -2600,7 +2600,10 @@ export const themLichCoDinh = async (req: any, res: Response) => {
             });
         }
 
-        const currentUserId = req.user?.id || req.body.ma_nguoi_dung || null;
+        const isCreatingNewCustomer = Boolean(req.body.tao_khach_moi) || req.body.ma_nguoi_dung === null;
+        const currentUserId = isCreatingNewCustomer
+            ? null
+            : (req.body.ma_nguoi_dung ? Number(req.body.ma_nguoi_dung) : (req.user?.id || null));
 
         const result = await datSanService.themLichCoDinh({
             ma_nguoi_dung: currentUserId ? Number(currentUserId) : undefined,
@@ -3228,5 +3231,147 @@ export const kiemTraThanhToanLichCoDinh = async (req: AuthRequest, res: Response
         return res.status(400).json({ success: false, message: error.message || 'Không thể kiểm tra trạng thái thanh toán.' });
     }
 };
+
+/**
+ * Quản lý Khóa / Mở Khung Giờ theo ngày & sân (Chủ sân)
+ */
+export const layDanhSachKhoaKhungGio = async (req: Request, res: Response) => {
+    try {
+        const rawNgay = req.query.ngay_khoa || req.query.ngay_da;
+        const ngay_khoa = rawNgay ? cleanDateForSql(rawNgay) : null;
+        const ma_co_so = req.query.ma_co_so ? parseInt(String(req.query.ma_co_so), 10) : null;
+        const ma_san = req.query.ma_san ? parseInt(String(req.query.ma_san), 10) : null;
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('ngay_khoa', sql.Date, ngay_khoa)
+            .input('ma_co_so', sql.Int, Number.isFinite(ma_co_so) ? ma_co_so : null)
+            .input('ma_san', sql.Int, Number.isFinite(ma_san) ? ma_san : null)
+            .execute('sp_LayDanhSachKhoaKhungGio');
+
+        return res.status(200).json({
+            success: true,
+            data: result.recordset || []
+        });
+    } catch (error: any) {
+        console.error('Lỗi layDanhSachKhoaKhungGio:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể lấy danh sách khung giờ đã khóa.'
+        });
+    }
+};
+
+export const layKhoaKhungGioTrongKhoang = async (req: Request, res: Response) => {
+    try {
+        const tu_ngay = cleanDateForSql(req.query.tu_ngay);
+        const den_ngay = cleanDateForSql(req.query.den_ngay || req.query.tu_ngay);
+        const ma_co_so = req.query.ma_co_so ? parseInt(String(req.query.ma_co_so), 10) : null;
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('tu_ngay', sql.Date, tu_ngay)
+            .input('den_ngay', sql.Date, den_ngay)
+            .input('ma_co_so', sql.Int, Number.isFinite(ma_co_so) ? ma_co_so : null)
+            .execute('sp_LayKhoaKhungGioTrongKhoang');
+
+        return res.status(200).json({
+            success: true,
+            data: result.recordset || []
+        });
+    } catch (error: any) {
+        console.error('Lỗi layKhoaKhungGioTrongKhoang:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể lấy danh sách khung giờ đã khóa trong khoảng ngày.'
+        });
+    }
+};
+
+export const khoaKhungGio = async (req: AuthRequest, res: Response) => {
+    try {
+        const { ma_san, ma_co_so, ngay_khoa, gio_bat_dau, gio_ket_thuc, ly_do } = req.body;
+        if (!gio_bat_dau || !gio_ket_thuc) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vui lòng cung cấp đầy đủ giờ bắt đầu và giờ kết thúc.'
+            });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('ma_san', sql.Int, ma_san ? parseInt(String(ma_san), 10) : null)
+            .input('ma_co_so', sql.Int, ma_co_so ? parseInt(String(ma_co_so), 10) : null)
+            .input('ngay_khoa', sql.Date, ngay_khoa ? cleanDateForSql(ngay_khoa) : null)
+            .input('gio_bat_dau', sql.VarChar(8), cleanTimeForSql(gio_bat_dau))
+            .input('gio_ket_thuc', sql.VarChar(8), cleanTimeForSql(gio_ket_thuc))
+            .input('ly_do', sql.NVarChar(255), ly_do ? String(ly_do).trim() : null)
+            .input('nguoi_khoa', sql.Int, req.user?.id || null)
+            .execute('sp_KhoaKhungGio');
+
+        memoryCache.delPrefix('lich_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('booking_updated');
+            io.emit('slots_updated');
+        }
+
+        const row = result.recordset?.[0] || { locked_count: 1, skipped_booked_count: 0 };
+        return res.status(200).json({
+            success: true,
+            data: row,
+            message: 'Đã khóa cố định khung giờ cho cơ sở thành công!'
+        });
+    } catch (error: any) {
+        console.error('Lỗi khoaKhungGio:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể khóa khung giờ.'
+        });
+    }
+};
+
+export const moKhoaKhungGio = async (req: AuthRequest, res: Response) => {
+    try {
+        const source = { ...req.query, ...req.body };
+        const id = source.id ? parseInt(String(source.id), 10) : null;
+        const ma_san = source.ma_san ? parseInt(String(source.ma_san), 10) : null;
+        const ma_co_so = source.ma_co_so ? parseInt(String(source.ma_co_so), 10) : null;
+        const ngay_khoa = source.ngay_khoa ? cleanDateForSql(source.ngay_khoa) : null;
+        const gio_bat_dau = source.gio_bat_dau ? cleanTimeForSql(source.gio_bat_dau) : null;
+        const gio_ket_thuc = source.gio_ket_thuc ? cleanTimeForSql(source.gio_ket_thuc) : null;
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, Number.isFinite(id) ? id : null)
+            .input('ma_san', sql.Int, Number.isFinite(ma_san) ? ma_san : null)
+            .input('ma_co_so', sql.Int, Number.isFinite(ma_co_so) ? ma_co_so : null)
+            .input('ngay_khoa', sql.Date, ngay_khoa)
+            .input('gio_bat_dau', sql.VarChar(8), gio_bat_dau)
+            .input('gio_ket_thuc', sql.VarChar(8), gio_ket_thuc)
+            .execute('sp_MoKhoaKhungGio');
+
+        memoryCache.delPrefix('lich_san_');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('booking_updated');
+            io.emit('slots_updated');
+        }
+
+        const row = result.recordset?.[0] || { unlocked_count: 1 };
+        return res.status(200).json({
+            success: true,
+            data: row,
+            message: 'Đã mở khóa khung giờ thành công!'
+        });
+    } catch (error: any) {
+        console.error('Lỗi moKhoaKhungGio:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể mở khóa khung giờ.'
+        });
+    }
+};
+
 
 
