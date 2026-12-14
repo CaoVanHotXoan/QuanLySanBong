@@ -14,7 +14,7 @@ import {
   Filter, Eye, Shield, ShoppingCart, Percent, FolderTree, Lock, ShieldAlert,
   ArrowLeft, Upload, ImageIcon, Loader2, Minus, PieChart, ExternalLink, Zap,
   BarChart, MessageSquare, MessageSquareReply, Send, Save, Menu, Code2, RotateCcw,
-  Landmark, Ticket, Building2, Crown, Wallet
+  Landmark, Ticket, Building2, Crown, Wallet, HelpCircle
 } from 'lucide-react';
 const LocationPickerMap = dynamic(() => import('../LocationPickerMap'), { ssr: false });
 import SoccerLoader from '../SoccerLoader';
@@ -106,6 +106,9 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
     setUserModal,
     roleModal,
     setRoleModal,
+    faqModal,
+    setFaqModal,
+    handleSaveFaq,
     refundCustomerSearch,
     setRefundCustomerSearch,
     setRefundSelectedCustomerPhone,
@@ -188,7 +191,7 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
       {/* 1. Modal Sân Bóng (San_Bong) - Giao diện hình chữ nhật ngang nhỏ gọn */}
       {courtModal.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in overflow-y-auto">
-          <div className={`w-full max-w-4xl lg:max-w-5xl p-5 sm:p-6 rounded-3xl border shadow-2xl my-auto ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
+          <div className={`w-full max-w-2xl p-5 sm:p-6 rounded-3xl border shadow-2xl my-auto ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
             <div className="flex items-center justify-between pb-3 border-b border-slate-800/60 dark:border-emerald-900/40 mb-4">
               <h3 className="font-black text-sm sm:text-base flex items-center gap-2">
                 <span>{courtModal.mode === 'ADD' ? '⚽ Thêm Sân Mới' : '✏️ Cập Nhật Sân'}</span>
@@ -203,10 +206,10 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
             </div>
 
             <form onSubmit={handleSaveCourt} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              <div className="grid grid-cols-1 gap-5">
 
-                {/* CỘT TRÁI (COL-SPAN-6): THÔNG TIN CƠ BẢN VÀ HÌNH ẢNH SÂN */}
-                <div className="lg:col-span-6 space-y-3">
+                {/* THÔNG TIN CƠ BẢN VÀ HÌNH ẢNH SÂN */}
+                <div className="space-y-3">
                   {/* Hàng 1: Tên Sân Bóng & Loại Sân */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -341,101 +344,6 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                           />
                         </label>
                       </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* CỘT PHẢI (COL-SPAN-6): TIỆN ÍCH & ĐẶC QUYỀN SÂN (DYNAMIC LIST ADD/EDIT/DELETE) */}
-                <div className={`lg:col-span-6 p-4 rounded-2xl border flex flex-col justify-between ${
-                  isDarkMode ? 'bg-[#070d1e]/80 border-emerald-900/50' : 'bg-slate-50 border-slate-200'
-                }`}>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-800/60 dark:border-emerald-900/40">
-                      <div>
-                        <label className="block font-black uppercase text-emerald-400 text-xs">
-                          Tiện Ích & Đặc Quyền Sân
-                        </label>
-                        <span className="text-[10px] text-slate-400">
-                          Tùy chỉnh danh sách hiển thị ({courtAmenitiesList.length} mục)
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleAddAmenityRow}
-                        className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-sm flex items-center gap-1 cursor-pointer transition-all active:scale-95"
-                      >
-                        <Plus className="w-3.5 h-3.5 stroke-[3]" />
-                        <span>Thêm Tiện Ích</span>
-                      </button>
-                    </div>
-
-                    {/* Danh sách các dòng tiện ích */}
-                    {courtAmenitiesList.length === 0 ? (
-                      <div className="py-8 px-4 text-center rounded-xl border border-dashed border-slate-700/60 space-y-2">
-                        <Sparkles className="w-6 h-6 mx-auto text-emerald-400 opacity-70" />
-                        <p className="text-xs text-slate-400">Chưa có tiện ích nào cho sân này.</p>
-                        <button
-                          type="button"
-                          onClick={handleAddAmenityRow}
-                          className="text-xs font-bold text-emerald-400 hover:text-emerald-300 underline cursor-pointer"
-                        >
-                          + Bấm vào đây để thêm dòng tiện ích đầu tiên
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
-                        {courtAmenitiesList.map((item, index) => (
-                          <div key={index} className="flex items-center gap-2 group animate-in fade-in duration-150">
-                            <span className="w-6 text-center text-[10px] font-bold text-slate-500 shrink-0">
-                              #{index + 1}
-                            </span>
-                            <input
-                              type="text"
-                              value={item}
-                              onChange={(e) => handleUpdateAmenityRow(index, e.target.value)}
-                              placeholder={`Tiện ích #${index + 1} (Ví dụ: Mặt cỏ FIFA 2 sao, Đèn LED...)`}
-                              className={`flex-1 px-3 py-1.5 rounded-xl border font-medium text-xs transition-colors ${
-                                isDarkMode 
-                                  ? 'bg-slate-900 border-slate-700/80 text-white focus:border-emerald-500' 
-                                  : 'bg-white border-slate-300 text-slate-900 focus:border-emerald-500'
-                              }`}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAmenityRow(index)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer transition-colors"
-                              title="Xóa dòng tiện ích này"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Gợi ý thêm nhanh tiện ích phổ biến */}
-                  <div className="pt-2.5 mt-2.5 border-t border-slate-800/60 dark:border-emerald-900/40">
-                    <p className="text-[10px] font-bold text-slate-400 mb-1.5">⚡ Gợi ý thêm nhanh:</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[
-                        'Mặt cỏ nhân tạo FIFA 2 sao',
-                        'Hệ thống đèn LED cao áp',
-                        'Khán đài & Bãi xe ô tô',
-                        'Bóng thi đấu & Nước uống',
-                        'Thảm sàn Taraflex chống trượt',
-                        'Bàn bóng bàn thi đấu ITTF'
-                      ].map((suggest, sIdx) => (
-                        <button
-                          key={sIdx}
-                          type="button"
-                          onClick={() => handleAddTemplateAmenity(suggest)}
-                          className="text-[10px] px-2 py-0.5 rounded-lg border border-slate-700 hover:border-emerald-500/60 text-slate-300 hover:text-emerald-400 bg-slate-900/60 cursor-pointer transition-all active:scale-95"
-                        >
-                          + {suggest}
-                        </button>
-                      ))}
                     </div>
                   </div>
                 </div>
@@ -1074,7 +982,7 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                     </span>
                   </div>
                   <p className={`text-xs truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                    Cấu hình sân bóng, thời gian thi đấu 24h, dịch vụ nước giải khát và kiểm soát hóa đơn
+                    Cấu hình sân, thời gian, dịch vụ nước giải khát và kiểm soát hóa đơn
                   </p>
                 </div>
               </div>
@@ -1109,7 +1017,7 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                         <div className="flex items-center gap-2">
                           <Trophy className="w-4 h-4 text-emerald-500" />
                           <h4 className="font-black text-xs uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            1. Thông Tin Sân Bóng & Khách Hàng
+                            1. Thông Tin Sân & Khách Hàng
                           </h4>
                         </div>
                         <div className="flex items-center gap-3">
@@ -1139,7 +1047,7 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <div className="flex items-center justify-between mb-1">
-                            <label className="block font-black uppercase">Chọn Sân Bóng *</label>
+                            <label className="block font-black uppercase">Chọn Sân *</label>
                             <span className="text-[10px] text-slate-400 font-medium">
                               (Có thể đặt nhiều sân)
                             </span>
@@ -1340,7 +1248,7 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                         <div className="flex items-center gap-2">
                           <CalendarClock className="w-4 h-4 text-emerald-500" />
                           <h4 className="font-black text-xs uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            2. Lịch Đá & Khung Giờ Hoạt Động (24h)
+                            2. Lịch & Khung Giờ Hoạt Động
                           </h4>
                         </div>
 
@@ -1449,10 +1357,10 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                                   </div>
 
                                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                    {/* NGÀY ĐÁ CHO SÂN NÀY */}
+                                    {/* NGÀY CHO SÂN NÀY */}
                                     <div>
                                       <label className="block font-black uppercase text-[10px] mb-1 text-slate-500 dark:text-slate-400">
-                                        Ngày đá *
+                                        Ngày *
                                       </label>
                                       <div
                                         className={`relative flex items-center justify-between p-2 rounded-xl border font-bold cursor-pointer transition-colors ${
@@ -1468,13 +1376,18 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                                         <input
                                           type="date"
                                           required
+                                          min={new Date().toLocaleDateString('en-CA')}
                                           value={itemDate}
                                           onClick={(e) => {
                                             try {
                                               (e.target as any).showPicker?.();
                                             } catch (_) {}
                                           }}
-                                          onChange={(e) => handleUpdateCourtTime(cId, 'ngay_da', e.target.value)}
+                                          onChange={(e) => {
+                                            const todayStr = new Date().toLocaleDateString('en-CA');
+                                            const nextDate = e.target.value && e.target.value < todayStr ? todayStr : e.target.value;
+                                            handleUpdateCourtTime(cId, 'ngay_da', nextDate);
+                                          }}
                                           className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                                         />
                                       </div>
@@ -1516,40 +1429,63 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                                       </select>
                                     </div>
 
-                                    {/* GIỜ KẾT THÚC CHO SÂN NÀY */}
+                                    {/* THỜI GIAN SỬ DỤNG CHO SÂN NÀY */}
                                     <div>
                                       <label className="block font-black uppercase text-[10px] mb-1 text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                         <Clock className="w-3 h-3 text-emerald-400" />
-                                        <span>Kết thúc *</span>
+                                        <span>Thời gian sử dụng *</span>
                                       </label>
-                                      <select
-                                        required
-                                        value={itemEnd}
-                                        onChange={(e) => handleUpdateCourtTime(cId, 'gio_ket_thuc', e.target.value)}
-                                        className={`w-full p-2 rounded-xl border font-bold font-mono text-xs cursor-pointer ${
-                                          isDarkMode
-                                            ? 'bg-[#070d1e] border-emerald-900/40 text-white'
-                                            : 'bg-slate-50 border-slate-300 text-[#0f172a]'
-                                        }`}
-                                      >
-                                        {!TIME_OPTIONS_24H.includes(itemEnd) && (
-                                          <option value={itemEnd}>{itemEnd} (Tùy chỉnh)</option>
-                                        )}
-                                        {TIME_OPTIONS_24H.map((t) => {
-                                          const status = getBookingModalSlotStatus(t, true, cId, itemDate);
-                                          if (status.isHidden) return null;
-                                          return (
-                                            <option
-                                              key={`item_end_${cId}_${t}`}
-                                              value={t}
-                                              disabled={status.disabled}
-                                              className={status.isOccupied ? 'text-amber-600 font-bold' : ''}
-                                            >
-                                              {status.label}
-                                            </option>
-                                          );
-                                        })}
-                                      </select>
+                                      {(() => {
+                                        const toMin = (t: string) => {
+                                          const [hh, mm] = (t || '00:00').substring(0, 5).split(':').map(Number);
+                                          return (hh || 0) * 60 + (mm || 0);
+                                        };
+                                        const toStr = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+                                        const sMin = toMin(itemStart);
+                                        const eMin = toMin(itemEnd);
+                                        const curDur = eMin > sMin ? eMin - sMin : 90;
+                                        const baseDurations = [
+                                          { mins: 60, label: '1h' },
+                                          { mins: 90, label: '1h30' },
+                                          { mins: 120, label: '2h' },
+                                        ];
+                                        const options = baseDurations.some((d) => d.mins === curDur)
+                                          ? baseDurations
+                                          : [{ mins: curDur, label: `${Math.floor(curDur / 60)}h${curDur % 60 ? `${curDur % 60}` : ''}` }, ...baseDurations];
+                                        return (
+                                          <select
+                                            required
+                                            value={itemEnd}
+                                            onChange={(e) => handleUpdateCourtTime(cId, 'gio_ket_thuc', e.target.value)}
+                                            className={`w-full p-2 rounded-xl border font-bold font-mono text-xs cursor-pointer ${
+                                              isDarkMode
+                                                ? 'bg-[#070d1e] border-emerald-900/40 text-white'
+                                                : 'bg-slate-50 border-slate-300 text-[#0f172a]'
+                                            }`}
+                                          >
+                                            {options.map((opt) => {
+                                              const endMin = sMin + opt.mins;
+                                              const endStr = toStr(Math.min(24 * 60, endMin));
+                                              const status = endMin > 24 * 60
+                                                ? { disabled: true, isOccupied: false, isLockedByOwner: false, label: `${endStr} (Quá 24:00)` }
+                                                : getBookingModalSlotStatus(endStr, true, cId, itemDate);
+                                              const suffix = status.disabled
+                                                ? (status.isLockedByOwner ? ' • 🔒 Khóa' : status.isOccupied ? ' • Đã đặt' : ' • Quá giờ')
+                                                : ` → ${endStr}`;
+                                              return (
+                                                <option
+                                                  key={`item_dur_${cId}_${opt.mins}`}
+                                                  value={endStr}
+                                                  disabled={status.disabled}
+                                                  className={status.isOccupied ? 'text-amber-600 font-bold' : ''}
+                                                >
+                                                  {opt.label}{suffix}
+                                                </option>
+                                              );
+                                            })}
+                                          </select>
+                                        );
+                                      })()}
                                     </div>
                                   </div>
                                 </div>
@@ -1560,10 +1496,10 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                       ) : (
                         /* GIAO DIỆN CHUNG 1 KHUNG GIỜ (MẶC ĐỊNH HOẶC KHI CHỌN 1 SÂN) */
                         <>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {/* NGÀY ĐÁ */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {/* NGÀY */}
                             <div>
-                              <label className="block font-black uppercase mb-1">Ngày Đá *</label>
+                              <label className="block font-black uppercase mb-1">Ngày *</label>
                               <div
                                 className={`relative flex items-center justify-between p-2.5 rounded-xl border font-bold cursor-pointer transition-colors ${
                                   isDarkMode
@@ -1575,17 +1511,18 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                                   {formatVNDate(
                                     bookingModal.data.ngay_da
                                       ? String(bookingModal.data.ngay_da).split('T')[0]
-                                      : new Date().toISOString().split('T')[0]
+                                      : new Date().toLocaleDateString('en-CA')
                                   )}
                                 </span>
                                 <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 pointer-events-none" />
                                 <input
                                   type="date"
                                   required
+                                  min={new Date().toLocaleDateString('en-CA')}
                                   value={
                                     bookingModal.data.ngay_da
                                       ? String(bookingModal.data.ngay_da).split('T')[0]
-                                      : new Date().toISOString().split('T')[0]
+                                      : new Date().toLocaleDateString('en-CA')
                                   }
                                   onClick={(e) => {
                                     try {
@@ -1593,7 +1530,8 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                                     } catch (_) {}
                                   }}
                                   onChange={(e) => {
-                                    const nextDate = e.target.value;
+                                    const todayStr = new Date().toLocaleDateString('en-CA');
+                                    const nextDate = e.target.value && e.target.value < todayStr ? todayStr : e.target.value;
                                     recalculateBookingWithCourts(selectedCourtIds, { ngay_da: nextDate });
                                   }}
                                   className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
@@ -1681,84 +1619,90 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                               </select>
                             </div>
 
-                            {/* GIỜ KẾT THÚC */}
-                            <div>
-                              <label className="block font-black uppercase mb-1 flex items-center gap-1">
+                            {/* THỜI GIAN SỬ DỤNG (TINH GỌN) */}
+                            <div className="sm:col-span-2">
+                              <label className="block font-black uppercase mb-1.5 flex items-center gap-1">
                                 <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                                <span>Giờ Kết Thúc (24h) *</span>
+                                <span>Thời Gian Sử Dụng *</span>
                               </label>
-                              <select
-                                id="modal_gio_ket_thuc"
-                                required
-                                value={(bookingModal.data.gio_ket_thuc || '18:30').substring(0, 5)}
-                                onChange={(e) => {
-                                  const newEnd = e.target.value;
-                                  recalculateBookingWithCourts(selectedCourtIds, {
-                                    gio_ket_thuc: newEnd,
-                                  });
-                                }}
-                                className={`w-full p-2.5 rounded-xl border font-bold font-mono text-xs cursor-pointer ${
-                                  isDarkMode
-                                    ? 'bg-[#0b132b] border-emerald-800/40 text-white'
-                                    : 'bg-white border-slate-300 text-[#0f172a]'
-                                }`}
-                              >
-                                {!TIME_OPTIONS_24H.includes((bookingModal.data.gio_ket_thuc || '').substring(0, 5)) &&
-                                  bookingModal.data.gio_ket_thuc &&
-                                  (() => {
-                                    const customTime = (bookingModal.data.gio_ket_thuc || '').substring(0, 5);
-                                    const status = getBookingModalSlotStatus(customTime, true);
-                                    return (
-                                      <option
-                                        value={customTime}
-                                        disabled={status.disabled}
-                                        className={
-                                          status.isOccupied
-                                            ? 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400 font-bold'
-                                            : ''
-                                        }
-                                        style={
-                                          status.isOccupied
-                                            ? {
-                                                color: '#d97706',
-                                                backgroundColor: isDarkMode ? '#291805' : '#fffbeb',
-                                                fontWeight: 'bold',
-                                              }
-                                            : undefined
-                                        }
-                                      >
-                                        {status.disabled ? status.label : `${customTime} (Tùy chỉnh)`}
-                                      </option>
-                                    );
-                                  })()}
-                                {TIME_OPTIONS_24H.map((t) => {
-                                  const status = getBookingModalSlotStatus(t, true);
-                                  if (status.isHidden) return null;
-                                  return (
-                                    <option
-                                      key={`end_${t}`}
-                                      value={t}
-                                      disabled={status.disabled}
-                                      className={
-                                        status.isOccupied
-                                          ? 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400 font-bold'
-                                          : ''
-                                      }
-                                      style={
-                                        status.isOccupied
-                                          ? {
-                                              color: '#d97706',
-                                              backgroundColor: isDarkMode ? '#291805' : '#fffbeb',
-                                              fontWeight: 'bold',
+                              {(() => {
+                                const toMin = (t: string) => {
+                                  const [hh, mm] = (t || '00:00').substring(0, 5).split(':').map(Number);
+                                  return (hh || 0) * 60 + (mm || 0);
+                                };
+                                const toStr = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+                                const startStr = (bookingModal.data.gio_bat_dau || '17:00').substring(0, 5);
+                                const endStrCurrent = (bookingModal.data.gio_ket_thuc || '18:30').substring(0, 5);
+                                const sMin = toMin(startStr);
+                                const eMin = toMin(endStrCurrent);
+                                const curDur = eMin > sMin ? eMin - sMin : 90;
+                                const baseDurations = [
+                                  { mins: 60, label: '1 giờ' },
+                                  { mins: 90, label: '1h30' },
+                                  { mins: 120, label: '2 giờ' },
+                                ];
+                                const options = baseDurations.some((d) => d.mins === curDur)
+                                  ? baseDurations
+                                  : [{ mins: curDur, label: `${Math.floor(curDur / 60)}h${curDur % 60 ? `${curDur % 60}` : ''}` }, ...baseDurations];
+
+                                return (
+                                  <div
+                                    id="modal_thoi_gian_su_dung"
+                                    className={`grid gap-2 ${options.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}
+                                  >
+                                    {options.map((opt) => {
+                                      const endMin = sMin + opt.mins;
+                                      const endStr = toStr(Math.min(24 * 60, endMin));
+                                      const status = endMin > 24 * 60
+                                        ? { disabled: true, isOccupied: false, isLockedByOwner: false, label: `${endStr} (Quá 24:00)` }
+                                        : getBookingModalSlotStatus(endStr, true);
+                                      const isSelected = endStrCurrent === endStr;
+                                      const subLabel = status.disabled
+                                        ? (status.isLockedByOwner ? '🔒 Đã khóa' : status.isOccupied ? '🟠 Đã đặt' : 'Quá giờ cơ sở')
+                                        : `→ ${endStr}`;
+                                      return (
+                                        <button
+                                          key={`dur_${opt.mins}`}
+                                          type="button"
+                                          disabled={status.disabled}
+                                          onClick={() => {
+                                            if (!status.disabled) {
+                                              recalculateBookingWithCourts(selectedCourtIds, { gio_ket_thuc: endStr });
                                             }
-                                          : undefined
-                                      }
-                                    >
-                                      {status.label}
-                                    </option>
-                                  );
-                                })}
-                              </select>
+                                          }}
+                                          className={`px-3 py-2 rounded-xl border text-left transition-all ${
+                                            status.disabled
+                                              ? (isDarkMode
+                                                  ? 'bg-[#070d1e]/50 border-slate-800/70 text-slate-500 cursor-not-allowed opacity-55'
+                                                  : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-65')
+                                              : isSelected
+                                                ? (isDarkMode
+                                                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm cursor-pointer'
+                                                    : 'bg-emerald-50 border-emerald-600 text-emerald-800 shadow-sm cursor-pointer')
+                                                : (isDarkMode
+                                                    ? 'bg-[#0b132b] border-emerald-800/40 text-white hover:border-emerald-500 cursor-pointer'
+                                                    : 'bg-white border-slate-300 text-[#0f172a] hover:border-emerald-600 cursor-pointer')
+                                          }`}
+                                        >
+                                          <div className="flex items-center justify-between gap-1">
+                                            <span className="font-black text-xs">{opt.label}</span>
+                                            <span className="font-mono text-[10px] font-bold opacity-80">{opt.mins}p</span>
+                                          </div>
+                                          <div className={`text-[10px] font-bold mt-0.5 truncate ${
+                                            status.disabled
+                                              ? (status.isLockedByOwner ? 'text-rose-500' : status.isOccupied ? 'text-amber-500' : '')
+                                              : isSelected
+                                                ? 'text-emerald-600 dark:text-emerald-300'
+                                                : 'text-slate-500 dark:text-slate-400'
+                                          }`}>
+                                            {subLabel}
+                                          </div>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </div>
 
@@ -1779,20 +1723,12 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                         </>
                       )}
 
-                      {/* CHÚ THÍCH TRẠNG THÁI KHUNG GIỜ */}
-                      <div className="flex flex-wrap items-center gap-3 px-3 py-2 rounded-xl bg-white dark:bg-[#0b132b] border border-slate-200 dark:border-emerald-950/60 text-[11px] font-bold">
-                        <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block shadow-sm"></span>
-                          <span>🟢 Trống</span>
-                        </span>
-                        <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-black">
-                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block shadow-sm animate-pulse"></span>
-                          <span>🟠 Đang có người chọn / Đã đặt</span>
-                        </span>
-                        <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium">
-                          <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700 inline-block"></span>
-                          <span>⚪ Đã qua giờ (Tự ẩn)</span>
-                        </span>
+                      {/* CHÚ THÍCH TRẠNG THÁI KHUNG GIỜ (TINH GỌN) */}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0b132b] border border-slate-200 dark:border-emerald-950/60 text-[11px] font-bold">
+                        <span className="text-emerald-700 dark:text-emerald-400">🟢 Trống</span>
+                        <span className="text-amber-600 dark:text-amber-400">🟠 Đã đặt / giữ chỗ</span>
+                        <span className="text-rose-600 dark:text-rose-400">🔒 Đã khóa</span>
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">⚪ Quá giờ / Ngoài giờ cơ sở</span>
                       </div>
                     </div>
 
@@ -4342,6 +4278,141 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                   className="px-5 py-2.5 rounded-xl font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-lg shadow-emerald-600/30 flex items-center gap-2"
                 >
                   <Save className="w-4 h-4" /> Lưu Loại Tin
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 15B. Modal Câu Hỏi Thường Gặp (Cau_Hoi_Thuong_Gap) */}
+      {faqModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in">
+          <div className={`w-full max-w-xl p-5 sm:p-6 rounded-3xl border shadow-2xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-emerald-900/40 mb-4">
+              <h3 className="font-black text-sm sm:text-base flex items-center gap-2">
+                <HelpCircle className="w-5 h-5 text-emerald-600" />
+                <span>{faqModal.mode === 'ADD' ? '➕ Thêm Câu Hỏi Thường Gặp' : '✏️ Cập Nhật Câu Hỏi'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFaqModal({ isOpen: false, mode: 'ADD', data: { nhan: 'Đặt sân', thu_tu: 1, trang_thai: 1 } })}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveFaq} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-black uppercase mb-1 text-slate-400">Nhãn / Chủ Đề *</label>
+                  <input
+                    type="text"
+                    required
+                    list="faq-tag-suggestions"
+                    value={faqModal.data.nhan || ''}
+                    onChange={(e) => setFaqModal({ ...faqModal, data: { ...faqModal.data, nhan: e.target.value } })}
+                    placeholder="VD: Đặt sân, Thanh toán, Sự cố..."
+                    className={`w-full px-3 py-2.5 rounded-xl border font-bold text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                  />
+                  <datalist id="faq-tag-suggestions">
+                    <option value="Đặt sân" />
+                    <option value="Thanh toán" />
+                    <option value="Sự cố" />
+                    <option value="Chi phí" />
+                    <option value="Hóa đơn" />
+                    <option value="Chung" />
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block font-black uppercase mb-1 text-slate-400">Thứ Tự Hiển Thị</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={faqModal.data.thu_tu ?? 1}
+                    onChange={(e) => setFaqModal({ ...faqModal, data: { ...faqModal.data, thu_tu: Number(e.target.value || 1) } })}
+                    className={`w-full px-3 py-2.5 rounded-xl border font-bold text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-black uppercase mb-1 text-slate-400">Câu Hỏi *</label>
+                <input
+                  type="text"
+                  required
+                  value={faqModal.data.cau_hoi || ''}
+                  onChange={(e) => setFaqModal({ ...faqModal, data: { ...faqModal.data, cau_hoi: e.target.value } })}
+                  placeholder="Nhập nội dung câu hỏi hiển thị cho người chơi..."
+                  className={`w-full px-3 py-2.5 rounded-xl border font-bold text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                />
+              </div>
+
+              <div>
+                <label className="block font-black uppercase mb-1 text-slate-400">Câu Trả Lời *</label>
+                <textarea
+                  required
+                  rows={4}
+                  value={faqModal.data.cau_tra_loi || ''}
+                  onChange={(e) => setFaqModal({ ...faqModal, data: { ...faqModal.data, cau_tra_loi: e.target.value } })}
+                  placeholder="Nhập nội dung giải đáp chi tiết..."
+                  className={`w-full px-3 py-2.5 rounded-xl border font-medium text-xs leading-relaxed ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-black uppercase mb-1 text-slate-400">Trạng Thái</label>
+                  <div className="flex gap-4 items-center">
+                    <label className="flex items-center gap-2 cursor-pointer font-bold">
+                      <input
+                        type="radio"
+                        name="faq_status"
+                        checked={(faqModal.data.trang_thai as any) == 1 || (faqModal.data.trang_thai as any) === true || faqModal.data.trang_thai === undefined}
+                        onChange={() => setFaqModal({ ...faqModal, data: { ...faqModal.data, trang_thai: 1 } })}
+                      />
+                      <span className="text-emerald-500">Hiển Thị</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer font-bold">
+                      <input
+                        type="radio"
+                        name="faq_status"
+                        checked={(faqModal.data.trang_thai as any) == 0 || (faqModal.data.trang_thai as any) === false}
+                        onChange={() => setFaqModal({ ...faqModal, data: { ...faqModal.data, trang_thai: 0 } })}
+                      />
+                      <span className="text-slate-400">Tạm Ẩn</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-black uppercase mb-1 text-slate-400">Hiển Thị Trên Web</label>
+                  <label className="flex items-center gap-2 cursor-pointer font-bold">
+                    <input
+                      type="checkbox"
+                      checked={(faqModal.data.tieu_bieu as any) == 1 || (faqModal.data.tieu_bieu as any) === true}
+                      onChange={(e) => setFaqModal({ ...faqModal, data: { ...faqModal.data, tieu_bieu: e.target.checked ? 1 : 0 } })}
+                      className="w-4 h-4 accent-amber-500 cursor-pointer"
+                    />
+                    <span className="text-amber-500">★ Câu hỏi tiêu biểu (mặc định)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4 border-t border-slate-200 dark:border-emerald-900/40">
+                <button
+                  type="button"
+                  onClick={() => setFaqModal({ isOpen: false, mode: 'ADD', data: { nhan: 'Đặt sân', thu_tu: 1, trang_thai: 1 } })}
+                  className="px-4 py-2.5 rounded-xl font-bold bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-lg shadow-emerald-600/30 flex items-center gap-2"
+                >
+                  <Save className="w-4 h-4" /> Lưu Câu Hỏi
                 </button>
               </div>
             </form>

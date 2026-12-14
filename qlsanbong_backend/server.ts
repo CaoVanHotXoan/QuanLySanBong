@@ -33,6 +33,8 @@ import thongBaoRoutes from './src/routes/thongBaoRoutes';
 import khuyenMaiRoutes from './src/routes/khuyenMaiRoutes';
 import coSoRoutes from './src/routes/coSoRoutes';
 import { startBookingReminderCron } from './src/services/reminderService';
+import { startBoundarySyncScheduler } from './src/services/adminBoundarySyncService';
+import { setSocketIO } from './src/services/realtimeService';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -175,6 +177,7 @@ const io = new Server(server, {
         methods: ['GET', 'POST']
     }
 });
+setSocketIO(io);
 
 // Gán socket.io vào app để các controller (PayOS webhook, đặt sân, thanh toán) có thể emit realtime
 app.set('io', io);
@@ -377,4 +380,6 @@ server.listen(PORT, () => {
 
     // Khởi động Background Cron tự động gửi email và thông báo nhắc lịch đá bóng trước 1 tiếng
     startBookingReminderCron(io);
+    // Khởi động tác vụ nền tự động đồng bộ định kỳ địa giới 34 tỉnh & phường/xã từ API mở
+    startBoundarySyncScheduler();
 });

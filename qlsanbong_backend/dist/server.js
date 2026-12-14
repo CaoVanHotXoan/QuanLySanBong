@@ -34,6 +34,8 @@ const thongBaoRoutes_1 = __importDefault(require("./src/routes/thongBaoRoutes"))
 const khuyenMaiRoutes_1 = __importDefault(require("./src/routes/khuyenMaiRoutes"));
 const coSoRoutes_1 = __importDefault(require("./src/routes/coSoRoutes"));
 const reminderService_1 = require("./src/services/reminderService");
+const adminBoundarySyncService_1 = require("./src/services/adminBoundarySyncService");
+const realtimeService_1 = require("./src/services/realtimeService");
 const app = (0, express_1.default)();
 const PORT = process.env.PORT || 5000;
 // Ẩn thông tin framework và thêm các HTTP Security Headers
@@ -162,6 +164,7 @@ const io = new socket_io_1.Server(server, {
         methods: ['GET', 'POST']
     }
 });
+(0, realtimeService_1.setSocketIO)(io);
 // Gán socket.io vào app để các controller (PayOS webhook, đặt sân, thanh toán) có thể emit realtime
 app.set('io', io);
 const lockedSlots = new Map();
@@ -327,4 +330,6 @@ server.listen(PORT, () => {
     console.log(`====================================================`);
     // Khởi động Background Cron tự động gửi email và thông báo nhắc lịch đá bóng trước 1 tiếng
     (0, reminderService_1.startBookingReminderCron)(io);
+    // Khởi động tác vụ nền tự động đồng bộ định kỳ địa giới 34 tỉnh & phường/xã từ API mở
+    (0, adminBoundarySyncService_1.startBoundarySyncScheduler)();
 });

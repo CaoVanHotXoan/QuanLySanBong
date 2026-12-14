@@ -15,11 +15,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.xoaGoiDichVu = exports.capNhatGoiDichVu = exports.themGoiDichVu = exports.layDanhSachGoiDichVu = exports.xoaBanner = exports.suaBanner = exports.themBanner = exports.layDanhSachBannerAdmin = exports.layDanhSachBanner = exports.xoaLienHe = exports.traLoiLienHe = exports.capNhatTrangThaiLienHe = exports.layDanhSachLienHe = exports.guiLienHe = exports.capNhatAboutUs = exports.layThongTinAboutUs = exports.xoaTinTuc = exports.suaTinTuc = exports.themTinTuc = exports.layChiTietTinTuc = exports.layDanhSachTinTucAdmin = exports.layDanhSachTinTuc = exports.xoaLoaiTinTuc = exports.suaLoaiTinTuc = exports.themLoaiTinTuc = exports.layDanhSachLoaiTinTucAdmin = exports.layDanhSachLoaiTinTuc = void 0;
+exports.xoaCauHoi = exports.suaCauHoi = exports.themCauHoi = exports.layDanhSachCauHoiAdmin = exports.layDanhSachCauHoi = exports.xoaGoiDichVu = exports.capNhatGoiDichVu = exports.themGoiDichVu = exports.layDanhSachGoiDichVu = exports.xoaBanner = exports.suaBanner = exports.themBanner = exports.layDanhSachBannerAdmin = exports.layDanhSachBanner = exports.xoaLienHe = exports.traLoiLienHe = exports.capNhatTrangThaiLienHe = exports.layDanhSachLienHe = exports.guiLienHe = exports.capNhatAboutUs = exports.layThongTinAboutUs = exports.xoaTinTuc = exports.suaTinTuc = exports.themTinTuc = exports.layChiTietTinTuc = exports.layDanhSachTinTucAdmin = exports.layDanhSachTinTuc = exports.xoaLoaiTinTuc = exports.suaLoaiTinTuc = exports.themLoaiTinTuc = exports.layDanhSachLoaiTinTucAdmin = exports.layDanhSachLoaiTinTuc = void 0;
 const db_1 = require("../config/db");
 const uploadService_1 = require("../services/uploadService");
 const emailService_1 = require("../services/emailService");
 const cacheService_1 = __importDefault(require("../services/cacheService"));
+const realtimeService_1 = require("../services/realtimeService");
 // =====================================================================
 // 1. NHÓM LOẠI TIN TỨC (DANH MỤC)
 // =====================================================================
@@ -72,6 +73,7 @@ const themLoaiTinTuc = async (req, res) => {
             .input('trang_thai', db_1.sql.Bit, isStatusActive ? 1 : 0)
             .execute('sp_ThemLoaiTinTuc');
         cacheService_1.default.delPrefix('loai_tin_');
+        (0, realtimeService_1.emitCmsUpdate)('news');
         return res.status(201).json({ success: true, message: 'Thêm loại tin tức thành công!', data: result.recordset ? result.recordset[0] : null });
     }
     catch (error) {
@@ -95,6 +97,7 @@ const suaLoaiTinTuc = async (req, res) => {
             .input('trang_thai', db_1.sql.Bit, isStatusActive ? 1 : 0)
             .execute('sp_SuaLoaiTinTuc');
         cacheService_1.default.delPrefix('loai_tin_');
+        (0, realtimeService_1.emitCmsUpdate)('news');
         return res.status(200).json({ success: true, message: 'Cập nhật loại tin tức thành công!' });
     }
     catch (error) {
@@ -130,6 +133,7 @@ const xoaLoaiTinTuc = async (req, res) => {
         // 3. Xóa cache cả loại tin và tin tức
         cacheService_1.default.delPrefix('loai_tin_');
         cacheService_1.default.delPrefix('tin_tuc_');
+        (0, realtimeService_1.emitCmsUpdate)('news');
         return res.status(200).json({ success: true, message: 'Xóa loại tin tức và các bài viết liên quan thành công!' });
     }
     catch (error) {
@@ -249,6 +253,7 @@ const themTinTuc = async (req, res) => {
             .input('trang_thai', db_1.sql.Bit, isStatusActive ? 1 : 0)
             .execute('sp_ThemTinTuc');
         cacheService_1.default.delPrefix('tin_tuc_');
+        (0, realtimeService_1.emitCmsUpdate)('news');
         return res.status(201).json({ success: true, message: 'Thêm bài viết tin tức thành công!', data: result.recordset ? result.recordset[0] : null });
     }
     catch (error) {
@@ -290,6 +295,7 @@ const suaTinTuc = async (req, res) => {
             .input('trang_thai', db_1.sql.Bit, isStatusActive ? 1 : 0)
             .execute('sp_SuaTinTuc');
         cacheService_1.default.delPrefix('tin_tuc_');
+        (0, realtimeService_1.emitCmsUpdate)('news');
         return res.status(200).json({ success: true, message: 'Cập nhật tin tức thành công!' });
     }
     catch (error) {
@@ -314,6 +320,7 @@ const xoaTinTuc = async (req, res) => {
         // 3. Xóa bài viết trong CSDL qua Stored Procedure
         await pool.request().input('id', db_1.sql.Int, id).execute('sp_XoaTinTuc');
         cacheService_1.default.delPrefix('tin_tuc_');
+        (0, realtimeService_1.emitCmsUpdate)('news');
         return res.status(200).json({ success: true, message: 'Xóa bài viết tin tức thành công!' });
     }
     catch (error) {
@@ -372,6 +379,7 @@ const capNhatAboutUs = async (req, res) => {
             .input('link_zalo', db_1.sql.VarChar(255), link_zalo || null)
             .execute('sp_CapNhatAboutUs');
         cacheService_1.default.del('about_us');
+        (0, realtimeService_1.emitCmsUpdate)('about');
         return res.status(200).json({ success: true, message: 'Cập nhật thông tin About Us thành công!', data: { link_map } });
     }
     catch (error) {
@@ -587,6 +595,7 @@ const themBanner = async (req, res) => {
             .input('trang_thai', db_1.sql.Bit, trang_thai === undefined || trang_thai === true || trang_thai == 1 ? 1 : 0)
             .execute('sp_ThemBanner');
         cacheService_1.default.delPrefix('banner_');
+        (0, realtimeService_1.emitCmsUpdate)('banner');
         return res.status(201).json({ success: true, message: 'Thêm banner thành công!', data: result.recordset ? result.recordset[0] : null });
     }
     catch (error) {
@@ -635,6 +644,7 @@ const suaBanner = async (req, res) => {
             .input('trang_thai', db_1.sql.Bit, trang_thai === undefined || trang_thai === true || trang_thai == 1 ? 1 : 0)
             .execute('sp_SuaBanner');
         cacheService_1.default.delPrefix('banner_');
+        (0, realtimeService_1.emitCmsUpdate)('banner');
         return res.status(200).json({ success: true, message: 'Cập nhật banner thành công!' });
     }
     catch (error) {
@@ -664,6 +674,7 @@ const xoaBanner = async (req, res) => {
         // 3. Xóa bản ghi trong CSDL bằng Stored Procedure
         await pool.request().input('id', db_1.sql.Int, id).execute('sp_XoaBanner');
         cacheService_1.default.delPrefix('banner_');
+        (0, realtimeService_1.emitCmsUpdate)('banner');
         return res.status(200).json({ success: true, message: 'Xóa banner thành công!' });
     }
     catch (error) {
@@ -785,6 +796,7 @@ const themGoiDichVu = async (req, res) => {
             .input('trang_thai', db_1.sql.Bit, payload.trang_thai)
             .execute('dbo.sp_ThemGoiDichVu');
         cacheService_1.default.delPrefix('goi_dich_vu_');
+        (0, realtimeService_1.emitCmsUpdate)('package');
         return res.status(201).json({ success: true, message: 'Thêm gói dịch vụ thành công!', data: result.recordset?.[0] || null });
     }
     catch (error) {
@@ -825,6 +837,7 @@ const capNhatGoiDichVu = async (req, res) => {
             .input('trang_thai', db_1.sql.Bit, payload.trang_thai)
             .execute('dbo.sp_SuaGoiDichVu');
         cacheService_1.default.delPrefix('goi_dich_vu_');
+        (0, realtimeService_1.emitCmsUpdate)('package');
         return res.status(200).json({ success: true, message: 'Cập nhật gói dịch vụ thành công!', data: result.recordset?.[0] || null });
     }
     catch (error) {
@@ -848,6 +861,7 @@ const xoaGoiDichVu = async (req, res) => {
             .input('id', db_1.sql.Int, id)
             .execute('dbo.sp_XoaGoiDichVu');
         cacheService_1.default.delPrefix('goi_dich_vu_');
+        (0, realtimeService_1.emitCmsUpdate)('package');
         return res.status(200).json({
             success: true,
             message: 'Đã ngừng gói dịch vụ; dữ liệu gói và lịch sử liên quan được giữ lại.',
@@ -864,3 +878,122 @@ const xoaGoiDichVu = async (req, res) => {
     }
 };
 exports.xoaGoiDichVu = xoaGoiDichVu;
+// =====================================================================
+// 7. NHÓM CÂU HỎI THƯỜNG GẶP (FAQ)
+// =====================================================================
+const layDanhSachCauHoi = async (_req, res) => {
+    try {
+        const cached = cacheService_1.default.get('faq_client');
+        if (cached) {
+            return res.status(200).json({ success: true, data: cached });
+        }
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('chi_hien_thi', db_1.sql.Bit, 1)
+            .execute('dbo.sp_LayDanhSachCauHoiThuongGap');
+        const data = result.recordset || [];
+        cacheService_1.default.set('faq_client', data, 300);
+        return res.status(200).json({ success: true, data });
+    }
+    catch (error) {
+        console.error('Lỗi sp_LayDanhSachCauHoiThuongGap:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.layDanhSachCauHoi = layDanhSachCauHoi;
+const layDanhSachCauHoiAdmin = async (_req, res) => {
+    try {
+        const cached = cacheService_1.default.get('faq_admin');
+        if (cached) {
+            return res.status(200).json({ success: true, data: cached });
+        }
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('chi_hien_thi', db_1.sql.Bit, 0)
+            .execute('dbo.sp_LayDanhSachCauHoiThuongGap');
+        const data = result.recordset || [];
+        cacheService_1.default.set('faq_admin', data, 300);
+        return res.status(200).json({ success: true, data });
+    }
+    catch (error) {
+        console.error('Lỗi sp_LayDanhSachCauHoiThuongGap (Admin):', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.layDanhSachCauHoiAdmin = layDanhSachCauHoiAdmin;
+const themCauHoi = async (req, res) => {
+    try {
+        const { nhan, cau_hoi, cau_tra_loi, thu_tu, trang_thai, tieu_bieu } = req.body;
+        if (!cau_hoi || !cau_tra_loi) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ câu hỏi và câu trả lời!' });
+        }
+        const isStatusActive = trang_thai == 1 || trang_thai === true || trang_thai === undefined;
+        const isFeatured = tieu_bieu == 1 || tieu_bieu === true;
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('nhan', db_1.sql.NVarChar(50), String(nhan || 'Chung'))
+            .input('cau_hoi', db_1.sql.NVarChar(500), String(cau_hoi))
+            .input('cau_tra_loi', db_1.sql.NVarChar(db_1.sql.MAX), String(cau_tra_loi))
+            .input('thu_tu', db_1.sql.Int, Number(thu_tu || 1))
+            .input('trang_thai', db_1.sql.Bit, isStatusActive ? 1 : 0)
+            .input('tieu_bieu', db_1.sql.Bit, isFeatured ? 1 : 0)
+            .execute('dbo.sp_ThemCauHoiThuongGap');
+        cacheService_1.default.delPrefix('faq_');
+        (0, realtimeService_1.emitCmsUpdate)('faq');
+        return res.status(201).json({ success: true, message: 'Thêm câu hỏi thành công!', data: result.recordset?.[0] || null });
+    }
+    catch (error) {
+        console.error('Lỗi sp_ThemCauHoiThuongGap:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.themCauHoi = themCauHoi;
+const suaCauHoi = async (req, res) => {
+    try {
+        const id = parseInt(String(req.params.id), 10);
+        const { nhan, cau_hoi, cau_tra_loi, thu_tu, trang_thai, tieu_bieu } = req.body;
+        if (isNaN(id) || !cau_hoi || !cau_tra_loi) {
+            return res.status(400).json({ success: false, message: 'Dữ liệu cập nhật câu hỏi không hợp lệ!' });
+        }
+        const isStatusActive = trang_thai == 1 || trang_thai === true;
+        const isFeatured = tieu_bieu == 1 || tieu_bieu === true;
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('id', db_1.sql.Int, id)
+            .input('nhan', db_1.sql.NVarChar(50), String(nhan || 'Chung'))
+            .input('cau_hoi', db_1.sql.NVarChar(500), String(cau_hoi))
+            .input('cau_tra_loi', db_1.sql.NVarChar(db_1.sql.MAX), String(cau_tra_loi))
+            .input('thu_tu', db_1.sql.Int, Number(thu_tu || 1))
+            .input('trang_thai', db_1.sql.Bit, isStatusActive ? 1 : 0)
+            .input('tieu_bieu', db_1.sql.Bit, isFeatured ? 1 : 0)
+            .execute('dbo.sp_SuaCauHoiThuongGap');
+        cacheService_1.default.delPrefix('faq_');
+        (0, realtimeService_1.emitCmsUpdate)('faq');
+        return res.status(200).json({ success: true, message: 'Cập nhật câu hỏi thành công!', data: result.recordset?.[0] || null });
+    }
+    catch (error) {
+        console.error('Lỗi sp_SuaCauHoiThuongGap:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.suaCauHoi = suaCauHoi;
+const xoaCauHoi = async (req, res) => {
+    try {
+        const id = parseInt(String(req.params.id), 10);
+        if (isNaN(id)) {
+            return res.status(400).json({ success: false, message: 'ID câu hỏi không hợp lệ!' });
+        }
+        const pool = await db_1.poolPromise;
+        await pool.request()
+            .input('id', db_1.sql.Int, id)
+            .execute('dbo.sp_XoaCauHoiThuongGap');
+        cacheService_1.default.delPrefix('faq_');
+        (0, realtimeService_1.emitCmsUpdate)('faq');
+        return res.status(200).json({ success: true, message: 'Xóa câu hỏi thành công!' });
+    }
+    catch (error) {
+        console.error('Lỗi sp_XoaCauHoiThuongGap:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.xoaCauHoi = xoaCauHoi;

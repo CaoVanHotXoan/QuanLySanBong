@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { Phone, Mail, MapPin, ShieldCheck, ArrowRight, MessageCircle, Globe } from 'lucide-react';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useInViewport, useRealtimeCms } from '@/hooks/useRealtimeAndLazy';
 import { contentService, AboutUsData } from '@/services/contentService';
 
 // Logo hình con chim (Đại học Lạc Hồng) đồng bộ toàn bộ trang web
@@ -28,6 +29,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/a
 
 export default function Footer() {
   const { isDarkMode } = useAppTheme(true);
+  const { ref: footerRef, hasEntered: footerInView } = useInViewport<HTMLElement>('200px');
   const [aboutData, setAboutData] = useState<AboutUsData | null>(null);
   const [loaiSanList, setLoaiSanList] = useState<any[]>([]);
   const [topTinhList, setTopTinhList] = useState<any[]>([]);
@@ -37,32 +39,31 @@ export default function Footer() {
     tong_doi_tac: 4
   });
 
-  useEffect(() => {
-    let isMounted = true;
-
-    // Gọi Stored Procedure tổng hợp sp_LayDuLieuFooter qua API
+  const loadFooterData = useCallback(() => {
     fetch(`${API_BASE_URL}/co-so/footer`)
       .then((r) => r.json())
       .then((res) => {
-        if (!isMounted || !res?.success || !res.data) return;
+        if (!res?.success || !res.data) return;
         if (res.data.about) setAboutData(res.data.about);
         if (Array.isArray(res.data.loai_san)) setLoaiSanList(res.data.loai_san);
         if (Array.isArray(res.data.top_tinh_thanh)) setTopTinhList(res.data.top_tinh_thanh);
         if (res.data.thong_ke) setThongKe(res.data.thong_ke);
       })
       .catch(() => {
-        // Fallback nếu backend chưa phản hồi kịp
         contentService.getAboutUs()
           .then((r) => {
-            if (isMounted && r?.success && r.data) setAboutData(r.data);
+            if (r?.success && r.data) setAboutData(r.data);
           })
           .catch(() => {});
       });
-
-    return () => {
-      isMounted = false;
-    };
   }, []);
+
+  useEffect(() => {
+    if (!footerInView) return;
+    loadFooterData();
+  }, [footerInView, loadFooterData]);
+
+  useRealtimeCms(['about', 'facility', 'court'], loadFooterData, footerInView);
 
   const gioiThieu = aboutData?.gioi_thieu_ngan
     ? aboutData.gioi_thieu_ngan
@@ -75,6 +76,7 @@ export default function Footer() {
 
   return (
     <footer
+      ref={footerRef}
       id="chinh-sach-lien-he"
       className={`relative overflow-hidden border-t pt-12 pb-8 transition-colors duration-300 ${
         isDarkMode
@@ -172,25 +174,6 @@ export default function Footer() {
                   {email}
                 </span>
               </a>
-
-              <div
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border ${
-                  isDarkMode
-                    ? 'bg-slate-900/75 border-slate-800/90'
-                    : 'bg-white border-slate-200 shadow-xs'
-                }`}
-              >
-                <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
-                  isDarkMode ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                }`}>
-                  <MapPin className="w-3.5 h-3.5" />
-                </div>
-                <span className={`text-xs leading-snug line-clamp-2 ${
-                  isDarkMode ? 'text-slate-300' : 'text-slate-700'
-                }`}>
-                  {diaChi}
-                </span>
-              </div>
             </div>
 
             {/* Kênh truyền thông (chỉ hiển thị các kênh thực tế dự án hỗ trợ) */}
@@ -234,7 +217,7 @@ export default function Footer() {
               <li>
                 <Link href="/ban-do" className="inline-flex items-center gap-2 hover:text-emerald-400 transition-colors">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span>Bản đồ sân toàn quốc</span>
+                  <span>Sân gần bạn</span>
                 </Link>
               </li>
               <li>

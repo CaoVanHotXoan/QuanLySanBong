@@ -69,7 +69,7 @@ exports.layDanhSachDichVu = layDanhSachDichVu;
  */
 const themDichVu = async (req, res) => {
     try {
-        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh, ma_chu_san } = req.body;
+        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh, ma_chu_san, ma_co_so } = req.body;
         if (!ten_dich_vu || !don_gia || !don_vi_tinh) {
             return res.status(400).json({
                 success: false,
@@ -94,6 +94,9 @@ const themDichVu = async (req, res) => {
             .input('hinh_anh', db_1.sql.NVarChar(500), hinh_anh || null);
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             reqDb.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
         }
         const result = await reqDb.execute('sp_ThemDichVuMoi');
         cacheService_1.default.delPrefix('danh_sach_dich_vu');
@@ -126,7 +129,7 @@ exports.themDichVu = themDichVu;
 const suaDichVu = async (req, res) => {
     try {
         const id = String(req.params.id);
-        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh } = req.body;
+        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh, ma_co_so } = req.body;
         const pool = await db_1.poolPromise;
         // Nếu cập nhật ảnh mới khác ảnh cũ thì dọn dẹp ảnh cũ trên Cloudinary
         if (hinh_anh) {
@@ -144,14 +147,17 @@ const suaDichVu = async (req, res) => {
                 console.warn('Lỗi xử lý ảnh Cloudinary khi sửa dịch vụ:', imgErr);
             }
         }
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('id', db_1.sql.Int, parseInt(id, 10))
             .input('ten_dich_vu', db_1.sql.NVarChar(100), ten_dich_vu)
             .input('don_gia', db_1.sql.Decimal(10, 2), parseFloat(don_gia))
             .input('don_vi_tinh', db_1.sql.NVarChar(20), don_vi_tinh)
             .input('ton_kho', db_1.sql.Int, parseInt(ton_kho, 10))
-            .input('hinh_anh', db_1.sql.NVarChar(500), hinh_anh || null)
-            .execute('sp_SuaDichVu');
+            .input('hinh_anh', db_1.sql.NVarChar(500), hinh_anh || null);
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
+        }
+        const result = await reqDb.execute('sp_SuaDichVu');
         cacheService_1.default.delPrefix('danh_sach_dich_vu');
         // Bắn Socket.IO Real-time tới toàn bộ máy khách (Trang chủ Khách hàng, POS, Dashboard)
         const io = req.app.get('io');
@@ -286,7 +292,7 @@ exports.themDichVuVaoDon = themDichVuVaoDon;
  */
 const nhapKhoDichVu = async (req, res) => {
     try {
-        const { ma_dich_vu, so_luong_nhap, gia_nhap, ma_chu_san } = req.body;
+        const { ma_dich_vu, so_luong_nhap, gia_nhap, ma_chu_san, ma_co_so } = req.body;
         if (!ma_dich_vu || !so_luong_nhap || !gia_nhap) {
             return res.status(400).json({
                 success: false,
@@ -300,6 +306,9 @@ const nhapKhoDichVu = async (req, res) => {
             .input('gia_nhap', db_1.sql.Decimal(10, 2), parseFloat(gia_nhap));
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             reqDb.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
         }
         const result = await reqDb.execute('sp_NhapKhoDichVu');
         const inventoryResult = result.recordset[0];
@@ -332,11 +341,14 @@ exports.nhapKhoDichVu = nhapKhoDichVu;
  */
 const layDanhSachPhieuNhapKho = async (req, res) => {
     try {
-        const { ma_chu_san } = req.query;
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await db_1.poolPromise;
         const request = pool.request();
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             request.input('ma_chu_san', db_1.sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', db_1.sql.Int, Number(ma_co_so));
         }
         const result = await request.execute('sp_LayDanhSachPhieuNhapKho');
         return res.status(200).json({

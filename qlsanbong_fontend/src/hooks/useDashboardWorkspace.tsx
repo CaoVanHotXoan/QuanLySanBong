@@ -3,7 +3,7 @@ import { useRouter } from 'next/router';
 import { io, Socket } from 'socket.io-client';
 import { useAppTheme } from './useAppTheme';
 import { AuthUser } from '../pages/Login/login';
-import { contentService, BannerItem, LienHePayload, LoaiTinTuc, TinTucItem, AboutUsData, VoucherAdminItem } from '../services/contentService';
+import { contentService, BannerItem, LienHePayload, LoaiTinTuc, TinTucItem, AboutUsData, VoucherAdminItem, CauHoiItem } from '../services/contentService';
 import {
   TabType, ConciergeRequest, AdminFacilityLocation, FacilityFilterDropdownOption,
   FacilityFilterDropdownProps, FacilityFilterDropdown, AdminFacilityForm, TIME_OPTIONS_24H,
@@ -375,6 +375,9 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
   const [lienHeList, setLienHeList] = useState<LienHePayload[]>([]);
   const [loaiTinList, setLoaiTinList] = useState<LoaiTinTuc[]>([]);
   const [newsList, setNewsList] = useState<TinTucItem[]>([]);
+  const [faqList, setFaqList] = useState<CauHoiItem[]>([]);
+  const [boundarySyncStatus, setBoundarySyncStatus] = useState<any>(null);
+  const [isSyncingBoundaries, setIsSyncingBoundaries] = useState<boolean>(false);
   const [aboutUsData, setAboutUsData] = useState<AboutUsData>({
     ten_trung_tam: 'Trung Tâm Thể Thao Sport247',
     hotline: '0816344504',
@@ -397,6 +400,11 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     isOpen: false,
     mode: 'ADD',
     data: { trang_thai: 1 }
+  });
+  const [faqModal, setFaqModal] = useState<{ isOpen: boolean; mode: 'ADD' | 'EDIT'; data: Partial<CauHoiItem> }>({
+    isOpen: false,
+    mode: 'ADD',
+    data: { nhan: 'Đặt sân', thu_tu: 1, trang_thai: 1 }
   });
   const [newsModal, setNewsModal] = useState<{ isOpen: boolean; mode: 'ADD' | 'EDIT'; data: Partial<TinTucItem> }>({
     isOpen: false,
@@ -1020,11 +1028,11 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
         // 4: Danh mục dịch vụ
         isChuSanEmpty
           ? emptySuccess
-          : fetch(`${API_BASE}/dich-vu${chuSanOnlySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          : fetch(`${API_BASE}/dich-vu${ownerQuerySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 5: Phiếu nhập kho
         isChuSanEmpty
           ? emptySuccess
-          : fetch(`${API_BASE}/dich-vu/phieu-nhap${chuSanOnlySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          : fetch(`${API_BASE}/dich-vu/phieu-nhap${ownerQuerySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 6: Giao dịch thanh toán
         isChuSanEmpty
           ? emptySuccess
@@ -1032,7 +1040,7 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
         // 7: Lịch sử hoàn tiền
         isChuSanEmpty
           ? emptySuccess
-          : fetch(`${API_BASE}/thanh-toan/hoan-tien${ownerQuerySuffix}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          : fetch(`${API_BASE}/thanh-toan/hoan-tien${ownerQuerySuffix}`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 8: Khung giờ (danh mục dùng chung)
         fetch(`${API_BASE}/dat-san/khung-gio/all`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 9: Người dùng (Users - tách rõ portal Admin vs Chủ Sân)
@@ -1045,13 +1053,13 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
         // 10: Vai trò (Roles)
         fetch(`${API_BASE}/auth/vai-tro`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 11: Banners quảng cáo
-        fetch(`${API_BASE}/banner/admin`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE}/banner/admin`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 12: Liên hệ khách hàng
-        fetch(`${API_BASE}/lien-he`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE}/lien-he`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 13: Loại tin tức
         fetch(`${API_BASE}/tin-tuc/loai-tin/admin`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 14: Danh sách tin tức
-        fetch(`${API_BASE}/tin-tuc/admin`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE}/tin-tuc/admin`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 15: Cấu hình hệ thống Bật/Tắt
         fetch(`${API_BASE}/auth/cau-hinh`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         // 16: Nội dung About Us
@@ -1092,6 +1100,14 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
         // 23: Yêu cầu đặt hộ từ Bản Đồ (Admin)
         portalMode === 'ADMIN'
           ? fetch(`${API_BASE}/co-so/yeu-cau-dat-ho`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          : Promise.resolve(null),
+        // 24: Câu hỏi thường gặp (FAQ - Admin)
+        portalMode === 'ADMIN'
+          ? contentService.getCauHoiAdmin().catch(() => null)
+          : Promise.resolve(null),
+        // 25: Trạng thái đồng bộ địa giới hành chính 34 tỉnh & phường/xã (Admin)
+        portalMode === 'ADMIN'
+          ? fetch(`${API_BASE}/co-so/admin/dong-bo-dia-gioi/trang-thai`, { headers: getAuthHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
           : Promise.resolve(null),
       ]);
 
@@ -1234,6 +1250,14 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
       const res23: any = results[23];
       if (res23 && res23.status === 'fulfilled' && res23.value?.success && Array.isArray(res23.value.data)) {
         setAdminYeuCauDatHo(res23.value.data);
+      }
+      const res24: any = results[24];
+      if (res24 && res24.status === 'fulfilled' && res24.value?.success && Array.isArray(res24.value.data)) {
+        setFaqList(res24.value.data);
+      }
+      const res25: any = results[25];
+      if (res25 && res25.status === 'fulfilled' && res25.value?.success && res25.value.data) {
+        setBoundarySyncStatus(res25.value.data);
       }
 
       // Đồng bộ tài khoản ngân hàng và đối soát Chủ Sân
@@ -1668,6 +1692,37 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     mode: 'ADD',
     data: { ma_san: 1, ma_nguoi_dung: 1, ngay_da: new Date().toISOString().split('T')[0], gio_bat_dau: '17:00', gio_ket_thuc: '18:30', tien_san: 350000, tong_tien: 350000, trang_thai: 'DA_CHOT', phuong_thuc: 'TIEN_MAT', loai_thanh_toan: 'TRA_HET', so_tien: 350000, trang_thai_gd: 'THANH_CONG', thu_ho_web: false }
   });
+  const [modalLockedTimeSlots, setModalLockedTimeSlots] = useState<any[]>([]);
+  const [modalCoSoList, setModalCoSoList] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!bookingModal.isOpen) return;
+    const modalDate = bookingModal.data?.ngay_da
+      ? String(bookingModal.data.ngay_da).substring(0, 10)
+      : new Date().toISOString().substring(0, 10);
+
+    fetch(`${API_BASE}/dat-san/khoa-khung-gio?ngay_khoa=${encodeURIComponent(modalDate)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data)) {
+          setModalLockedTimeSlots(res.data);
+        } else {
+          setModalLockedTimeSlots([]);
+        }
+      })
+      .catch(() => setModalLockedTimeSlots([]));
+
+    if (ownerCoSoList.length === 0 && modalCoSoList.length === 0) {
+      fetch(`${API_BASE}/co-so`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res) => {
+          if (res?.success && Array.isArray(res.data)) {
+            setModalCoSoList(res.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [bookingModal.isOpen, bookingModal.data?.ngay_da, ownerCoSoList.length, modalCoSoList.length]);
   const [refundModal, setRefundModal] = useState<{ isOpen: boolean; mode: 'ADD' | 'EDIT'; data: Partial<LichSuHoanTien> }>({ isOpen: false, mode: 'ADD', data: { ty_le_hoan: 100, ly_do_huy: 'Báo hủy trước 24h' } });
   const [khungGioModal, setKhungGioModal] = useState<{ isOpen: boolean; mode: 'ADD' | 'EDIT'; data: Partial<KhungGio> }>({
     isOpen: false,
@@ -2663,9 +2718,6 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
 
       setPendingCourtImageFile(null);
 
-      const finalAmenities = courtAmenitiesList.map((s) => s.trim()).filter(Boolean);
-      const tienIchPayload = finalAmenities.length > 0 ? JSON.stringify(finalAmenities) : null;
-
       if (courtModal.mode === 'ADD') {
         const res = await fetch(`${API_BASE}/dat-san/san-bong`, {
           method: 'POST',
@@ -2676,7 +2728,6 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
             don_gia_phut: Number((don_gia_phut as any) !== '' && don_gia_phut !== undefined ? don_gia_phut : 5000),
             hinh_anh: finalImageUrl,
             trang_thai: trang_thai || 'SAN_SANG',
-            tien_ich: tienIchPayload,
             ...(portalMode === 'CHU_SAN' && selectedOwnerCoSoId ? { ma_co_so: selectedOwnerCoSoId } : {})
           })
         });
@@ -2701,7 +2752,6 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
             don_gia_phut: Number((don_gia_phut as any) !== '' && don_gia_phut !== undefined ? don_gia_phut : 5000),
             hinh_anh: finalImageUrl,
             trang_thai: trang_thai || 'SAN_SANG',
-            tien_ich: tienIchPayload,
             ...(portalMode === 'CHU_SAN' && selectedOwnerCoSoId ? { ma_co_so: selectedOwnerCoSoId } : {})
           })
         });
@@ -2968,6 +3018,7 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     const activeOwnerId = portalMode === 'CHU_SAN'
       ? (ownerCoSoList.find((c: any) => c.id === selectedOwnerCoSoId)?.ma_chu_san || currentAdminUser?.id || null)
       : null;
+    const activeFacilityId = portalMode === 'CHU_SAN' && selectedOwnerCoSoId ? selectedOwnerCoSoId : null;
 
     try {
       if (serviceModal.mode === 'ADD') {
@@ -2980,7 +3031,8 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
             don_vi_tinh: finalDonViTinh,
             ton_kho: 0,
             hinh_anh: hinh_anh?.trim() || null,
-            ma_chu_san: activeOwnerId
+            ma_chu_san: activeOwnerId,
+            ma_co_so: activeFacilityId
           })
         });
         const data = await res.json();
@@ -3009,7 +3061,8 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
                   ma_dich_vu: Number(newId),
                   so_luong_nhap: Number(so_luong_nhap),
                   gia_nhap: Number(gia_nhap || 10000),
-                  ma_chu_san: activeOwnerId
+                  ma_chu_san: activeOwnerId,
+                  ma_co_so: activeFacilityId
                 })
               });
             } catch (errNhap) {
@@ -3035,7 +3088,8 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
             don_gia: Number(don_gia),
             don_vi_tinh: finalDonViTinh,
             ton_kho: Number(serviceModal.data.ton_kho || 0),
-            hinh_anh: hinh_anh?.trim() || null
+            hinh_anh: hinh_anh?.trim() || null,
+            ...(activeFacilityId ? { ma_co_so: activeFacilityId } : {})
           })
         });
         const data = await res.json();
@@ -3130,7 +3184,8 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
             ma_dich_vu: Number(ma_dich_vu || 1),
             so_luong_nhap: Number(so_luong_nhap || 50),
             gia_nhap: Number(gia_nhap || 12000),
-            ma_chu_san: activeOwnerId
+            ma_chu_san: activeOwnerId,
+            ma_co_so: portalMode === 'CHU_SAN' && selectedOwnerCoSoId ? selectedOwnerCoSoId : null
           })
         });
         const data = await res.json();
@@ -3679,6 +3734,144 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     }
   };
 
+  // 11b. Quản lý Câu Hỏi Thường Gặp (Cau_Hoi_Thuong_Gap)
+  const handleSyncBoundariesNow = async () => {
+    if (isSyncingBoundaries) return;
+    setIsSyncingBoundaries(true);
+    try {
+      const resp = await fetch(`${API_BASE}/co-so/admin/dong-bo-dia-gioi/chay-ngay`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      const res = await resp.json();
+      if (res?.success) {
+        if (res.data) setBoundarySyncStatus(res.data);
+        setToastMessage({ type: 'success', message: res.message || '✅ Đồng bộ địa giới 34 tỉnh/thành & phường/xã thành công!' });
+        loadAllDataFromBackend(false);
+      } else {
+        setToastMessage({ type: 'error', message: res?.message || 'Không thể đồng bộ địa giới từ API mở' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err?.message || 'Lỗi kết nối đồng bộ địa giới' });
+    } finally {
+      setIsSyncingBoundaries(false);
+    }
+  };
+
+  const handleUpdateBoundarySyncConfig = async (tuDong: boolean, chuKyNgay: number) => {
+    try {
+      const resp = await fetch(`${API_BASE}/co-so/admin/dong-bo-dia-gioi/cau-hinh`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ tu_dong: tuDong, chu_ky_ngay: chuKyNgay }),
+      });
+      const res = await resp.json();
+      if (res?.success) {
+        if (res.data) setBoundarySyncStatus(res.data);
+        setToastMessage({ type: 'success', message: res.message || 'Đã cập nhật cấu hình đồng bộ định kỳ!' });
+      }
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err?.message || 'Lỗi cập nhật cấu hình đồng bộ' });
+    }
+  };
+
+  const handleSaveFaq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const data = faqModal.data;
+      if (!data.cau_hoi?.trim() || !data.cau_tra_loi?.trim()) {
+        setToastMessage({ type: 'error', message: 'Vui lòng nhập đầy đủ câu hỏi và câu trả lời!' });
+        return;
+      }
+      const isStatusActive = (data.trang_thai as any) == 1 || (data.trang_thai as any) === true || data.trang_thai === undefined;
+      const isFeatured = (data.tieu_bieu as any) == 1 || (data.tieu_bieu as any) === true;
+      const payload = {
+        nhan: (data.nhan || 'Chung').trim(),
+        cau_hoi: data.cau_hoi.trim(),
+        cau_tra_loi: data.cau_tra_loi.trim(),
+        thu_tu: Number(data.thu_tu || 1),
+        trang_thai: isStatusActive ? 1 : 0,
+        tieu_bieu: isFeatured ? 1 : 0
+      };
+      if (faqModal.mode === 'ADD') {
+        const res = await contentService.createCauHoi(payload);
+        if (res.success) {
+          setToastMessage({ type: 'success', message: '🎉 Thêm câu hỏi mới thành công!' });
+        }
+      } else if (data.id) {
+        const res = await contentService.updateCauHoi(data.id, payload);
+        if (res.success) {
+          setToastMessage({ type: 'success', message: '✅ Cập nhật câu hỏi thành công!' });
+        }
+      }
+      loadAllDataFromBackend(false);
+      setFaqModal({ isOpen: false, mode: 'ADD', data: { nhan: 'Đặt sân', thu_tu: 1, trang_thai: 1 } });
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message || 'Lỗi lưu câu hỏi' });
+    }
+  };
+
+  const handleToggleFaqStatus = async (item: CauHoiItem) => {
+    try {
+      const isCurrentlyActive = (item.trang_thai as any) == 1 || (item.trang_thai as any) === true;
+      const newStatus = isCurrentlyActive ? 0 : 1;
+      setFaqList((prev) => prev.map((f) => f.id === item.id ? { ...f, trang_thai: newStatus } : f));
+      await contentService.updateCauHoi(item.id, {
+        nhan: item.nhan,
+        cau_hoi: item.cau_hoi,
+        cau_tra_loi: item.cau_tra_loi,
+        thu_tu: item.thu_tu,
+        trang_thai: newStatus,
+        tieu_bieu: ((item.tieu_bieu as any) == 1 || (item.tieu_bieu as any) === true) ? 1 : 0
+      });
+      setToastMessage({ type: 'success', message: `Đã ${newStatus === 1 ? 'hiển thị' : 'tạm ẩn'} câu hỏi #${item.id}!` });
+      loadAllDataFromBackend(false);
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message || 'Lỗi cập nhật trạng thái câu hỏi' });
+      loadAllDataFromBackend(false);
+    }
+  };
+
+  const handleToggleFaqFeatured = async (item: CauHoiItem) => {
+    try {
+      const isCurrentlyFeatured = (item.tieu_bieu as any) == 1 || (item.tieu_bieu as any) === true;
+      const newFeatured = isCurrentlyFeatured ? 0 : 1;
+      setFaqList((prev) => prev.map((f) => f.id === item.id ? { ...f, tieu_bieu: newFeatured } : f));
+      await contentService.updateCauHoi(item.id, {
+        nhan: item.nhan,
+        cau_hoi: item.cau_hoi,
+        cau_tra_loi: item.cau_tra_loi,
+        thu_tu: item.thu_tu,
+        trang_thai: ((item.trang_thai as any) == 1 || (item.trang_thai as any) === true) ? 1 : 0,
+        tieu_bieu: newFeatured
+      });
+      setToastMessage({ type: 'success', message: `Đã ${newFeatured === 1 ? 'đặt làm câu hỏi Tiêu biểu' : 'chuyển về câu hỏi Thường (chỉ hiện khi tìm)'}!` });
+      loadAllDataFromBackend(false);
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err.message || 'Lỗi cập nhật câu hỏi tiêu biểu' });
+      loadAllDataFromBackend(false);
+    }
+  };
+
+  const handleDeleteFaq = (id: number, title?: string) => {
+    openDeleteConfirm(
+      'Xác Nhận Xóa Câu Hỏi',
+      `Bạn có chắc chắn muốn xóa câu hỏi [${title || `#${id}`}] không? Hành động này không thể hoàn tác.`,
+      `Câu hỏi "${title || `#${id}`}"`,
+      async () => {
+        setFaqList((prev) => prev.filter((item) => item.id !== id));
+        try {
+          await contentService.deleteCauHoi(id);
+          setToastMessage({ type: 'success', message: '🗑️ Đã xóa câu hỏi thành công!' });
+          loadAllDataFromBackend(false);
+        } catch (err: any) {
+          setToastMessage({ type: 'error', message: err.message || 'Lỗi xóa câu hỏi' });
+          loadAllDataFromBackend(false);
+        }
+      }
+    );
+  };
+
   // 11. Quản lý Loại Tin Tức (Loai_Tin_Tuc)
   const handleSaveLoaiTin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -3890,6 +4083,37 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
   };
 
   // Helper kiểm tra trạng thái khung giờ trong Modal Đặt Sân & Thanh Toán
+  const getCourtOperatingHours = (courtIds: number[]) => {
+    const allFacilities = ownerCoSoList.length > 0 ? ownerCoSoList : modalCoSoList;
+    const selectedCourts = courtList.filter((c) => courtIds.includes(Number(c.id)));
+    const hourPairs: Array<{ open: string; close: string }> = [];
+
+    selectedCourts.forEach((c: any) => {
+      const fac = allFacilities.find((cs: any) => Number(cs.id) === Number(c.ma_co_so));
+      const open = fac?.gio_mo_cua || c?.gio_mo_cua;
+      const close = fac?.gio_dong_cua || c?.gio_dong_cua;
+      if (open || close) {
+        hourPairs.push({ open: open || '05:00', close: close || '23:00' });
+      }
+    });
+
+    if (hourPairs.length === 0) {
+      return { openMin: 5 * 60, closeMin: 23 * 60, openStr: '05:00', closeStr: '23:00' };
+    }
+
+    const openMins = hourPairs.map((p) => timeToMinutes(p.open));
+    const closeMins = hourPairs.map((p) => {
+      const m = timeToMinutes(p.close);
+      const o = timeToMinutes(p.open);
+      return m <= o ? 24 * 60 : m;
+    });
+
+    const openMin = Math.max(...openMins);
+    const closeMin = Math.min(...closeMins);
+    const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    return { openMin, closeMin, openStr: fmt(openMin), closeStr: fmt(closeMin) };
+  };
+
   const getBookingModalSlotStatus = (
     timeStr: string,
     isEndTime: boolean = false,
@@ -3920,6 +4144,11 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     const curStartMin = timeToMinutes(curStartTime);
     const tMin = timeToMinutes(timeStr);
 
+    const { openMin, closeMin } = getCourtOperatingHours(selectedSanIds);
+    const isOutOfHours = isEndTime
+      ? (tMin <= openMin || tMin > closeMin)
+      : (tMin < openMin || tMin + 60 > closeMin);
+
     // 1. Kiểm tra xem thời gian này đã qua trong quá khứ chưa
     const isPastDate = selectedDateStr < todayStr;
     const isTodayPastTime = (selectedDateStr === todayStr && tMin < currentMinutes);
@@ -3931,10 +4160,63 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
         disabled: true,
         isHidden: true, // Ẩn đi vì <= giờ bắt đầu
         isPast: false,
+        isLockedByOwner: false,
         label: `${timeStr} (<= giờ bắt đầu)`,
         isBooked: false,
         isHolding: false,
         isOccupied: false
+      };
+    }
+
+    // Kiểm tra xem đây có phải là giờ cũ của chính đơn đặt này đang được sửa không
+    const savedTime = isEndTime
+      ? (bookingModal.data.gio_ket_thuc || '').substring(0, 5)
+      : (bookingModal.data.gio_bat_dau || '').substring(0, 5);
+    const isCurrentBookingSavedSlot = (bookingModal.mode === 'EDIT' && savedTime === timeStr);
+
+    // Ngoài giờ mở/đóng cửa của cơ sở -> ẩn đi (trừ khi đang giữ giờ cũ lúc sửa)
+    if (isOutOfHours && !isCurrentBookingSavedSlot) {
+      return {
+        disabled: true,
+        isHidden: true,
+        isPast: false,
+        isLockedByOwner: false,
+        label: `${timeStr} (Ngoài giờ cơ sở)`,
+        isBooked: false,
+        isHolding: false,
+        isOccupied: false
+      };
+    }
+
+    // Kiểm tra sân có đang bị khóa/bảo trì hoặc chủ sân khóa khung giờ này không
+    const isCourtDisabled = selectedSanIds.some((sId) => {
+      const c = courtList.find((x) => Number(x.id) === Number(sId));
+      return Boolean(c && c.trang_thai && c.trang_thai !== 'SAN_SANG');
+    });
+
+    const lockedMatch = modalLockedTimeSlots.find((k: any) => {
+      if (!selectedSanIds.includes(Number(k.ma_san))) return false;
+      const kDate = k.ngay_khoa ? String(k.ngay_khoa).substring(0, 10) : null;
+      if (kDate && kDate !== selectedDateStr) return false;
+      const kStart = timeToMinutes(k.gio_bat_dau);
+      const kEnd = timeToMinutes(k.gio_ket_thuc);
+      if (!isEndTime) {
+        return tMin >= kStart && tMin < kEnd;
+      }
+      return (tMin > kStart && tMin <= kEnd) || (curStartMin < kStart && tMin > kStart);
+    });
+
+    if (isCourtDisabled || lockedMatch) {
+      const lockReason = lockedMatch?.ly_do ? ` - ${lockedMatch.ly_do}` : '';
+      return {
+        disabled: true,
+        isHidden: false,
+        isPast: false,
+        isLockedByOwner: true,
+        label: `${timeStr} (🔒 Đã khóa${lockReason})`,
+        isBooked: false,
+        isHolding: false,
+        isOccupied: true
       };
     }
 
@@ -3973,18 +4255,13 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
 
     const isOccupied = isBooked || isHolding;
 
-    // Kiểm tra xem đây có phải là giờ cũ của chính đơn đặt này đang được sửa không
-    const savedTime = isEndTime
-      ? (bookingModal.data.gio_ket_thuc || '').substring(0, 5)
-      : (bookingModal.data.gio_bat_dau || '').substring(0, 5);
-    const isCurrentBookingSavedSlot = (bookingModal.mode === 'EDIT' && savedTime === timeStr);
-
     // Thời gian nào qua rồi thì ẩn đi (trừ khi đang sửa chính đơn đó với giờ cũ)
     if (isPast && !isCurrentBookingSavedSlot) {
       return {
         disabled: true,
         isHidden: true, // Ẩn đi
         isPast: true,
+        isLockedByOwner: false,
         label: `${timeStr} (Đã qua giờ)`,
         isBooked: false,
         isHolding: false,
@@ -3998,6 +4275,7 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
         disabled: true,
         isHidden: false,
         isPast: false,
+        isLockedByOwner: false,
         label: isHolding
           ? `${timeStr} (🟠 Đang có người chọn)`
           : `${timeStr} (🟠 Đã có người đặt${bookedCustomerName ? ` - ${bookedCustomerName}` : ''})`,
@@ -4011,6 +4289,7 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
       disabled: false,
       isHidden: false,
       isPast: false,
+      isLockedByOwner: false,
       label: `${timeStr} (🟢 Trống)`,
       isBooked: false,
       isHolding: false,
@@ -4087,13 +4366,41 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
   };
 
   // Helper tính lại tiền và đồng bộ danh sách sân đã chọn trong bookingModal
+  const findValidEndForStart = (
+    startStr: string,
+    preferredDurationMin: number,
+    targetSanId?: number,
+    targetDateStr?: string
+  ): string => {
+    const startMin = timeToMinutes(startStr);
+    const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const candidates = Array.from(new Set([preferredDurationMin > 0 ? preferredDurationMin : 90, 60, 90, 120]));
+    for (const dur of candidates) {
+      const endMin = startMin + dur;
+      if (endMin > 24 * 60) continue;
+      const endStr = fmt(endMin);
+      const st = getBookingModalSlotStatus(endStr, true, targetSanId, targetDateStr);
+      if (!st.disabled) return endStr;
+    }
+    return fmt(Math.min(24 * 60, startMin + (preferredDurationMin > 0 ? preferredDurationMin : 60)));
+  };
+
   const recalculateBookingWithCourts = (newCourtIds: number[], overrideData?: any, updatedChiTiet?: any[]) => {
     const curData = overrideData ? { ...bookingModal.data, ...overrideData } : bookingModal.data;
     const ids = newCourtIds.length > 0 ? newCourtIds : [courtList[0]?.id || 1];
-    const curStart = (curData.gio_bat_dau || '17:00').substring(0, 5);
-    const curEnd = (curData.gio_ket_thuc || '18:30').substring(0, 5);
+    let curStart = (curData.gio_bat_dau || '17:00').substring(0, 5);
+    let curEnd = (curData.gio_ket_thuc || '18:30').substring(0, 5);
     const curDate = curData.ngay_da ? String(curData.ngay_da).substring(0, 10) : (selectedDate ? String(selectedDate).substring(0, 10) : new Date().toISOString().substring(0, 10));
     const modeGio = curData.che_do_gio || 'CHUNG';
+
+    // Nếu người dùng đổi giờ bắt đầu mà chưa chỉ định giờ kết thúc mới -> giữ nguyên thời lượng nếu hợp lệ, hoặc chọn thời lượng hợp lệ đầu tiên
+    if (overrideData?.gio_bat_dau && !overrideData?.gio_ket_thuc) {
+      const prevStartMin = timeToMinutes((bookingModal.data.gio_bat_dau || '17:00').substring(0, 5));
+      const prevEndMin = timeToMinutes((bookingModal.data.gio_ket_thuc || '18:30').substring(0, 5));
+      const prevDur = prevEndMin > prevStartMin ? prevEndMin - prevStartMin : 90;
+      curEnd = findValidEndForStart(curStart, prevDur, undefined, curDate);
+      curData.gio_ket_thuc = curEnd;
+    }
 
     // Xây dựng hoặc duy trì chi_tiet_san cho từng sân
     const prevDetails: any[] = updatedChiTiet || curData.chi_tiet_san || [];
@@ -4161,13 +4468,19 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
         gio_ket_thuc: curData.gio_ket_thuc || '18:30'
       };
       if (cId === courtId) {
-        const nextStart = field === 'gio_bat_dau' ? value : existing.gio_bat_dau;
-        const nextEnd = field === 'gio_ket_thuc' ? value : existing.gio_ket_thuc;
         const nextDate = field === 'ngay_da' ? value : existing.ngay_da;
+        const nextStart = field === 'gio_bat_dau' ? value : existing.gio_bat_dau;
+        let nextEnd = field === 'gio_ket_thuc' ? value : existing.gio_ket_thuc;
+        if (field === 'gio_bat_dau') {
+          const prevDur = Math.max(60, timeToMinutes(existing.gio_ket_thuc) - timeToMinutes(existing.gio_bat_dau));
+          nextEnd = findValidEndForStart(nextStart, prevDur, cId, nextDate);
+        }
         const nextPrice = calculateBookingPitchPrice(cId, nextStart, nextEnd);
         return {
           ...existing,
-          [field]: value,
+          ngay_da: nextDate,
+          gio_bat_dau: nextStart,
+          gio_ket_thuc: nextEnd,
           tien_san: nextPrice
         };
       }
@@ -6351,6 +6664,8 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     setLienHeList,
     loaiTinList,
     setLoaiTinList,
+    faqList,
+    setFaqList,
     newsList,
     setNewsList,
     aboutUsData,
@@ -6361,6 +6676,8 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     setBannerModal,
     loaiTinModal,
     setLoaiTinModal,
+    faqModal,
+    setFaqModal,
     newsModal,
     setNewsModal,
     lienHeDetailModal,
@@ -6535,12 +6852,22 @@ export function useDashboardWorkspace(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN')
     handleSaveLoaiTin,
     handleToggleLoaiTinStatus,
     handleDeleteLoaiTin,
+    handleSaveFaq,
+    handleToggleFaqStatus,
+    handleToggleFaqFeatured,
+    handleDeleteFaq,
+    boundarySyncStatus,
+    isSyncingBoundaries,
+    handleSyncBoundariesNow,
+    handleUpdateBoundarySyncConfig,
     handleSaveTinTuc,
     handleToggleTinTucStatus,
     handleDeleteTinTuc,
     handleSaveAboutUs,
     timeToMinutes,
     getBookingModalSlotStatus,
+    getCourtOperatingHours,
+    modalLockedTimeSlots,
     calculateBookingPitchPrice,
     calculateVoucherDiscount,
     updateBookingModalTotals,

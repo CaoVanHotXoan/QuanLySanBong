@@ -220,6 +220,123 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                       apiBase={API_BASE}
                       onChange={(lat, lng) => setCoSoEditForm((prev: any) => ({ ...prev, vi_do: lat, kinh_do: lng }))}
                     />
+                    {/* Tiện ích cơ sở */}
+                    <div className={`md:col-span-2 p-4 rounded-2xl border space-y-3 ${isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+                      {(() => {
+                        const parseFacilityAmenities = (raw: unknown): string[] => {
+                          if (!raw) return [];
+                          if (Array.isArray(raw)) return raw.map((x) => String(x));
+                          const str = String(raw).trim();
+                          if (!str) return [];
+                          if (str.startsWith('[') && str.endsWith(']')) {
+                            try {
+                              const arr = JSON.parse(str);
+                              if (Array.isArray(arr)) return arr.map((x) => String(x));
+                            } catch {}
+                          }
+                          if (str.includes('\n')) return str.split('\n').map((s) => s.trim().replace(/^[-*•]\s*/, '')).filter(Boolean);
+                          if (str.includes(';')) return str.split(';').map((s) => s.trim()).filter(Boolean);
+                          if (str.includes(',')) return str.split(',').map((s) => s.trim()).filter(Boolean);
+                          return [str];
+                        };
+                        const amenities = parseFacilityAmenities(coSoEditForm.tien_ich);
+                        const commitAmenities = (nextList: string[]) => {
+                          setCoSoEditForm((prev: any) => ({
+                            ...prev,
+                            tien_ich: nextList.length > 0 ? JSON.stringify(nextList) : ''
+                          }));
+                        };
+                        const quickSuggestions = [
+                          'Bãi đỗ xe ô tô & xe máy rộng rãi',
+                          'Wifi tốc độ cao miễn phí',
+                          'Căn tin & Nước uống giải khát',
+                          'Hệ thống đèn LED chuẩn thi đấu',
+                          'Phòng thay đồ & Tắm nóng lạnh',
+                          'Cho thuê bóng, giày, áo tập'
+                        ];
+                        return (
+                          <>
+                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                              <div>
+                                <label className="font-black text-xs uppercase text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  Tiện ích cơ sở ({amenities.filter((s) => s.trim()).length} mục)
+                                </label>
+                                <p className={`text-[11px] mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  Hiển thị cho khách hàng khi xem chi tiết cơ sở và đặt sân
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => commitAmenities([...amenities, ''])}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0"
+                              >
+                                <Plus className="w-3.5 h-3.5" /> Thêm tiện ích
+                              </button>
+                            </div>
+
+                            {amenities.length === 0 ? (
+                              <div className={`py-5 px-4 text-center rounded-xl border border-dashed ${isDarkMode ? 'border-slate-800 text-slate-400' : 'border-slate-300 text-slate-500'}`}>
+                                <p className="text-xs">Chưa có tiện ích nào cho cơ sở này.</p>
+                              </div>
+                            ) : (
+                              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                                {amenities.map((item, idx) => (
+                                  <div key={idx} className="flex items-center gap-2">
+                                    <span className="w-6 text-center text-[11px] font-bold text-slate-400 shrink-0">#{idx + 1}</span>
+                                    <input
+                                      type="text"
+                                      value={item}
+                                      onChange={(e) => {
+                                        const next = [...amenities];
+                                        next[idx] = e.target.value;
+                                        commitAmenities(next);
+                                      }}
+                                      placeholder={`Tiện ích #${idx + 1} (VD: Bãi đỗ xe rộng, Wifi miễn phí...)`}
+                                      className={`flex-1 px-3 py-2 rounded-xl border outline-none text-xs ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => commitAmenities(amenities.filter((_, i) => i !== idx))}
+                                      className="p-2 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition-colors"
+                                      title="Xóa tiện ích này"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+                              <p className={`text-[11px] font-bold mb-1.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>⚡ Gợi ý thêm nhanh:</p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {quickSuggestions.map((suggest) => {
+                                  const exists = amenities.some((a) => a.trim().toLowerCase() === suggest.toLowerCase());
+                                  return (
+                                    <button
+                                      key={suggest}
+                                      type="button"
+                                      disabled={exists}
+                                      onClick={() => commitAmenities([...amenities.filter((a) => a.trim() !== ''), suggest])}
+                                      className={`text-[11px] px-2.5 py-1 rounded-lg border transition-all ${
+                                        exists
+                                          ? 'opacity-40 cursor-not-allowed border-slate-300 dark:border-slate-700'
+                                          : isDarkMode
+                                            ? 'border-slate-700 hover:border-emerald-500/60 text-slate-300 hover:text-emerald-400 bg-slate-900/60 cursor-pointer'
+                                            : 'border-slate-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-700 bg-white cursor-pointer'
+                                      }`}
+                                    >
+                                      + {suggest}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
                     <div className="md:col-span-2">
                       <label className="block font-bold mb-1">Mô tả giới thiệu</label>
                       <textarea rows={3} value={coSoEditForm.mo_ta || ''} onChange={(e) => setCoSoEditForm({ ...coSoEditForm, mo_ta: e.target.value })} className={`w-full px-3 py-2 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />

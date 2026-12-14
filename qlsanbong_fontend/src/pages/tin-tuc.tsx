@@ -22,6 +22,7 @@ import {
 import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useRealtimeCms } from '@/hooks/useRealtimeAndLazy';
 import { contentService, TinTucItem, LoaiTinTuc } from '@/services/contentService';
 import SoccerLoader from '@/components/SoccerLoader';
 import { getOptimizedImageUrl } from '@/utils/imageHelper';
@@ -59,6 +60,14 @@ export default function TinTucPage() {
       setArticle(null);
     }
   }, [id]);
+
+  useRealtimeCms(['news'], () => {
+    if (id) {
+      fetchArticleDetail(id as string);
+    } else {
+      fetchListData();
+    }
+  }, true);
 
   const fetchListData = async () => {
     setIsListLoading(true);

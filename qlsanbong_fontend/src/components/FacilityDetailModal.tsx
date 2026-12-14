@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import io from "socket.io-client";
 import {
   X,
   Star,
@@ -26,6 +27,7 @@ interface ReviewItem {
   ma_co_so: number;
   ma_nguoi_dung: number;
   binh_luan_cha_id: number | null;
+  ma_don_dat?: number | null;
   so_sao: number | null;
   noi_dung: string;
   media_urls?: string | null;
@@ -67,6 +69,7 @@ interface FacilityDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   coSoId: number | null;
+  reviewDonId?: number | null;
   isDarkMode?: boolean;
 }
 
@@ -79,6 +82,7 @@ interface ReviewUser {
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:5000";
 
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback;
@@ -150,6 +154,7 @@ export default function FacilityDetailModal({
   isOpen,
   onClose,
   coSoId,
+  reviewDonId = null,
   isDarkMode = true,
 }: FacilityDetailModalProps) {
   const [loading, setLoading] = useState<boolean>(true);
@@ -159,6 +164,7 @@ export default function FacilityDetailModal({
 
   // Ref container để giữ nguyên vị trí cuộn màn hình khi thêm / trả lời / xóa / sửa bình luận
   const modalScrollRef = useRef<HTMLDivElement>(null);
+  const reviewFormRef = useRef<HTMLDivElement>(null);
 
   // Current logged in user
   const [currentUser, setCurrentUser] = useState<ReviewUser | null>(null);
@@ -278,6 +284,48 @@ export default function FacilityDetailModal({
       void Promise.resolve().then(() => fetchFacilityReviews(coSoId));
     }
   }, [isOpen, coSoId]);
+
+  // Lắng nghe cập nhật đánh giá / trả lời real-time cho cơ sở đang mở
+  useEffect(() => {
+    if (!isOpen || !coSoId) return;
+    const socket = io(SOCKET_URL);
+    const handleReviewUpdated = (payload?: { ma_co_so?: number | null }) => {
+      if (payload?.ma_co_so && Number(payload.ma_co_so) !== Number(coSoId)) return;
+      const savedScroll = modalScrollRef.current?.scrollTop;
+      void fetchFacilityReviews(coSoId, true).then(() => {
+        if (modalScrollRef.current && savedScroll !== undefined) {
+          modalScrollRef.current.scrollTop = savedScroll;
+        }
+      });
+    };
+    socket.on("facility_review_updated", handleReviewUpdated);
+    return () => {
+      socket.off("facility_review_updated", handleReviewUpdated);
+      socket.disconnect();
+    };
+  }, [isOpen, coSoId]);
+
+  const existingOrderReview =
+    reviewDonId && reviews.length > 0
+      ? reviews.find(
+          (r) => r.binh_luan_cha_id === null && Number(r.ma_don_dat) === Number(reviewDonId)
+        ) || null
+      : null;
+
+  useEffect(() => {
+    if (!isOpen || loading || !reviewDonId) return;
+    if (existingOrderReview) {
+      setRatingInput(existingOrderReview.so_sao || 5);
+      setCommentInput(existingOrderReview.noi_dung || "");
+    } else {
+      setRatingInput(5);
+      setCommentInput("");
+    }
+    const timer = setTimeout(() => {
+      reviewFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [isOpen, loading, reviewDonId, existingOrderReview?.id]);
 
   if (!isOpen || !coSoId) return null;
 
@@ -410,12 +458,46 @@ export default function FacilityDetailModal({
       return;
     }
 
+    if (!existingOrderReview && (!reviewDonId || reviewDonId <= 0)) {
+      setFeedbackMsg({
+        type: "error",
+        text: "Vui lòng bấm nút Đánh giá từ đơn đặt sân trong Lịch sử đặt sân.",
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setFeedbackMsg({ type: "", text: "" });
     const savedScroll = modalScrollRef.current?.scrollTop;
 
     try {
       const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
+
+      if (existingOrderReview) {
+        const res = await fetch(`${API_BASE_URL}/reviews/co-so/${existingOrderReview.id}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            so_sao: ratingInput,
+            noi_dung: commentInput.trim(),
+          }),
+        });
+        const json = await res.json();
+        if (json.success) {
+          setFeedbackMsg({ type: "success", text: "✅ Đã cập nhật đánh giá của bạn!" });
+          await fetchFacilityReviews(coSoId, true);
+          if (modalScrollRef.current && savedScroll !== undefined) {
+            modalScrollRef.current.scrollTop = savedScroll;
+          }
+        } else {
+          setFeedbackMsg({ type: "error", text: json.message || "Cập nhật đánh giá thất bại!" });
+        }
+        return;
+      }
+
       const uploadedMedia: ReviewMediaItem[] = [];
 
       if (pendingMedia.length > 0) {
@@ -449,6 +531,7 @@ export default function FacilityDetailModal({
         },
         body: JSON.stringify({
           ma_co_so: coSoId,
+          ma_don_dat: reviewDonId,
           so_sao: ratingInput,
           noi_dung: commentInput.trim(),
           media_urls: uploadedMedia,
@@ -1381,18 +1464,42 @@ export default function FacilityDetailModal({
                 </div>
 
                 {/* FORM GỬI ĐÁNH GIÁ & BÌNH LUẬN */}
-                <div className={`p-4 rounded-2xl border space-y-2.5 ${
-                  isDarkMode
-                    ? "bg-slate-950/80 border-slate-800"
-                    : "bg-white border-slate-200 shadow-sm"
-                }`}>
-                  <div className="flex items-center justify-between">
+                <div
+                  ref={reviewFormRef}
+                  className={`p-4 rounded-2xl border space-y-2.5 ${
+                    isDarkMode
+                      ? "bg-slate-950/80 border-slate-800"
+                      : "bg-white border-slate-200 shadow-sm"
+                  }`}
+                >
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <h4 className={`text-xs font-black flex items-center gap-1.5 ${
                       isDarkMode ? "text-white" : "text-slate-900"
                     }`}>
                       <MessageSquare className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>Viết Đánh Giá Của Bạn</span>
+                      <span>
+                        {existingOrderReview
+                          ? "Chỉnh Sửa Đánh Giá Của Bạn"
+                          : reviewDonId
+                            ? "Viết Đánh Giá Của Bạn"
+                            : "Đánh Giá Cơ Sở"}
+                      </span>
                     </h4>
+                    {reviewDonId && (
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        existingOrderReview
+                          ? isDarkMode
+                            ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                            : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                          : isDarkMode
+                            ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                            : "bg-amber-50 border-amber-200 text-amber-700"
+                      }`}>
+                        {existingOrderReview
+                          ? `Đơn #${reviewDonId} • Đã đánh giá (có thể sửa)`
+                          : `Đơn #${reviewDonId} • Đánh giá 1 lần`}
+                      </span>
+                    )}
                   </div>
 
                   {feedbackMsg.text && (
@@ -1412,6 +1519,7 @@ export default function FacilityDetailModal({
                   )}
 
                   {currentUser ? (
+                    reviewDonId ? (
                     <form onSubmit={handleSubmitReview} className="space-y-2.5">
                       {/* CHỌN SỐ SAO */}
                       <div className="flex items-center gap-2.5 flex-wrap">
@@ -1502,25 +1610,31 @@ export default function FacilityDetailModal({
                       />
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={isSubmitting || pendingMedia.length >= 4}
-                            onClick={() => mediaInputRef.current?.click()}
-                            className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 ${
-                              isDarkMode
-                                ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-emerald-500"
-                                : "bg-slate-50 border-slate-300 text-slate-700 hover:border-emerald-500"
-                            }`}
-                          >
-                            <ImageIcon className="w-3.5 h-3.5 text-emerald-500" />
-                            <Video className="w-3.5 h-3.5 text-sky-500" />
-                            <span>Thêm ảnh / video</span>
-                          </button>
-                          <span className="text-[10px] text-slate-400">
-                            Tối đa 3 ảnh (≤5MB) &amp; 1 video (≤20MB)
+                        {!existingOrderReview ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isSubmitting || pendingMedia.length >= 4}
+                              onClick={() => mediaInputRef.current?.click()}
+                              className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 ${
+                                isDarkMode
+                                  ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-emerald-500"
+                                  : "bg-slate-50 border-slate-300 text-slate-700 hover:border-emerald-500"
+                              }`}
+                            >
+                              <ImageIcon className="w-3.5 h-3.5 text-emerald-500" />
+                              <Video className="w-3.5 h-3.5 text-sky-500" />
+                              <span>Thêm ảnh / video</span>
+                            </button>
+                            <span className="text-[10px] text-slate-400">
+                              Tối đa 3 ảnh (≤5MB) &amp; 1 video (≤20MB)
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            Mỗi đơn đặt sân chỉ đánh giá 1 lần. Bạn có thể chỉnh sửa sao &amp; nội dung tại đây.
                           </span>
-                        </div>
+                        )}
                         <button
                           type="submit"
                           disabled={isSubmitting}
@@ -1528,13 +1642,39 @@ export default function FacilityDetailModal({
                         >
                           {isSubmitting ? (
                             <div className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                          ) : existingOrderReview ? (
+                            <Edit2 className="w-3.5 h-3.5" />
                           ) : (
                             <Send className="w-3.5 h-3.5" />
                           )}
-                          <span>{isUploadingMedia ? "Đang tải ảnh/video..." : "Gửi Đánh Giá"}</span>
+                          <span>
+                            {isUploadingMedia
+                              ? "Đang tải ảnh/video..."
+                              : existingOrderReview
+                                ? "Lưu Sửa Đánh Giá"
+                                : "Gửi Đánh Giá"}
+                          </span>
                         </button>
                       </div>
                     </form>
+                    ) : (
+                      <div className={`p-3 rounded-xl border text-center space-y-2 ${
+                        isDarkMode
+                          ? "bg-slate-900 border-slate-800 text-slate-300"
+                          : "bg-slate-50 border-slate-200 text-slate-600"
+                      }`}>
+                        <p className="text-xs leading-relaxed">
+                          Mỗi đơn đặt sân chỉ được đánh giá <strong>1 lần</strong> (có thể chỉnh sửa lại). Để gửi đánh giá mới, vui lòng vào <strong>Lịch sử đặt sân</strong> và nhấn nút <strong>Đánh giá</strong> ở đơn tương ứng.
+                        </p>
+                        <a
+                          href="/history"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-extrabold text-xs shadow-sm transition-all"
+                        >
+                          <Star className="w-3.5 h-3.5 fill-slate-950" />
+                          <span>Đi tới Lịch sử đặt sân</span>
+                        </a>
+                      </div>
+                    )
                   ) : (
                     <div className={`p-3 rounded-xl border text-center space-y-1.5 ${
                       isDarkMode

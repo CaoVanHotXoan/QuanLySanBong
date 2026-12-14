@@ -15,6 +15,12 @@
 
 import { Response } from 'express';
 import { sql, poolPromise } from '../config/db';
+import {
+    getBoundarySyncStatus,
+    updateBoundarySyncConfig,
+    syncAdminBoundariesFromOpenApi
+} from '../services/adminBoundarySyncService';
+import { emitCmsUpdate } from '../services/realtimeService';
 import payOS from '../config/payos';
 import { AuthRequest } from '../types';
 import { hashPassword } from '../services/authService';
@@ -691,7 +697,7 @@ export const themCoSo = async (req: AuthRequest, res: Response) => {
         if (hinh_anh) request.input('hinh_anh', sql.NVarChar(500), hinh_anh);
         if (gio_mo_cua) request.input('gio_mo_cua', sql.VarChar(5), gio_mo_cua);
         if (gio_dong_cua) request.input('gio_dong_cua', sql.VarChar(5), gio_dong_cua);
-        if (tien_ich) request.input('tien_ich', sql.NVarChar(sql.MAX), typeof tien_ich === 'string' ? tien_ich : JSON.stringify(tien_ich));
+        if (tien_ich !== undefined) request.input('tien_ich', sql.NVarChar(sql.MAX), tien_ich ? (typeof tien_ich === 'string' ? tien_ich.trim() || null : JSON.stringify(tien_ich)) : null);
         if (mo_ta) request.input('mo_ta', sql.NVarChar(sql.MAX), mo_ta);
         if (ma_chu_san !== undefined) request.input('ma_chu_san', sql.Int, ownerId);
         if (loai_san_chinh !== undefined) request.input('loai_san_chinh', sql.NVarChar(100), String(loai_san_chinh || 'Bóng Đá').trim());
@@ -699,6 +705,7 @@ export const themCoSo = async (req: AuthRequest, res: Response) => {
 
         const result = await request.execute('sp_ThemCoSo');
         const created = result.recordset?.[0];
+        emitCmsUpdate('facility');
 
         return res.status(201).json({
             success: true,
@@ -767,7 +774,7 @@ export const suaCoSo = async (req: AuthRequest, res: Response) => {
         if (hinh_anh) request.input('hinh_anh', sql.NVarChar(500), hinh_anh);
         if (gio_mo_cua) request.input('gio_mo_cua', sql.VarChar(5), gio_mo_cua);
         if (gio_dong_cua) request.input('gio_dong_cua', sql.VarChar(5), gio_dong_cua);
-        if (tien_ich) request.input('tien_ich', sql.NVarChar(sql.MAX), typeof tien_ich === 'string' ? tien_ich : JSON.stringify(tien_ich));
+        if (tien_ich !== undefined) request.input('tien_ich', sql.NVarChar(sql.MAX), tien_ich ? (typeof tien_ich === 'string' ? tien_ich.trim() || null : JSON.stringify(tien_ich)) : null);
         if (mo_ta) request.input('mo_ta', sql.NVarChar(sql.MAX), mo_ta);
         if (ma_chu_san !== undefined) request.input('ma_chu_san', sql.Int, ownerId);
         if (loai_san_chinh !== undefined) request.input('loai_san_chinh', sql.NVarChar(100), String(loai_san_chinh || 'Bóng Đá').trim());
@@ -775,6 +782,7 @@ export const suaCoSo = async (req: AuthRequest, res: Response) => {
         if (trang_thai !== undefined) request.input('trang_thai', sql.Bit, parseBoolean(trang_thai));
 
         const result = await request.execute('sp_SuaCoSo');
+        emitCmsUpdate('facility');
         const io = req.app.get('io');
         if (io) {
             io.emit('data_updated');
@@ -805,6 +813,7 @@ export const xoaCoSo = async (req: AuthRequest, res: Response) => {
         const result = await pool.request()
             .input('id', sql.Int, Number(id))
             .execute('sp_XoaCoSo');
+        emitCmsUpdate('facility');
 
         return res.status(200).json({
             success: true,
@@ -1363,6 +1372,59 @@ export const layDuLieuBanDoTongHop = async (req: AuthRequest, res: Response) => 
     } catch (error: any) {
         console.error('Lỗi layDuLieuBanDoTongHop:', error.message);
         return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+/**
+ * 19b. Lấy danh sách Phường/Xã theo Tỉnh/Thành phố
+ * GET /api/co-so/ban-do/phuong-xa?tinh_thanh=...
+ */
+export const layPhuongXaTheoTinh = async (req: AuthRequest, res: Response) => {
+    try {
+        const tinhThanh = String(req.query.tinh_thanh || '').trim();
+        if (!tinhThanh) {
+            return res.status(200).json({ success: true, data: [] });
+        }
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('tinh_thanh', sql.NVarChar(100), tinhThanh)
+            .execute('dbo.sp_LayPhuongXaTheoTinh');
+        return res.status(200).json({ success: true, data: result.recordset || [] });
+    } catch (error: any) {
+        console.error('Lỗi layPhuongXaTheoTinh:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
+export const layTrangThaiDongBoDiaGioi = async (_req: AuthRequest, res: Response) => {
+    try {
+        const data = await getBoundarySyncStatus();
+        return res.status(200).json({ success: true, data });
+    } catch (error: any) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const capNhatCauHinhDongBoDiaGioi = async (req: AuthRequest, res: Response) => {
+    try {
+        const { tu_dong, chu_ky_ngay } = req.body;
+        const data = await updateBoundarySyncConfig(Boolean(tu_dong), Number(chu_ky_ngay || 7));
+        return res.status(200).json({ success: true, message: 'Đã cập nhật cấu hình đồng bộ định kỳ!', data });
+    } catch (error: any) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const dongBoDiaGioiNgay = async (_req: AuthRequest, res: Response) => {
+    try {
+        const data = await syncAdminBoundariesFromOpenApi('ADMIN_MANUAL');
+        return res.status(200).json({
+            success: true,
+            message: 'Đồng bộ địa giới 34 tỉnh/thành & phường/xã từ API mở thành công!',
+            data
+        });
+    } catch (error: any) {
+        return res.status(500).json({ success: false, message: error.message });
     }
 };
 

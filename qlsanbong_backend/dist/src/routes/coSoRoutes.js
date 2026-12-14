@@ -81,6 +81,11 @@ router.delete('/admin/co-so/:id', authMiddleware_1.verifyToken, (0, authMiddlewa
 router.get('/chu-san/khach-hang', coSoController.layKhachHangTheoChuSan);
 // Thống kê bản đồ 3 miền - 34 tỉnh/thành - môn thể thao
 router.get('/ban-do/thong-ke', coSoController.layDuLieuBanDoTongHop);
+router.get('/ban-do/phuong-xa', coSoController.layPhuongXaTheoTinh);
+// Đồng bộ định kỳ địa giới hành chính (Admin)
+router.get('/admin/dong-bo-dia-gioi/trang-thai', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layTrangThaiDongBoDiaGioi);
+router.put('/admin/dong-bo-dia-gioi/cau-hinh', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.capNhatCauHinhDongBoDiaGioi);
+router.post('/admin/dong-bo-dia-gioi/chay-ngay', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.dongBoDiaGioiNgay);
 // Kiểm tra quyền truy cập Màn hình quầy POS theo gói Cơ sở
 router.get('/kiem-tra-pos', coSoController.kiemTraQuyenPOS);
 // Thanh toán / Gia hạn Gói phần mềm (Cách 1 PayOS QR & Cách 3 Ví Thu Hộ)

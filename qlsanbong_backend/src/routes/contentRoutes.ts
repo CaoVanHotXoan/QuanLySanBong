@@ -50,4 +50,11 @@ router.post('/goi-dich-vu', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'
 router.put('/goi-dich-vu/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.capNhatGoiDichVu);
 router.delete('/goi-dich-vu/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.xoaGoiDichVu);
 
+// --- CÂU HỎI THƯỜNG GẶP (FAQ) ---
+router.get('/cau-hoi', contentController.layDanhSachCauHoi);
+router.get('/cau-hoi/admin', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachCauHoiAdmin);
+router.post('/cau-hoi', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.themCauHoi);
+router.put('/cau-hoi/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaCauHoi);
+router.delete('/cau-hoi/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaCauHoi);
+
 export default router;

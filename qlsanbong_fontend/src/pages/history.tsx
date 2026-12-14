@@ -5,6 +5,7 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { io, Socket } from 'socket.io-client';
+import { downloadOrderInvoicePdf } from '@/utils/exportInvoicePdf';
 import {
   History as HistoryIcon,
   Calendar,
@@ -47,7 +48,8 @@ import {
   Ban,
   Menu,
   Building2,
-  MapPin
+  MapPin,
+  Star
 } from 'lucide-react';
 
 // 1. Định nghĩa Interface đơn đặt sân lấy từ CSDL SQL Server
@@ -92,6 +94,10 @@ export interface IDonDatSan {
   chenh_lech_doi_san?: number;
   ngay_doi_san?: string;
   ly_do_doi_san?: string;
+  da_danh_gia?: number | boolean;
+  danh_gia_id?: number | null;
+  danh_gia_so_sao?: number | null;
+  danh_gia_noi_dung?: string | null;
   chi_tiet_dich_vu?: Array<{
     ma_dich_vu: number;
     ten_dich_vu: string;
@@ -2609,7 +2615,7 @@ export default function History() {
                                     ? 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700 hover:border-emerald-500/50 hover:text-emerald-400'
                                     : 'bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 border-slate-300 hover:border-emerald-500/50 hover:text-emerald-600'
                                 }`}
-                                title="Thao tác: Chi tiết, Đổi sân, Hủy"
+                                title="Thao tác: Chi tiết, Đánh giá, Đổi sân, Hủy"
                                 aria-label="Thao tác đơn đặt sân"
                               >
                                 <Menu className="w-4 h-4 stroke-[2.2]" />
@@ -2651,6 +2657,42 @@ export default function History() {
                                   <Eye className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
                                   <span className="truncate">Chi tiết</span>
                                 </button>
+
+                                {/* 1b. Nút Đánh giá / Sửa đánh giá (chỉ đơn đã qua giờ và thanh toán đủ; mỗi đơn đánh giá 1 lần, cho phép sửa) */}
+                                {!isCancelled && isPast && (isFullyPaid || tienThieu <= 0) && item.ma_co_so && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      router.push(`/dat-san?coSoId=${item.ma_co_so}&reviewDonId=${item.id}`);
+                                    }}
+                                    className={`w-full px-3 py-2 text-xs font-bold rounded-xl border transition-all flex items-center gap-2 cursor-pointer shadow-xs active:scale-95 ${
+                                      item.da_danh_gia
+                                        ? isDarkMode
+                                          ? 'bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 hover:text-white border-emerald-800/60 hover:border-emerald-500/50'
+                                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-900 border-emerald-200'
+                                        : isDarkMode
+                                        ? 'bg-amber-950/40 hover:bg-amber-900/60 text-amber-300 hover:text-white border-amber-800/60 hover:border-amber-500/50'
+                                        : 'bg-amber-50 hover:bg-amber-100 text-amber-700 hover:text-amber-900 border-amber-200'
+                                    }`}
+                                    title={
+                                      item.da_danh_gia
+                                        ? 'Đơn này đã đánh giá 1 lần. Nhấn để xem hoặc sửa đánh giá'
+                                        : 'Đánh giá cơ sở cho đơn đặt sân này'
+                                    }
+                                  >
+                                    <Star
+                                      className={`w-3.5 h-3.5 shrink-0 ${
+                                        item.da_danh_gia
+                                          ? 'text-emerald-500 fill-emerald-500'
+                                          : 'text-amber-500 fill-amber-400'
+                                      }`}
+                                    />
+                                    <span className="truncate">
+                                      {item.da_danh_gia ? 'Sửa đánh giá' : 'Đánh giá'}
+                                    </span>
+                                  </button>
+                                )}
 
                                 {/* 2. Nút Đổi sân (tối thiểu trước 30p, mỗi đơn chỉ đổi 1 lần) */}
                                 {item.da_doi_san === 1 ? (
@@ -2815,6 +2857,36 @@ export default function History() {
                           <Eye className="w-3.5 h-3.5 text-cyan-500" />
                           <span>Chi tiết</span>
                         </button>
+
+                        {!isCancelled && isPast && (isFullyPaid || tienThieu <= 0) && item.ma_co_so && (
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/dat-san?coSoId=${item.ma_co_so}&reviewDonId=${item.id}`)}
+                            className={`px-3 py-2 text-xs font-bold rounded-xl border flex items-center justify-center gap-1 transition active:scale-95 shrink-0 ${
+                              item.da_danh_gia
+                                ? isDarkMode
+                                  ? 'bg-emerald-950/30 hover:bg-emerald-900/50 text-emerald-300 border-emerald-800/50'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                                : isDarkMode
+                                ? 'bg-amber-950/30 hover:bg-amber-900/50 text-amber-300 border-amber-800/50'
+                                : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200'
+                            }`}
+                            title={
+                              item.da_danh_gia
+                                ? 'Đơn này đã đánh giá 1 lần. Nhấn để sửa đánh giá'
+                                : 'Đánh giá cơ sở cho đơn đặt sân này'
+                            }
+                          >
+                            <Star
+                              className={`w-3.5 h-3.5 ${
+                                item.da_danh_gia
+                                  ? 'text-emerald-500 fill-emerald-500'
+                                  : 'text-amber-500 fill-amber-400'
+                              }`}
+                            />
+                            <span>{item.da_danh_gia ? 'Sửa đánh giá' : 'Đánh giá'}</span>
+                          </button>
+                        )}
 
                         {/* Nút Đổi sân (mỗi đơn chỉ đổi 1 lần) */}
                         {item.da_doi_san === 1 ? (
@@ -3461,12 +3533,14 @@ export default function History() {
                           <span>Đã nhận / Đã thanh toán:</span>
                           <span className="font-mono font-bold text-emerald-500">{formatCurrency(modalDaNhan)}</span>
                         </div>
-                        <div className={`flex items-center justify-between text-xs font-bold pt-1 border-t ${isDarkMode ? 'border-slate-800/50' : 'border-slate-200'}`}>
-                          <span className={isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}>Số tiền còn thiếu:</span>
-                          <span className={`font-mono text-sm ${modalThieu > 0 ? (isDarkMode ? 'text-amber-400' : 'text-amber-600') : 'text-emerald-500'}`}>
-                            {modalThieu > 0 ? formatCurrency(modalThieu) : '0 ₫ (Đã thanh toán đủ)'}
-                          </span>
-                        </div>
+                        {modalThieu > 0 && (
+                          <div className={`flex items-center justify-between text-xs font-bold pt-1 border-t ${isDarkMode ? 'border-slate-800/50' : 'border-slate-200'}`}>
+                            <span className={isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}>Số tiền còn thiếu:</span>
+                            <span className={`font-mono text-sm ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`}>
+                              {formatCurrency(modalThieu)}
+                            </span>
+                          </div>
+                        )}
                       </>
                     );
                   })()}
@@ -3539,6 +3613,16 @@ export default function History() {
                 >
                   <XCircle className="w-3.5 h-3.5 text-rose-500" />
                   <span>Hủy sân này</span>
+                </button>
+              )}
+              {isOrderPastTime(selectedOrderForDetail) && (
+                <button
+                  type="button"
+                  onClick={() => downloadOrderInvoicePdf(selectedOrderForDetail)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 hover:from-emerald-400 hover:to-teal-400 transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-500/20 hover:scale-105"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Xuất hóa đơn</span>
                 </button>
               )}
               <button

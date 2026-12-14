@@ -68,7 +68,7 @@ export const layDanhSachDichVu = async (req: AuthRequest, res: Response) => {
  */
 export const themDichVu = async (req: AuthRequest, res: Response) => {
     try {
-        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh, ma_chu_san } = req.body;
+        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh, ma_chu_san, ma_co_so } = req.body;
 
         if (!ten_dich_vu || !don_gia || !don_vi_tinh) {
             return res.status(400).json({
@@ -95,6 +95,9 @@ export const themDichVu = async (req: AuthRequest, res: Response) => {
             .input('hinh_anh', sql.NVarChar(500), hinh_anh || null);
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             reqDb.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
         const result = await reqDb.execute('sp_ThemDichVuMoi');
 
@@ -129,7 +132,7 @@ export const themDichVu = async (req: AuthRequest, res: Response) => {
 export const suaDichVu = async (req: AuthRequest, res: Response) => {
     try {
         const id = String(req.params.id);
-        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh } = req.body;
+        let { ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh, ma_co_so } = req.body;
 
         const pool = await poolPromise;
 
@@ -151,14 +154,17 @@ export const suaDichVu = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        const result = await pool.request()
+        const reqDb = pool.request()
             .input('id', sql.Int, parseInt(id, 10))
             .input('ten_dich_vu', sql.NVarChar(100), ten_dich_vu)
             .input('don_gia', sql.Decimal(10, 2), parseFloat(don_gia))
             .input('don_vi_tinh', sql.NVarChar(20), don_vi_tinh)
             .input('ton_kho', sql.Int, parseInt(ton_kho, 10))
-            .input('hinh_anh', sql.NVarChar(500), hinh_anh || null)
-            .execute('sp_SuaDichVu');
+            .input('hinh_anh', sql.NVarChar(500), hinh_anh || null);
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', sql.Int, Number(ma_co_so));
+        }
+        const result = await reqDb.execute('sp_SuaDichVu');
 
         memoryCache.delPrefix('danh_sach_dich_vu');
 
@@ -303,7 +309,7 @@ export const themDichVuVaoDon = async (req: AuthRequest, res: Response) => {
  */
 export const nhapKhoDichVu = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_dich_vu, so_luong_nhap, gia_nhap, ma_chu_san } = req.body;
+        const { ma_dich_vu, so_luong_nhap, gia_nhap, ma_chu_san, ma_co_so } = req.body;
 
         if (!ma_dich_vu || !so_luong_nhap || !gia_nhap) {
             return res.status(400).json({
@@ -319,6 +325,9 @@ export const nhapKhoDichVu = async (req: AuthRequest, res: Response) => {
             .input('gia_nhap', sql.Decimal(10, 2), parseFloat(gia_nhap));
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             reqDb.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            reqDb.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
         const result = await reqDb.execute('sp_NhapKhoDichVu');
 
@@ -353,11 +362,14 @@ export const nhapKhoDichVu = async (req: AuthRequest, res: Response) => {
  */
 export const layDanhSachPhieuNhapKho = async (req: AuthRequest, res: Response) => {
     try {
-        const { ma_chu_san } = req.query;
+        const { ma_chu_san, ma_co_so } = req.query;
         const pool = await poolPromise;
         const request = pool.request();
         if (ma_chu_san && Number(ma_chu_san) > 0) {
             request.input('ma_chu_san', sql.Int, Number(ma_chu_san));
+        }
+        if (ma_co_so && Number(ma_co_so) > 0) {
+            request.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
         const result = await request.execute('sp_LayDanhSachPhieuNhapKho');
         return res.status(200).json({

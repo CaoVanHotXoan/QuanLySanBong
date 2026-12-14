@@ -324,7 +324,7 @@ export const xoaLoaiSan = async (req: AuthRequest, res: Response) => {
  */
 export const themSanBong = async (req: AuthRequest, res: Response) => {
     try {
-        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich, ma_co_so } = req.body;
+        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, ma_co_so } = req.body;
 
         if (!ten_san || !ten_san.trim()) {
             return res.status(400).json({
@@ -339,8 +339,7 @@ export const themSanBong = async (req: AuthRequest, res: Response) => {
             .input('ma_loai_san', sql.Int, ma_loai_san ? parseInt(String(ma_loai_san), 10) : null)
             .input('hinh_anh', sql.VarChar(255), hinh_anh || null)
             .input('don_gia_phut', sql.Decimal(10, 2), don_gia_phut ? parseFloat(String(don_gia_phut)) : 5000.00)
-            .input('trang_thai', sql.VarChar(20), trang_thai || 'SAN_SANG')
-            .input('tien_ich', sql.NVarChar(sql.MAX), tien_ich ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : String(tien_ich).trim()) : null);
+            .input('trang_thai', sql.VarChar(20), trang_thai || 'SAN_SANG');
         if (ma_co_so && Number(ma_co_so) > 0) {
             reqDb.input('ma_co_so', sql.Int, Number(ma_co_so));
         }
@@ -369,7 +368,7 @@ export const themSanBong = async (req: AuthRequest, res: Response) => {
 export const suaSanBong = async (req: AuthRequest, res: Response) => {
     try {
         const id = String(req.params.id);
-        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, tien_ich, ma_co_so } = req.body;
+        const { ten_san, ma_loai_san, hinh_anh, don_gia_phut, trang_thai, ma_co_so } = req.body;
 
         if (!ten_san || !ten_san.trim()) {
             return res.status(400).json({
@@ -385,8 +384,7 @@ export const suaSanBong = async (req: AuthRequest, res: Response) => {
             .input('ma_loai_san', sql.Int, ma_loai_san ? parseInt(String(ma_loai_san), 10) : null)
             .input('hinh_anh', sql.VarChar(255), hinh_anh !== undefined ? (hinh_anh ? hinh_anh.trim() : null) : null)
             .input('don_gia_phut', sql.Decimal(10, 2), don_gia_phut ? parseFloat(String(don_gia_phut)) : null)
-            .input('trang_thai', sql.VarChar(20), trang_thai || 'SAN_SANG')
-            .input('tien_ich', sql.NVarChar(sql.MAX), tien_ich !== undefined ? (typeof tien_ich === 'object' ? JSON.stringify(tien_ich) : (tien_ich ? String(tien_ich).trim() : null)) : null);
+            .input('trang_thai', sql.VarChar(20), trang_thai || 'SAN_SANG');
         if (ma_co_so && Number(ma_co_so) > 0) {
             reqDb.input('ma_co_so', sql.Int, Number(ma_co_so));
         }

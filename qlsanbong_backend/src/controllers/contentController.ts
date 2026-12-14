@@ -17,6 +17,7 @@ import { AuthRequest } from '../types';
 import { ensureCloudinaryUrl, deleteFromCloudinary } from '../services/uploadService';
 import { sendContactEmailToAdmin, sendContactReplyEmail } from '../services/emailService';
 import memoryCache from '../services/cacheService';
+import { emitCmsUpdate } from '../services/realtimeService';
 
 // =====================================================================
 // 1. NHÓM LOẠI TIN TỨC (DANH MỤC)
@@ -70,6 +71,7 @@ export const themLoaiTinTuc = async (req: AuthRequest, res: Response) => {
             .execute('sp_ThemLoaiTinTuc');
 
         memoryCache.delPrefix('loai_tin_');
+        emitCmsUpdate('news');
         return res.status(201).json({ success: true, message: 'Thêm loại tin tức thành công!', data: result.recordset ? result.recordset[0] : null });
     } catch (error: any) {
         console.error('Lỗi sp_ThemLoaiTinTuc:', error.message);
@@ -93,6 +95,7 @@ export const suaLoaiTinTuc = async (req: AuthRequest, res: Response) => {
             .execute('sp_SuaLoaiTinTuc');
 
         memoryCache.delPrefix('loai_tin_');
+        emitCmsUpdate('news');
         return res.status(200).json({ success: true, message: 'Cập nhật loại tin tức thành công!' });
     } catch (error: any) {
         console.error('Lỗi sp_SuaLoaiTinTuc:', error.message);
@@ -129,6 +132,7 @@ export const xoaLoaiTinTuc = async (req: AuthRequest, res: Response) => {
         // 3. Xóa cache cả loại tin và tin tức
         memoryCache.delPrefix('loai_tin_');
         memoryCache.delPrefix('tin_tuc_');
+        emitCmsUpdate('news');
         return res.status(200).json({ success: true, message: 'Xóa loại tin tức và các bài viết liên quan thành công!' });
     } catch (error: any) {
         console.error('Lỗi sp_XoaLoaiTinTuc:', error.message);
@@ -255,6 +259,7 @@ export const themTinTuc = async (req: AuthRequest, res: Response) => {
             .execute('sp_ThemTinTuc');
 
         memoryCache.delPrefix('tin_tuc_');
+        emitCmsUpdate('news');
         return res.status(201).json({ success: true, message: 'Thêm bài viết tin tức thành công!', data: result.recordset ? result.recordset[0] : null });
     } catch (error: any) {
         console.error('Lỗi sp_ThemTinTuc:', error.message);
@@ -303,6 +308,7 @@ export const suaTinTuc = async (req: AuthRequest, res: Response) => {
             .execute('sp_SuaTinTuc');
 
         memoryCache.delPrefix('tin_tuc_');
+        emitCmsUpdate('news');
         return res.status(200).json({ success: true, message: 'Cập nhật tin tức thành công!' });
     } catch (error: any) {
         console.error('Lỗi sp_SuaTinTuc:', error.message);
@@ -329,6 +335,7 @@ export const xoaTinTuc = async (req: AuthRequest, res: Response) => {
         // 3. Xóa bài viết trong CSDL qua Stored Procedure
         await pool.request().input('id', sql.Int, id).execute('sp_XoaTinTuc');
         memoryCache.delPrefix('tin_tuc_');
+        emitCmsUpdate('news');
         return res.status(200).json({ success: true, message: 'Xóa bài viết tin tức thành công!' });
     } catch (error: any) {
         console.error('Lỗi sp_XoaTinTuc:', error.message);
@@ -388,6 +395,7 @@ export const capNhatAboutUs = async (req: AuthRequest, res: Response) => {
             .execute('sp_CapNhatAboutUs');
 
         memoryCache.del('about_us');
+        emitCmsUpdate('about');
         return res.status(200).json({ success: true, message: 'Cập nhật thông tin About Us thành công!', data: { link_map } });
     } catch (error: any) {
         console.error('Lỗi sp_CapNhatAboutUs:', error.message);
@@ -613,6 +621,7 @@ export const themBanner = async (req: AuthRequest, res: Response) => {
             .execute('sp_ThemBanner');
 
         memoryCache.delPrefix('banner_');
+        emitCmsUpdate('banner');
         return res.status(201).json({ success: true, message: 'Thêm banner thành công!', data: result.recordset ? result.recordset[0] : null });
     } catch (error: any) {
         console.error('Lỗi sp_ThemBanner:', error.message);
@@ -664,6 +673,7 @@ export const suaBanner = async (req: AuthRequest, res: Response) => {
             .execute('sp_SuaBanner');
 
         memoryCache.delPrefix('banner_');
+        emitCmsUpdate('banner');
         return res.status(200).json({ success: true, message: 'Cập nhật banner thành công!' });
     } catch (error: any) {
         console.error('Lỗi sp_SuaBanner:', error.message);
@@ -695,6 +705,7 @@ export const xoaBanner = async (req: AuthRequest, res: Response) => {
         // 3. Xóa bản ghi trong CSDL bằng Stored Procedure
         await pool.request().input('id', sql.Int, id).execute('sp_XoaBanner');
         memoryCache.delPrefix('banner_');
+        emitCmsUpdate('banner');
         return res.status(200).json({ success: true, message: 'Xóa banner thành công!' });
     } catch (error: any) {
         console.error('Lỗi sp_XoaBanner:', error.message);
@@ -835,6 +846,7 @@ export const themGoiDichVu = async (req: AuthRequest, res: Response) => {
             .execute('dbo.sp_ThemGoiDichVu');
 
         memoryCache.delPrefix('goi_dich_vu_');
+        emitCmsUpdate('package');
         return res.status(201).json({ success: true, message: 'Thêm gói dịch vụ thành công!', data: result.recordset?.[0] || null });
     } catch (error: unknown) {
         const errorNumber = getGoiDichVuErrorNumber(error);
@@ -874,6 +886,7 @@ export const capNhatGoiDichVu = async (req: AuthRequest, res: Response) => {
             .execute('dbo.sp_SuaGoiDichVu');
 
         memoryCache.delPrefix('goi_dich_vu_');
+        emitCmsUpdate('package');
         return res.status(200).json({ success: true, message: 'Cập nhật gói dịch vụ thành công!', data: result.recordset?.[0] || null });
     } catch (error: unknown) {
         const errorNumber = getGoiDichVuErrorNumber(error);
@@ -897,6 +910,7 @@ export const xoaGoiDichVu = async (req: AuthRequest, res: Response) => {
             .execute('dbo.sp_XoaGoiDichVu');
 
         memoryCache.delPrefix('goi_dich_vu_');
+        emitCmsUpdate('package');
         return res.status(200).json({
             success: true,
             message: 'Đã ngừng gói dịch vụ; dữ liệu gói và lịch sử liên quan được giữ lại.',
@@ -909,5 +923,123 @@ export const xoaGoiDichVu = async (req: AuthRequest, res: Response) => {
             success: false,
             message: getGoiDichVuErrorMessage(error, 'Không thể xóa gói dịch vụ.')
         });
+    }
+};
+
+// =====================================================================
+// 7. NHÓM CÂU HỎI THƯỜNG GẶP (FAQ)
+// =====================================================================
+
+export const layDanhSachCauHoi = async (_req: Request, res: Response) => {
+    try {
+        const cached = memoryCache.get('faq_client');
+        if (cached) {
+            return res.status(200).json({ success: true, data: cached });
+        }
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('chi_hien_thi', sql.Bit, 1)
+            .execute('dbo.sp_LayDanhSachCauHoiThuongGap');
+        const data = result.recordset || [];
+        memoryCache.set('faq_client', data, 300);
+        return res.status(200).json({ success: true, data });
+    } catch (error: any) {
+        console.error('Lỗi sp_LayDanhSachCauHoiThuongGap:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const layDanhSachCauHoiAdmin = async (_req: AuthRequest, res: Response) => {
+    try {
+        const cached = memoryCache.get('faq_admin');
+        if (cached) {
+            return res.status(200).json({ success: true, data: cached });
+        }
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('chi_hien_thi', sql.Bit, 0)
+            .execute('dbo.sp_LayDanhSachCauHoiThuongGap');
+        const data = result.recordset || [];
+        memoryCache.set('faq_admin', data, 300);
+        return res.status(200).json({ success: true, data });
+    } catch (error: any) {
+        console.error('Lỗi sp_LayDanhSachCauHoiThuongGap (Admin):', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const themCauHoi = async (req: AuthRequest, res: Response) => {
+    try {
+        const { nhan, cau_hoi, cau_tra_loi, thu_tu, trang_thai, tieu_bieu } = req.body;
+        if (!cau_hoi || !cau_tra_loi) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ câu hỏi và câu trả lời!' });
+        }
+        const isStatusActive = (trang_thai as any) == 1 || (trang_thai as any) === true || trang_thai === undefined;
+        const isFeatured = (tieu_bieu as any) == 1 || (tieu_bieu as any) === true;
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('nhan', sql.NVarChar(50), String(nhan || 'Chung'))
+            .input('cau_hoi', sql.NVarChar(500), String(cau_hoi))
+            .input('cau_tra_loi', sql.NVarChar(sql.MAX), String(cau_tra_loi))
+            .input('thu_tu', sql.Int, Number(thu_tu || 1))
+            .input('trang_thai', sql.Bit, isStatusActive ? 1 : 0)
+            .input('tieu_bieu', sql.Bit, isFeatured ? 1 : 0)
+            .execute('dbo.sp_ThemCauHoiThuongGap');
+
+        memoryCache.delPrefix('faq_');
+        emitCmsUpdate('faq');
+        return res.status(201).json({ success: true, message: 'Thêm câu hỏi thành công!', data: result.recordset?.[0] || null });
+    } catch (error: any) {
+        console.error('Lỗi sp_ThemCauHoiThuongGap:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const suaCauHoi = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = parseInt(String(req.params.id), 10);
+        const { nhan, cau_hoi, cau_tra_loi, thu_tu, trang_thai, tieu_bieu } = req.body;
+        if (isNaN(id) || !cau_hoi || !cau_tra_loi) {
+            return res.status(400).json({ success: false, message: 'Dữ liệu cập nhật câu hỏi không hợp lệ!' });
+        }
+        const isStatusActive = (trang_thai as any) == 1 || (trang_thai as any) === true;
+        const isFeatured = (tieu_bieu as any) == 1 || (tieu_bieu as any) === true;
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .input('nhan', sql.NVarChar(50), String(nhan || 'Chung'))
+            .input('cau_hoi', sql.NVarChar(500), String(cau_hoi))
+            .input('cau_tra_loi', sql.NVarChar(sql.MAX), String(cau_tra_loi))
+            .input('thu_tu', sql.Int, Number(thu_tu || 1))
+            .input('trang_thai', sql.Bit, isStatusActive ? 1 : 0)
+            .input('tieu_bieu', sql.Bit, isFeatured ? 1 : 0)
+            .execute('dbo.sp_SuaCauHoiThuongGap');
+
+        memoryCache.delPrefix('faq_');
+        emitCmsUpdate('faq');
+        return res.status(200).json({ success: true, message: 'Cập nhật câu hỏi thành công!', data: result.recordset?.[0] || null });
+    } catch (error: any) {
+        console.error('Lỗi sp_SuaCauHoiThuongGap:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const xoaCauHoi = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = parseInt(String(req.params.id), 10);
+        if (isNaN(id)) {
+            return res.status(400).json({ success: false, message: 'ID câu hỏi không hợp lệ!' });
+        }
+        const pool = await poolPromise;
+        await pool.request()
+            .input('id', sql.Int, id)
+            .execute('dbo.sp_XoaCauHoiThuongGap');
+
+        memoryCache.delPrefix('faq_');
+        emitCmsUpdate('faq');
+        return res.status(200).json({ success: true, message: 'Xóa câu hỏi thành công!' });
+    } catch (error: any) {
+        console.error('Lỗi sp_XoaCauHoiThuongGap:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
     }
 };

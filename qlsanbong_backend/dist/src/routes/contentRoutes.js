@@ -79,4 +79,10 @@ router.get('/goi-dich-vu', contentController.layDanhSachGoiDichVu);
 router.post('/goi-dich-vu', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.themGoiDichVu);
 router.put('/goi-dich-vu/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.capNhatGoiDichVu);
 router.delete('/goi-dich-vu/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), contentController.xoaGoiDichVu);
+// --- CÂU HỎI THƯỜNG GẶP (FAQ) ---
+router.get('/cau-hoi', contentController.layDanhSachCauHoi);
+router.get('/cau-hoi/admin', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachCauHoiAdmin);
+router.post('/cau-hoi', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.themCauHoi);
+router.put('/cau-hoi/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaCauHoi);
+router.delete('/cau-hoi/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaCauHoi);
 exports.default = router;

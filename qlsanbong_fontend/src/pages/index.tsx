@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { io, Socket } from 'socket.io-client';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useRealtimeCms } from '@/hooks/useRealtimeAndLazy';
 import {
   Calendar,
   Clock,
@@ -561,6 +562,27 @@ export default function HomePage() {
 
   // State quản lý Mobile Hamburger Menu Drawer
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [aboutSocial, setAboutSocial] = useState<{ link_zalo?: string; link_facebook?: string; hotline?: string }>({});
+
+  const loadAboutSocial = useCallback(() => {
+    contentService.getAboutUs()
+      .then((res) => {
+        if (res?.success && res.data) {
+          setAboutSocial({
+            link_zalo: res.data.link_zalo || '',
+            link_facebook: res.data.link_facebook || '',
+            hotline: res.data.hotline || '0816344504',
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadAboutSocial();
+  }, [loadAboutSocial]);
+
+  useRealtimeCms(['about'], loadAboutSocial, true);
 
   // State Bộ lọc Đặt sân nhanh (Loại sân, Sân cụ thể, Cơ sở từ Bản đồ & Ngày đá)
   const [selectedCoSoFilter, setSelectedCoSoFilter] = useState<{ id: number; ten_co_so: string; dia_chi?: string } | null>(null);
@@ -1119,16 +1141,18 @@ export default function HomePage() {
   }, [timeSlotsList]);
 
   // 6. Tải danh sách Banner quảng cáo (sp_LayDanhSachBanner)
-  const fetchBanners = async () => {
+  const fetchBanners = useCallback(async () => {
     try {
       const res = await contentService.getBanners();
-      if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+      if (res?.success && Array.isArray(res.data)) {
         setBanners(res.data);
       }
     } catch (err: any) {
       console.warn('[Sport247 Offline Mode] Chưa thể tải danh sách banner từ máy chủ backend:', err?.message || err);
     }
-  };
+  }, []);
+
+  useRealtimeCms(['banner'], fetchBanners, true);
 
   // 6. Tải danh sách mã khuyến mãi / voucher khả dụng (sp_LayDanhSachVoucherKhaDung)
   const fetchVouchers = async () => {
@@ -3158,7 +3182,7 @@ export default function HomePage() {
         {/* TẦNG 2: THANH MENU ĐIỀU HƯỚNG CHÍNH (ẨN TRÊN MOBILE & TABLET: hidden lg:block) */}
         <div className={`hidden lg:block transition-colors duration-300 border-t ${isDarkMode ? 'bg-slate-950/70 border-slate-900' : 'bg-slate-100/80 border-slate-200'
           }`}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center justify-between overflow-x-auto">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center justify-center overflow-x-auto">
 
             {/* Danh sách liên kết Menu chính */}
             <nav className="flex items-center gap-1 sm:gap-2 shrink-0 py-1">
@@ -3183,7 +3207,7 @@ export default function HomePage() {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isDarkMode ? 'text-slate-300 hover:text-emerald-400 hover:bg-slate-900/80' : 'text-slate-700 hover:text-emerald-600 hover:bg-slate-200'
                   }`}
               >
-                🗺️ Bản Đồ
+                📍 Sân gần bạn
               </Link>
               <Link
                 href="/tin-tuc"
@@ -3214,14 +3238,6 @@ export default function HomePage() {
                 📞 Liên Hệ
               </Link>
             </nav>
-
-            {/* Thông tin hỗ trợ nhanh */}
-            <div className="hidden lg:flex items-center gap-4 text-[11px] font-semibold text-slate-400 shrink-0">
-              <span className={`flex items-center gap-1.5 ${isDarkMode ? 'text-slate-300' : 'text-slate-800 font-bold'}`}>
-                <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                Hotline Đặt Sân: <strong className="text-emerald-700 dark:text-emerald-500 font-mono text-xs">0816344504</strong>
-              </span>
-            </div>
 
           </div>
         </div>
@@ -3282,7 +3298,7 @@ export default function HomePage() {
                 : 'text-slate-800 hover:text-emerald-600 hover:bg-emerald-50 active:bg-emerald-100'
             }`}
           >
-            <span>Bản Đồ</span>
+            <span>Sân gần bạn</span>
           </Link>
           <Link
             href="/tin-tuc"
@@ -3543,34 +3559,9 @@ export default function HomePage() {
 
 
 
-          {/* NÚT MŨI TÊN CHUYỂN BANNER TRÁI / PHẢI */}
+          {/* CÁC CHẤM CHUYỂN SLIDE Ở DƯỚI CÙNG HERO SECTION */}
           {banners.length > 1 && (
             <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handlePrevBanner();
-                }}
-                className="absolute left-2 md:left-4 top-1/2 -translate-y-1/2 z-20 w-7 h-7 md:w-10 md:h-10 rounded-full bg-black/30 backdrop-blur-sm hover:bg-black/60 text-white flex items-center justify-center border border-white/20 opacity-70 group-hover:opacity-100 transition-all cursor-pointer shadow-xl hover:scale-110"
-                title="Banner trước"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 md:w-5 md:h-5 stroke-[2.5]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleNextBanner();
-                }}
-                className="absolute right-2 md:right-4 top-1/2 -translate-y-1/2 z-20 w-7 h-7 md:w-10 md:h-10 rounded-full bg-black/30 backdrop-blur-sm hover:bg-black/60 text-white flex items-center justify-center border border-white/20 opacity-70 group-hover:opacity-100 transition-all cursor-pointer shadow-xl hover:scale-110"
-                title="Banner tiếp theo"
-              >
-                <ArrowRight className="w-3.5 h-3.5 md:w-5 md:h-5 stroke-[2.5]" />
-              </button>
-
-              {/* CÁC CHẤM CHUYỂN SLIDE Ở DƯỚI CÙNG HERO SECTION */}
               <div className="absolute bottom-3 md:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 md:gap-2.5 bg-black/40 backdrop-blur-sm hover:bg-black/60 px-2.5 py-1 md:px-4 md:py-1.5 rounded-full border border-white/15 shadow-xl transition-colors">
                 {banners.map((b, i) => (
                   <button
@@ -4478,6 +4469,46 @@ export default function HomePage() {
             ===================================================================== */}
         <Footer />
       </main>
+
+      {/* =====================================================================
+          2 NÚT TRÒN NHỎ NỔI GÓC PHẢI: ZALO & FACEBOOK
+          ===================================================================== */}
+      <div
+        className={`fixed right-3 sm:right-5 z-[390] flex flex-col items-center gap-3.5 transition-all duration-200 ${
+          cartCourts.length > 0 && !isMultiBookingModalOpen && !selectedSlot ? 'bottom-24' : 'bottom-5'
+        }`}
+      >
+        <a
+          href={aboutSocial.link_zalo || `https://zalo.me/${(aboutSocial.hotline || '0816344504').replace(/\D/g, '')}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Liên hệ Zalo"
+          aria-label="Liên hệ Zalo"
+          className="relative w-11 h-11 rounded-full flex items-center justify-center group"
+        >
+          <span className="absolute inset-0 rounded-full bg-[#0068FF]/45 animate-ping" />
+          <span className="absolute -inset-1 rounded-full bg-[#0068FF]/25 animate-pulse" />
+          <span className="relative w-11 h-11 rounded-full bg-[#0068FF] hover:bg-[#0055d4] text-white shadow-lg shadow-blue-600/35 border-2 border-white/90 flex items-center justify-center transition-transform group-hover:scale-110 group-active:scale-95">
+            <span className="font-black text-[11px] tracking-tight leading-none">Zalo</span>
+          </span>
+        </a>
+        <a
+          href={aboutSocial.link_facebook || 'https://www.facebook.com'}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Fanpage Facebook"
+          aria-label="Fanpage Facebook"
+          className="relative w-11 h-11 rounded-full flex items-center justify-center group"
+        >
+          <span className="absolute inset-0 rounded-full bg-[#1877F2]/45 animate-ping" />
+          <span className="absolute -inset-1 rounded-full bg-[#1877F2]/25 animate-pulse" />
+          <span className="relative w-11 h-11 rounded-full bg-[#1877F2] hover:bg-[#1464cf] text-white shadow-lg shadow-blue-700/35 border-2 border-white/90 flex items-center justify-center transition-transform group-hover:scale-110 group-active:scale-95">
+            <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" />
+            </svg>
+          </span>
+        </a>
+      </div>
 
       {/* =====================================================================
           FLOATING BAR: THANH GIỎ SÂN NỔI Ở ĐÁY MÀN HÌNH (DẠNG THU GỌN CAPSULE)

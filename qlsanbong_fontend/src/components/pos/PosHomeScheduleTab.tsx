@@ -188,7 +188,7 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
               <div className="space-y-3.5 animate-in fade-in duration-300">
 
                 {/* ================= THANH ĐIỀU HƯỚNG NGÀY & BỘ LỌC LỊCH ================= */}
-                <div className={`p-3 sm:p-4 rounded-2xl border shadow-md backdrop-blur-xl transition-all ${isDarkMode ? 'bg-[#0f172a]/95 border-slate-800' : 'bg-white border-slate-200'}`}>
+                <div className={`relative z-30 p-3 sm:p-4 rounded-2xl border shadow-md backdrop-blur-xl transition-all ${isDarkMode ? 'bg-[#0f172a]/95 border-slate-800' : 'bg-white border-slate-200'}`}>
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
 
                     {/* Cụm Điều hướng Ngày */}

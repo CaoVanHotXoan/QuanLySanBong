@@ -65,6 +65,18 @@ export interface BannerItem {
   trang_thai: number;
 }
 
+export interface CauHoiItem {
+  id: number;
+  nhan: string;
+  cau_hoi: string;
+  cau_tra_loi: string;
+  thu_tu: number;
+  trang_thai: number | boolean;
+  tieu_bieu?: number | boolean;
+  ngay_tao?: string;
+  ngay_cap_nhat?: string;
+}
+
 export const contentService = {
   // --- LOẠI TIN TỨC ---
   getLoaiTin: async () => {
@@ -157,6 +169,23 @@ export const contentService = {
   },
   deleteVoucher: async (id: number) => {
     return api.delete<{ success: boolean; message: string; action?: string }>(`/khuyen-mai/${id}`);
+  },
+
+  // --- CÂU HỎI THƯỜNG GẶP (FAQ) ---
+  getCauHoiList: async () => {
+    return api.get<{ success: boolean; data: CauHoiItem[] }>('/cau-hoi');
+  },
+  getCauHoiAdmin: async () => {
+    return api.get<{ success: boolean; data: CauHoiItem[] }>('/cau-hoi/admin');
+  },
+  createCauHoi: async (data: Partial<CauHoiItem>) => {
+    return api.post<{ success: boolean; message: string; data?: CauHoiItem }>('/cau-hoi', data);
+  },
+  updateCauHoi: async (id: number, data: Partial<CauHoiItem>) => {
+    return api.put<{ success: boolean; message: string; data?: CauHoiItem }>(`/cau-hoi/${id}`, data);
+  },
+  deleteCauHoi: async (id: number) => {
+    return api.delete<{ success: boolean; message: string }>(`/cau-hoi/${id}`);
   },
 };
 

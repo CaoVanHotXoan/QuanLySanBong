@@ -217,6 +217,7 @@ export default function DatSanPage() {
   const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
   const [isMobileDetailModalOpen, setIsMobileDetailModalOpen] = useState<boolean>(false);
   const [isFacilityDetailModalOpen, setIsFacilityDetailModalOpen] = useState<boolean>(false);
+  const [reviewDonIdFromQuery, setReviewDonIdFromQuery] = useState<number | null>(null);
   const [dichVuList, setDichVuList] = useState<DichVuItem[]>([]);
 
   // Lịch & Đặt sân
@@ -573,6 +574,18 @@ export default function DatSanPage() {
       setIsLoadingDetail(false);
     }
   }, []);
+
+  // Tự động mở modal chi tiết & đánh giá khi chuyển từ Lịch sử đặt sân (/history) sang
+  useEffect(() => {
+    if (!router.isReady) return;
+    const rawCoSoId = Number(router.query.coSoId);
+    const rawReviewDonId = Number(router.query.reviewDonId);
+    if (Number.isSafeInteger(rawCoSoId) && rawCoSoId > 0) {
+      setReviewDonIdFromQuery(Number.isSafeInteger(rawReviewDonId) && rawReviewDonId > 0 ? rawReviewDonId : null);
+      handleSelectCoSo(rawCoSoId, false);
+      setIsFacilityDetailModalOpen(true);
+    }
+  }, [router.isReady, router.query.coSoId, router.query.reviewDonId, handleSelectCoSo]);
 
   // Reset voucher khi đổi cơ sở khác
   useEffect(() => {
@@ -3381,7 +3394,14 @@ export default function DatSanPage() {
       <FacilityDetailModal
         isOpen={isFacilityDetailModalOpen && Boolean(selectedCoSo?.id)}
         coSoId={selectedCoSo?.id || null}
-        onClose={() => setIsFacilityDetailModalOpen(false)}
+        reviewDonId={reviewDonIdFromQuery}
+        onClose={() => {
+          setIsFacilityDetailModalOpen(false);
+          setReviewDonIdFromQuery(null);
+          if (router.query.coSoId || router.query.reviewDonId) {
+            router.replace('/dat-san', undefined, { shallow: true });
+          }
+        }}
         isDarkMode={isDarkMode}
       />
     </div>

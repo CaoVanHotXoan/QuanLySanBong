@@ -117,8 +117,71 @@ export default function AdminOwnerPackageTabs({ ctx }: { ctx: DashboardCtx }) {
     openAdminFacilityForm,
     updateAdminFacilityField,
     handleSaveAdminFacility,
-    pendingConciergeRequestCount
+    pendingConciergeRequestCount,
+    boundarySyncStatus,
+    isSyncingBoundaries,
+    handleSyncBoundariesNow,
+    handleUpdateBoundarySyncConfig
   } = ctx;
+
+  const [facilityProvinceFilter, setFacilityProvinceFilter] = useState<string>('ALL');
+  const [modalProvinceOptions, setModalProvinceOptions] = useState<string[]>([]);
+  const [modalWardOptions, setModalWardOptions] = useState<string[]>([]);
+  const [isLoadingModalWards, setIsLoadingModalWards] = useState<boolean>(false);
+  const [isModalProvinceOpen, setIsModalProvinceOpen] = useState<boolean>(false);
+  const [isModalWardOpen, setIsModalWardOpen] = useState<boolean>(false);
+  const [modalProvinceSearch, setModalProvinceSearch] = useState<string>('');
+  const [modalWardSearch, setModalWardSearch] = useState<string>('');
+
+  const modalSelectedProvince = facilityEditModal.facility?.tinh_thanh || '';
+
+  useEffect(() => {
+    if (!facilityEditModal.isOpen || modalProvinceOptions.length > 0) return;
+    fetch(`${API_BASE}/co-so/ban-do/thong-ke`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data?.tinhThanh)) {
+          setModalProvinceOptions(
+            res.data.tinhThanh
+              .map((t: any) => String(t.ten_ngan || t.ten_tinh || '').trim())
+              .filter(Boolean)
+              .sort((a: string, b: string) => a.localeCompare(b, 'vi'))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [facilityEditModal.isOpen, modalProvinceOptions.length]);
+
+  useEffect(() => {
+    if (!facilityEditModal.isOpen) {
+      setIsModalProvinceOpen(false);
+      setIsModalWardOpen(false);
+      setModalProvinceSearch('');
+      setModalWardSearch('');
+      return;
+    }
+    const cleanTinh = modalSelectedProvince.trim();
+    if (!cleanTinh) {
+      setModalWardOptions([]);
+      return;
+    }
+    setIsLoadingModalWards(true);
+    fetch(`${API_BASE}/co-so/ban-do/phuong-xa?tinh_thanh=${encodeURIComponent(cleanTinh)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data)) {
+          setModalWardOptions(
+            res.data
+              .map((w: any) => String(w.phuong_xa || w.ten_phuong_xa || '').trim())
+              .filter(Boolean)
+          );
+        } else {
+          setModalWardOptions([]);
+        }
+      })
+      .catch(() => setModalWardOptions([]))
+      .finally(() => setIsLoadingModalWards(false));
+  }, [facilityEditModal.isOpen, modalSelectedProvince]);
 
   return (
     <>
@@ -703,7 +766,28 @@ export default function AdminOwnerPackageTabs({ ctx }: { ctx: DashboardCtx }) {
               });
               const facilityTypeStats = Array.from(facilityTypeCounts.values())
                 .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi'));
+              const facilityProvinceCounts = new Map<string, { label: string; count: number }>();
+              adminFacilityLocations.forEach((facility) => {
+                const label = facility.tinh_thanh?.trim() || 'Chưa rõ tỉnh';
+                const key = label.toLocaleLowerCase('vi');
+                const current = facilityProvinceCounts.get(key);
+                facilityProvinceCounts.set(key, {
+                  label: current?.label || label,
+                  count: (current?.count || 0) + 1
+                });
+              });
+              const facilityProvinceOptions: FacilityFilterDropdownOption[] = [
+                { value: 'ALL', label: 'Tỉnh: Tất cả' },
+                ...Array.from(facilityProvinceCounts.values())
+                  .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
+                  .map((stat) => ({
+                    value: stat.label.toLocaleLowerCase('vi'),
+                    label: `${stat.label} (${stat.count})`
+                  }))
+              ];
               const filteredMapFacilities = adminFacilityLocations.filter((facility) => {
+                const facilityProvince = (facility.tinh_thanh?.trim() || 'Chưa rõ tỉnh').toLocaleLowerCase('vi');
+                if (facilityProvinceFilter !== 'ALL' && facilityProvince !== facilityProvinceFilter) return false;
                 const facilityType = (facility.loai_san_chinh?.trim() || 'Chưa phân loại').toLocaleLowerCase();
                 if (facilityTypeFilter !== 'ALL' && facilityType !== facilityTypeFilter) return false;
                 const facilityStatus = Number(facility.trang_thai) === 1 ? 'ACTIVE' : 'INACTIVE';
@@ -776,12 +860,74 @@ export default function AdminOwnerPackageTabs({ ctx }: { ctx: DashboardCtx }) {
               return (
                 <div className="space-y-5 animate-fade-in">
                   <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30' : 'bg-white border-slate-200 shadow-sm'}`}>
-                    <h2 className="text-base font-black flex items-center gap-2">
-                      <MapPin className="w-5 h-5 text-emerald-500" /> Quản Lý Cơ Sở & Bản Đồ
-                    </h2>
-                    <p className="mt-1 text-xs text-slate-400">
-                      Rà soát cơ sở đối tác, thông tin chủ sân và vị trí ghim. Có thể kéo ghim hoặc chọn điểm mới trên bản đồ rồi lưu tọa độ.
-                    </p>
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-black flex items-center gap-2">
+                          <MapPin className="w-5 h-5 text-emerald-500" /> Quản Lý Cơ Sở &amp; Bản Đồ
+                        </h2>
+                        <p className="mt-1 text-xs text-slate-400">
+                          Rà soát cơ sở đối tác, thông tin chủ sân và vị trí ghim. Có thể kéo ghim hoặc chọn điểm mới trên bản đồ rồi lưu tọa độ.
+                        </p>
+                      </div>
+
+                      {/* Khối trạng thái & điều khiển đồng bộ định kỳ 34 tỉnh/thành & phường/xã */}
+                      <div className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center gap-3 text-xs ${
+                        isDarkMode ? 'bg-[#0b132b] border-blue-800/50' : 'bg-blue-50/70 border-blue-200'
+                      }`}>
+                        <div>
+                          <div className="font-black text-blue-600 dark:text-blue-300 flex items-center gap-1.5">
+                            <span>🌐 Địa giới: {boundarySyncStatus?.so_tinh ?? 34} tỉnh • {(boundarySyncStatus?.so_phuong_xa ?? 3321).toLocaleString('vi-VN')} phường/xã</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {boundarySyncStatus?.lan_dong_bo_gan_nhat
+                              ? `Đồng bộ gần nhất: ${new Date(boundarySyncStatus.lan_dong_bo_gan_nhat).toLocaleString('vi-VN', { timeZone: 'UTC' })} (${boundarySyncStatus.trang_thai === 'THANH_CONG' ? 'Thành công' : 'Lỗi API - giữ dữ liệu cũ'})`
+                              : 'Đã nạp dữ liệu chuẩn từ API mở vào SQL Server'}
+                          </div>
+                        </div>
+
+                        <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(boundarySyncStatus?.tu_dong ?? true)}
+                            onChange={(e) =>
+                              handleUpdateBoundarySyncConfig(
+                                e.target.checked,
+                                Number(boundarySyncStatus?.chu_ky_ngay || 7)
+                              )
+                            }
+                            className="w-3.5 h-3.5 accent-blue-600 cursor-pointer"
+                          />
+                          <span>Tự động</span>
+                        </label>
+
+                        <select
+                          value={Number(boundarySyncStatus?.chu_ky_ngay || 7)}
+                          onChange={(e) =>
+                            handleUpdateBoundarySyncConfig(
+                              Boolean(boundarySyncStatus?.tu_dong ?? true),
+                              Number(e.target.value)
+                            )
+                          }
+                          className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                            isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                          }`}
+                        >
+                          <option value={7}>7 ngày/lần</option>
+                          <option value={14}>14 ngày/lần</option>
+                          <option value={30}>30 ngày/lần</option>
+                        </select>
+
+                        <button
+                          type="button"
+                          disabled={isSyncingBoundaries}
+                          onClick={handleSyncBoundariesNow}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-all"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isSyncingBoundaries ? 'animate-spin' : ''}`} />
+                          <span>{isSyncingBoundaries ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}</span>
+                        </button>
+                      </div>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mt-4">
                       <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3">
                         <div className="text-[10px] uppercase font-black text-emerald-500">Tổng cơ sở</div>
@@ -826,9 +972,19 @@ export default function AdminOwnerPackageTabs({ ctx }: { ctx: DashboardCtx }) {
                     <div className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-slate-200/60 dark:border-slate-800/60">
                       <div className="min-w-0">
                         <h3 className="text-sm font-black">Danh Sách Cơ Sở & Vị Trí ({filteredMapFacilities.length})</h3>
-                        <p className="mt-1 text-[11px] text-slate-400">Tọa độ được cập nhật trực tiếp lên dữ liệu cơ sở đang dùng trên bản đồ.</p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+                        <FacilityFilterDropdown
+                          label="Lọc theo tỉnh/thành"
+                          value={facilityProvinceFilter}
+                          options={facilityProvinceOptions}
+                          icon={<MapPin className="h-3.5 w-3.5 text-slate-400" />}
+                          isDarkMode={isDarkMode}
+                          onChange={(value) => {
+                            setFacilityProvinceFilter(value);
+                            setFacilityPage(1);
+                          }}
+                        />
                         <FacilityFilterDropdown
                           label="Lọc theo loại sân"
                           value={facilityTypeFilter}
@@ -1183,32 +1339,212 @@ export default function AdminOwnerPackageTabs({ ctx }: { ctx: DashboardCtx }) {
                               className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
                             />
                           </label>
-                          <label className="font-bold">
-                            Quận / huyện
-                            <input
-                              maxLength={100}
-                              value={facilityEditModal.facility.quan_huyen}
-                              onChange={(event) => updateAdminFacilityField('quan_huyen', event.target.value)}
-                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
-                            />
-                          </label>
-                          <label className="font-bold">
-                            Tỉnh / thành phố
-                            <input
-                              maxLength={100}
-                              value={facilityEditModal.facility.tinh_thanh}
-                              onChange={(event) => updateAdminFacilityField('tinh_thanh', event.target.value)}
-                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
-                            />
-                          </label>
+                          <div className="font-bold relative">
+                            <span>Phường / xã</span>
+                            {(() => {
+                              const normTxt = (s: string) =>
+                                s
+                                  .normalize('NFD')
+                                  .replace(/[\u0300-\u036f]/g, '')
+                                  .replace(/đ/g, 'd')
+                                  .replace(/Đ/g, 'D')
+                                  .toLowerCase()
+                                  .trim();
+                              const wq = normTxt(modalWardSearch);
+                              const filteredWards = modalWardOptions.filter(
+                                (w) => !wq || normTxt(w).includes(wq)
+                              );
+                              return (
+                                <div className="relative mt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setIsModalWardOpen((prev) => !prev);
+                                      setIsModalProvinceOpen(false);
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                                      isDarkMode
+                                        ? 'bg-slate-900 border-slate-700 text-white'
+                                        : 'bg-slate-50 border-slate-300 text-slate-900'
+                                    }`}
+                                  >
+                                    <span className={facilityEditModal.facility.quan_huyen ? 'truncate' : 'truncate text-slate-400 font-normal'}>
+                                      {facilityEditModal.facility.quan_huyen ||
+                                        (modalSelectedProvince ? 'Chọn phường / xã...' : 'Chọn tỉnh/thành trước...')}
+                                    </span>
+                                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  </button>
+
+                                  {isModalWardOpen && (
+                                    <div
+                                      className={`absolute left-0 right-0 top-full mt-1 z-50 rounded-xl border shadow-xl p-2 space-y-1.5 ${
+                                        isDarkMode
+                                          ? 'bg-[#070d1e] border-slate-700 text-white'
+                                          : 'bg-white border-slate-200 text-slate-900'
+                                      }`}
+                                    >
+                                      <input
+                                        type="text"
+                                        autoFocus
+                                        value={modalWardSearch}
+                                        onChange={(e) => setModalWardSearch(e.target.value)}
+                                        placeholder="Tìm phường / xã..."
+                                        className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none ${
+                                          isDarkMode
+                                            ? 'bg-slate-900 border-slate-700 text-white'
+                                            : 'bg-slate-50 border-slate-300 text-slate-900'
+                                        }`}
+                                      />
+                                      <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                                        {isLoadingModalWards ? (
+                                          <div className="p-2.5 text-center text-[11px] text-slate-400">
+                                            Đang tải danh sách phường / xã...
+                                          </div>
+                                        ) : filteredWards.length === 0 ? (
+                                          <div className="p-2.5 text-center text-[11px] text-slate-400">
+                                            {modalSelectedProvince
+                                              ? 'Không tìm thấy phường / xã phù hợp.'
+                                              : 'Vui lòng chọn Tỉnh / thành phố trước.'}
+                                          </div>
+                                        ) : (
+                                          filteredWards.map((w) => (
+                                            <button
+                                              key={w}
+                                              type="button"
+                                              onClick={() => {
+                                                updateAdminFacilityField('quan_huyen', w);
+                                                setIsModalWardOpen(false);
+                                                setModalWardSearch('');
+                                              }}
+                                              className={`w-full text-left px-2.5 py-2 text-xs rounded-lg cursor-pointer transition-colors ${
+                                                facilityEditModal.facility?.quan_huyen === w
+                                                  ? 'bg-emerald-500/15 text-emerald-500 font-black'
+                                                  : 'hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
+                                              }`}
+                                            >
+                                              {w}
+                                            </button>
+                                          ))
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </div>
+                          <div className="font-bold relative">
+                            <span>Tỉnh / thành phố</span>
+                            {(() => {
+                              const normTxt = (s: string) =>
+                                s
+                                  .normalize('NFD')
+                                  .replace(/[\u0300-\u036f]/g, '')
+                                  .replace(/đ/g, 'd')
+                                  .replace(/Đ/g, 'D')
+                                  .toLowerCase()
+                                  .trim();
+                              const pq = normTxt(modalProvinceSearch);
+                              const filteredProvinces = modalProvinceOptions.filter(
+                                (p) => !pq || normTxt(p).includes(pq)
+                              );
+                              return (
+                                <div className="relative mt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setIsModalProvinceOpen((prev) => !prev);
+                                      setIsModalWardOpen(false);
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                                      isDarkMode
+                                        ? 'bg-slate-900 border-slate-700 text-white'
+                                        : 'bg-slate-50 border-slate-300 text-slate-900'
+                                    }`}
+                                  >
+                                    <span className={facilityEditModal.facility.tinh_thanh ? 'truncate' : 'truncate text-slate-400 font-normal'}>
+                                      {facilityEditModal.facility.tinh_thanh || 'Chọn tỉnh / thành phố...'}
+                                    </span>
+                                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  </button>
+
+                                  {isModalProvinceOpen && (
+                                    <div
+                                      className={`absolute left-0 right-0 top-full mt-1 z-50 rounded-xl border shadow-xl p-2 space-y-1.5 ${
+                                        isDarkMode
+                                          ? 'bg-[#070d1e] border-slate-700 text-white'
+                                          : 'bg-white border-slate-200 text-slate-900'
+                                      }`}
+                                    >
+                                      <input
+                                        type="text"
+                                        autoFocus
+                                        value={modalProvinceSearch}
+                                        onChange={(e) => setModalProvinceSearch(e.target.value)}
+                                        placeholder="Tìm tỉnh / thành phố..."
+                                        className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none ${
+                                          isDarkMode
+                                            ? 'bg-slate-900 border-slate-700 text-white'
+                                            : 'bg-slate-50 border-slate-300 text-slate-900'
+                                        }`}
+                                      />
+                                      <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                                        {filteredProvinces.length === 0 ? (
+                                          <div className="p-2.5 text-center text-[11px] text-slate-400">
+                                            Không tìm thấy tỉnh / thành phố phù hợp.
+                                          </div>
+                                        ) : (
+                                          filteredProvinces.map((p) => (
+                                            <button
+                                              key={p}
+                                              type="button"
+                                              onClick={() => {
+                                                updateAdminFacilityField('tinh_thanh', p);
+                                                updateAdminFacilityField('quan_huyen', '');
+                                                setIsModalProvinceOpen(false);
+                                                setModalProvinceSearch('');
+                                              }}
+                                              className={`w-full text-left px-2.5 py-2 text-xs rounded-lg cursor-pointer transition-colors ${
+                                                facilityEditModal.facility?.tinh_thanh === p
+                                                  ? 'bg-emerald-500/15 text-emerald-500 font-black'
+                                                  : 'hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'
+                                              }`}
+                                            >
+                                              {p}
+                                            </button>
+                                          ))
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </div>
                           <label className="font-bold">
                             Môn thể thao chính
-                            <input
-                              maxLength={100}
-                              value={facilityEditModal.facility.loai_san_chinh}
-                              onChange={(event) => updateAdminFacilityField('loai_san_chinh', event.target.value)}
-                              className={`mt-1 w-full px-3 py-2 rounded-lg border outline-none ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
-                            />
+                            {(() => {
+                              const defaultSports = ['Bóng Đá', 'Pickleball', 'Quần Vợt', 'Bóng Chuyền', 'Cầu Lông', 'Bóng Rổ', 'Bóng Bàn'];
+                              const existingLabels = facilityTypeStats
+                                .map((s) => s.label)
+                                .filter((l) => l && l !== 'Chưa phân loại');
+                              const curVal = facilityEditModal.facility?.loai_san_chinh?.trim() || '';
+                              const sportOptions = Array.from(new Set([...defaultSports, ...existingLabels, ...(curVal ? [curVal] : [])]));
+                              return (
+                                <select
+                                  value={curVal}
+                                  onChange={(event) => updateAdminFacilityField('loai_san_chinh', event.target.value)}
+                                  className={`mt-1 w-full px-3 py-2 rounded-lg border cursor-pointer ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                                >
+                                  <option value="">Chọn môn thể thao...</option>
+                                  {sportOptions.map((sp) => (
+                                    <option key={sp} value={sp}>
+                                      {sp}
+                                    </option>
+                                  ))}
+                                </select>
+                              );
+                            })()}
                           </label>
                           <label className="font-bold">
                             Chủ sân

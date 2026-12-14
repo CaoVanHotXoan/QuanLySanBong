@@ -14,7 +14,7 @@ import {
   Filter, Eye, Shield, ShoppingCart, Percent, FolderTree, Lock, ShieldAlert,
   ArrowLeft, Upload, ImageIcon, Loader2, Minus, PieChart, ExternalLink, Zap,
   BarChart, MessageSquare, MessageSquareReply, Send, Save, Menu, Code2, RotateCcw,
-  Landmark, Ticket, Building2, Crown, Wallet
+  Landmark, Ticket, Building2, Crown, Wallet, HelpCircle
 } from 'lucide-react';
 const LocationPickerMap = dynamic(() => import('../LocationPickerMap'), { ssr: false });
 import SoccerLoader from '../SoccerLoader';
@@ -48,6 +48,7 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
     bannerList,
     lienHeList,
     loaiTinList,
+    faqList,
     newsList,
     aboutUsData,
     setAboutUsData,
@@ -82,6 +83,10 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
     handleDeleteLienHe,
     handleToggleLoaiTinStatus,
     handleDeleteLoaiTin,
+    setFaqModal,
+    handleToggleFaqStatus,
+    handleToggleFaqFeatured,
+    handleDeleteFaq,
     handleToggleTinTucStatus,
     handleDeleteTinTuc,
     handleSaveAboutUs,
@@ -90,6 +95,9 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
     activeOwnerHasPos,
     activeOwnerHasVoucher
   } = ctx;
+
+  const [faqFeaturedFilter, setFaqFeaturedFilter] = useState<'ALL' | 'FEATURED' | 'NORMAL'>('ALL');
+  const [faqStatusFilter, setFaqStatusFilter] = useState<'ALL' | 'ACTIVE' | 'HIDDEN'>('ALL');
 
   return (
     <>
@@ -1395,6 +1403,177 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
                   totalItems={pagedData.totalItems}
                   pageSize={10}
                   onPageChange={(p) => setTabPage('LOAI_TIN_TUC', p)}
+                  isDarkMode={isDarkMode}
+                />
+              </div>
+              );
+            })()}
+
+            {/* =================================================================
+                TAB 15B: CÂU HỎI THƯỜNG GẶP (CAU_HOI)
+                ================================================================= */}
+            {activeTab === 'CAU_HOI' && (() => {
+              const filteredFaqList = faqList.filter((faq) => {
+                const isActive = (faq.trang_thai as any) == 1 || (faq.trang_thai as any) === true;
+                const isFeatured = (faq.tieu_bieu as any) == 1 || (faq.tieu_bieu as any) === true;
+                if (faqFeaturedFilter === 'FEATURED' && !isFeatured) return false;
+                if (faqFeaturedFilter === 'NORMAL' && isFeatured) return false;
+                if (faqStatusFilter === 'ACTIVE' && !isActive) return false;
+                if (faqStatusFilter === 'HIDDEN' && isActive) return false;
+                return true;
+              });
+              const pagedData = getPaginatedData(filteredFaqList, 'CAU_HOI', 10);
+              const faqFeaturedOptions: FacilityFilterDropdownOption[] = [
+                { value: 'ALL', label: 'Tiêu biểu: Tất cả' },
+                { value: 'FEATURED', label: '★ Tiêu biểu' },
+                { value: 'NORMAL', label: '☆ Chỉ khi tìm' }
+              ];
+              const faqStatusOptions: FacilityFilterDropdownOption[] = [
+                { value: 'ALL', label: 'Trạng thái: Tất cả' },
+                { value: 'ACTIVE', label: '● Hiển thị' },
+                { value: 'HIDDEN', label: '○ Tạm ẩn' }
+              ];
+              return (
+              <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
+                <div className={`p-5 flex flex-wrap items-center justify-between gap-3 border-b ${isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'}`}>
+                  <div>
+                    <h3 className="text-base font-black flex items-center gap-2">
+                      <HelpCircle className="w-5 h-5 text-emerald-600" /> Quản Lý Câu Hỏi Thường Gặp (FAQ)
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Đồng bộ trực tiếp với mục &ldquo;Câu hỏi thường gặp của người chơi&rdquo; trên trang Liên hệ.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FacilityFilterDropdown
+                      label="Tiêu biểu"
+                      icon={<Sparkles className="w-3.5 h-3.5 text-amber-500" />}
+                      value={faqFeaturedFilter}
+                      options={faqFeaturedOptions}
+                      onChange={(val) => {
+                        setFaqFeaturedFilter(val as 'ALL' | 'FEATURED' | 'NORMAL');
+                        setTabPage('CAU_HOI', 1);
+                      }}
+                      isDarkMode={isDarkMode}
+                    />
+                    <FacilityFilterDropdown
+                      label="Trạng thái"
+                      icon={<Filter className="w-3.5 h-3.5 text-emerald-500" />}
+                      value={faqStatusFilter}
+                      options={faqStatusOptions}
+                      onChange={(val) => {
+                        setFaqStatusFilter(val as 'ALL' | 'ACTIVE' | 'HIDDEN');
+                        setTabPage('CAU_HOI', 1);
+                      }}
+                      isDarkMode={isDarkMode}
+                    />
+                    <button
+                      onClick={() => setFaqModal({ isOpen: true, mode: 'ADD', data: { nhan: 'Đặt sân', cau_hoi: '', cau_tra_loi: '', thu_tu: (faqList.length || 0) + 1, trang_thai: 1, tieu_bieu: 1 } })}
+                      className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
+                    >
+                      <Plus className="w-4 h-4 stroke-[3]" /> Thêm Câu Hỏi
+                    </button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-[#070d1e] text-emerald-300' : 'bg-slate-100 text-[#0f172a]'}`}>
+                        <th className="p-4 w-20 text-center">THỨ TỰ</th>
+                        <th className="p-4 w-32">NHÃN</th>
+                        <th className="p-4">CÂU HỎI &amp; CÂU TRẢ LỜI</th>
+                        <th className="p-4 w-32 text-center">TIÊU BIỂU</th>
+                        <th className="p-4 w-32 text-center">TRẠNG THÁI</th>
+                        <th className="p-4 w-44 text-right">THAO TÁC</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-emerald-900/30">
+                      {filteredFaqList.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="p-8 text-center text-slate-400 font-bold">
+                            {faqList.length === 0 ? 'Chưa có câu hỏi thường gặp nào.' : 'Không có câu hỏi nào khớp với bộ lọc đang chọn.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        pagedData.items.map((faq) => {
+                          const isActive = (faq.trang_thai as any) == 1 || (faq.trang_thai as any) === true;
+                          const isFeatured = (faq.tieu_bieu as any) == 1 || (faq.tieu_bieu as any) === true;
+                          return (
+                            <tr key={faq.id} className="hover:bg-slate-50/50 dark:hover:bg-emerald-950/20 transition-colors">
+                              <td className={`p-4 text-center font-mono font-black ${isDarkMode ? 'text-slate-400' : 'text-slate-700'}`}>
+                                #{faq.thu_tu}
+                              </td>
+                              <td className="p-4">
+                                <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                                  isDarkMode
+                                    ? 'bg-slate-800 text-slate-200 border-slate-700'
+                                    : 'bg-slate-100 text-slate-700 border-slate-200'
+                                }`}>
+                                  {faq.nhan || 'Chung'}
+                                </span>
+                              </td>
+                              <td className="p-4 max-w-xl">
+                                <div className="font-black text-sm text-slate-900 dark:text-white leading-snug">
+                                  {faq.cau_hoi}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                                  {faq.cau_tra_loi}
+                                </div>
+                              </td>
+                              <td className="p-4 text-center">
+                                <button
+                                  onClick={() => handleToggleFaqFeatured(faq)}
+                                  className={`px-3 py-1 rounded-full text-[10px] font-black cursor-pointer transition-all ${isFeatured
+                                    ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                                  }`}
+                                  title="Tiêu biểu: hiện mặc định. Thường: chỉ hiện khi khách tìm kiếm"
+                                >
+                                  {isFeatured ? '★ Tiêu biểu' : '☆ Chỉ khi tìm'}
+                                </button>
+                              </td>
+                              <td className="p-4 text-center">
+                                <button
+                                  onClick={() => handleToggleFaqStatus(faq)}
+                                  className={`px-3 py-1 rounded-full text-[10px] font-black cursor-pointer transition-all ${isActive
+                                    ? 'bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                                  }`}
+                                  title="Bấm để hiển thị hoặc tạm ẩn"
+                                >
+                                  {isActive ? '● Hiển thị' : '○ Tạm ẩn'}
+                                </button>
+                              </td>
+                              <td className="p-4 text-right space-x-2 whitespace-nowrap">
+                                <button
+                                  onClick={() => setFaqModal({
+                                    isOpen: true,
+                                    mode: 'EDIT',
+                                    data: { ...faq, trang_thai: isActive ? 1 : 0 }
+                                  })}
+                                  className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-slate-800 dark:text-slate-200 cursor-pointer font-bold inline-flex items-center gap-1"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" /> Sửa
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteFaq(faq.id, faq.cau_hoi)}
+                                  className="p-2 rounded-lg bg-rose-100 hover:bg-rose-200 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 cursor-pointer font-bold inline-flex items-center gap-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Xóa
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <TablePagination
+                  currentPage={pagedData.currentPage}
+                  totalItems={pagedData.totalItems}
+                  pageSize={10}
+                  onPageChange={(p) => setTabPage('CAU_HOI', p)}
                   isDarkMode={isDarkMode}
                 />
               </div>

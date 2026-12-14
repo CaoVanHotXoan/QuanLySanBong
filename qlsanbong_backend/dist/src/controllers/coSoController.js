@@ -17,8 +17,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.capNhatChoPhepLichCoDinh = exports.capNhatTuDongGiaHan = exports.kiemTraQRThanhToanGoi = exports.kiemTraThanhToanDangKyGoi = exports.taoQRDangKyGoi = exports.taoQRThanhToanGoi = exports.giaHanGoiBangVi = exports.capNhatToaDoCoSo = exports.timToaDoTheoDiaChi = exports.giaiMaLinkGoogleMaps = exports.kiemTraQuyenPOS = exports.capNhatGoiDichVuCoSo = exports.layDanhSachCoSoGoiDichVu = exports.layDuLieuBanDoTongHop = exports.layThongKeSanAdmin = exports.layKhachHangTheoChuSan = exports.layDuLieuFooter = exports.xoaYeuCauChuSan = exports.capNhatYeuCauChuSan = exports.voHieuHoaChuSan = exports.taoDoiTacChuSanAdmin = exports.taoTaiKhoanChuSanChoCoSo = exports.capNhatChuSan = exports.layCoSoCoTheGanChuSanAdmin = exports.layDanhSachCoSoAdmin = exports.layDanhSachChuSan = exports.xoaVinhVienCoSoAdmin = exports.xoaCoSo = exports.suaCoSo = exports.themCoSo = exports.duyetYeuCauChuSan = exports.layDanhSachYeuCauChuSan = exports.duyetYeuCauCoSoMoi = exports.guiYeuCauCoSoMoi = exports.guiYeuCauChuSan = exports.capNhatYeuCauDatHo = exports.layDanhSachYeuCauDatHo = exports.guiYeuCauDatHo = exports.timKiemSanTheoGPS = exports.layDanhSachTinhThanh = exports.layChiTietCoSo = exports.layDanhSachCoSo = void 0;
+exports.capNhatChoPhepLichCoDinh = exports.capNhatTuDongGiaHan = exports.kiemTraQRThanhToanGoi = exports.kiemTraThanhToanDangKyGoi = exports.taoQRDangKyGoi = exports.taoQRThanhToanGoi = exports.giaHanGoiBangVi = exports.capNhatToaDoCoSo = exports.timToaDoTheoDiaChi = exports.giaiMaLinkGoogleMaps = exports.kiemTraQuyenPOS = exports.capNhatGoiDichVuCoSo = exports.layDanhSachCoSoGoiDichVu = exports.dongBoDiaGioiNgay = exports.capNhatCauHinhDongBoDiaGioi = exports.layTrangThaiDongBoDiaGioi = exports.layPhuongXaTheoTinh = exports.layDuLieuBanDoTongHop = exports.layThongKeSanAdmin = exports.layKhachHangTheoChuSan = exports.layDuLieuFooter = exports.xoaYeuCauChuSan = exports.capNhatYeuCauChuSan = exports.voHieuHoaChuSan = exports.taoDoiTacChuSanAdmin = exports.taoTaiKhoanChuSanChoCoSo = exports.capNhatChuSan = exports.layCoSoCoTheGanChuSanAdmin = exports.layDanhSachCoSoAdmin = exports.layDanhSachChuSan = exports.xoaVinhVienCoSoAdmin = exports.xoaCoSo = exports.suaCoSo = exports.themCoSo = exports.duyetYeuCauChuSan = exports.layDanhSachYeuCauChuSan = exports.duyetYeuCauCoSoMoi = exports.guiYeuCauCoSoMoi = exports.guiYeuCauChuSan = exports.capNhatYeuCauDatHo = exports.layDanhSachYeuCauDatHo = exports.guiYeuCauDatHo = exports.timKiemSanTheoGPS = exports.layDanhSachTinhThanh = exports.layChiTietCoSo = exports.layDanhSachCoSo = void 0;
 const db_1 = require("../config/db");
+const adminBoundarySyncService_1 = require("../services/adminBoundarySyncService");
+const realtimeService_1 = require("../services/realtimeService");
 const payos_1 = __importDefault(require("../config/payos"));
 const authService_1 = require("../services/authService");
 const emailService_1 = require("../services/emailService");
@@ -656,8 +658,8 @@ const themCoSo = async (req, res) => {
             request.input('gio_mo_cua', db_1.sql.VarChar(5), gio_mo_cua);
         if (gio_dong_cua)
             request.input('gio_dong_cua', db_1.sql.VarChar(5), gio_dong_cua);
-        if (tien_ich)
-            request.input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), typeof tien_ich === 'string' ? tien_ich : JSON.stringify(tien_ich));
+        if (tien_ich !== undefined)
+            request.input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), tien_ich ? (typeof tien_ich === 'string' ? tien_ich.trim() || null : JSON.stringify(tien_ich)) : null);
         if (mo_ta)
             request.input('mo_ta', db_1.sql.NVarChar(db_1.sql.MAX), mo_ta);
         if (ma_chu_san !== undefined)
@@ -668,6 +670,7 @@ const themCoSo = async (req, res) => {
             request.input('da_lien_ket', db_1.sql.Bit, parseBoolean(da_lien_ket));
         const result = await request.execute('sp_ThemCoSo');
         const created = result.recordset?.[0];
+        (0, realtimeService_1.emitCmsUpdate)('facility');
         return res.status(201).json({
             success: true,
             data: created,
@@ -732,8 +735,8 @@ const suaCoSo = async (req, res) => {
             request.input('gio_mo_cua', db_1.sql.VarChar(5), gio_mo_cua);
         if (gio_dong_cua)
             request.input('gio_dong_cua', db_1.sql.VarChar(5), gio_dong_cua);
-        if (tien_ich)
-            request.input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), typeof tien_ich === 'string' ? tien_ich : JSON.stringify(tien_ich));
+        if (tien_ich !== undefined)
+            request.input('tien_ich', db_1.sql.NVarChar(db_1.sql.MAX), tien_ich ? (typeof tien_ich === 'string' ? tien_ich.trim() || null : JSON.stringify(tien_ich)) : null);
         if (mo_ta)
             request.input('mo_ta', db_1.sql.NVarChar(db_1.sql.MAX), mo_ta);
         if (ma_chu_san !== undefined)
@@ -745,6 +748,7 @@ const suaCoSo = async (req, res) => {
         if (trang_thai !== undefined)
             request.input('trang_thai', db_1.sql.Bit, parseBoolean(trang_thai));
         const result = await request.execute('sp_SuaCoSo');
+        (0, realtimeService_1.emitCmsUpdate)('facility');
         const io = req.app.get('io');
         if (io) {
             io.emit('data_updated');
@@ -776,6 +780,7 @@ const xoaCoSo = async (req, res) => {
         const result = await pool.request()
             .input('id', db_1.sql.Int, Number(id))
             .execute('sp_XoaCoSo');
+        (0, realtimeService_1.emitCmsUpdate)('facility');
         return res.status(200).json({
             success: true,
             data: result.recordset?.[0]
@@ -1328,6 +1333,63 @@ const layDuLieuBanDoTongHop = async (req, res) => {
     }
 };
 exports.layDuLieuBanDoTongHop = layDuLieuBanDoTongHop;
+/**
+ * 19b. Lấy danh sách Phường/Xã theo Tỉnh/Thành phố
+ * GET /api/co-so/ban-do/phuong-xa?tinh_thanh=...
+ */
+const layPhuongXaTheoTinh = async (req, res) => {
+    try {
+        const tinhThanh = String(req.query.tinh_thanh || '').trim();
+        if (!tinhThanh) {
+            return res.status(200).json({ success: true, data: [] });
+        }
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('tinh_thanh', db_1.sql.NVarChar(100), tinhThanh)
+            .execute('dbo.sp_LayPhuongXaTheoTinh');
+        return res.status(200).json({ success: true, data: result.recordset || [] });
+    }
+    catch (error) {
+        console.error('Lỗi layPhuongXaTheoTinh:', error.message);
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+exports.layPhuongXaTheoTinh = layPhuongXaTheoTinh;
+const layTrangThaiDongBoDiaGioi = async (_req, res) => {
+    try {
+        const data = await (0, adminBoundarySyncService_1.getBoundarySyncStatus)();
+        return res.status(200).json({ success: true, data });
+    }
+    catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.layTrangThaiDongBoDiaGioi = layTrangThaiDongBoDiaGioi;
+const capNhatCauHinhDongBoDiaGioi = async (req, res) => {
+    try {
+        const { tu_dong, chu_ky_ngay } = req.body;
+        const data = await (0, adminBoundarySyncService_1.updateBoundarySyncConfig)(Boolean(tu_dong), Number(chu_ky_ngay || 7));
+        return res.status(200).json({ success: true, message: 'Đã cập nhật cấu hình đồng bộ định kỳ!', data });
+    }
+    catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.capNhatCauHinhDongBoDiaGioi = capNhatCauHinhDongBoDiaGioi;
+const dongBoDiaGioiNgay = async (_req, res) => {
+    try {
+        const data = await (0, adminBoundarySyncService_1.syncAdminBoundariesFromOpenApi)('ADMIN_MANUAL');
+        return res.status(200).json({
+            success: true,
+            message: 'Đồng bộ địa giới 34 tỉnh/thành & phường/xã từ API mở thành công!',
+            data
+        });
+    }
+    catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.dongBoDiaGioiNgay = dongBoDiaGioiNgay;
 /**
  * 20. Lấy danh sách Cơ sở Đối tác kèm Gói phần mềm & Lịch sử cấp gói (Admin)
  * GET /api/co-so/admin/goi-dich-vu

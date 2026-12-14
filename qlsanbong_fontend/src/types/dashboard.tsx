@@ -5,7 +5,7 @@ import {
   Coffee, Users, BarChart3, CreditCard, Tag, DollarSign, Activity, PackagePlus,
   Receipt, QrCode, ShieldCheck, ArrowLeftRight, Trophy, Sparkles, MapPin, Phone,
   Mail, FileText, Shield, ShoppingCart, Percent, FolderTree, MessageSquare,
-  Code2, Landmark, Ticket, Building2, Crown, Wallet, ChevronDown, Check, Send, ImageIcon, User, Download
+  Code2, Landmark, Ticket, Building2, Crown, Wallet, ChevronDown, Check, Send, ImageIcon, User, Download, HelpCircle
 } from 'lucide-react';
 
 // =====================================================================
@@ -30,6 +30,7 @@ export type TabType =
   | 'BANNER'
   | 'ABOUT_US'
   | 'LIEN_HE'
+  | 'CAU_HOI'
   // Các tab riêng của Chủ Sân
   | 'CO_SO_CUA_TOI'
   | 'KHACH_HANG_SAN'
@@ -594,7 +595,8 @@ export const ADMIN_SIDEBAR_GROUPS: SidebarGroup[] = [
       { id: 'LOAI_TIN_TUC', label: 'Loại Tin Tức', icon: FolderTree, tableHint: 'Loai_Tin_Tuc' },
       { id: 'BANNER', label: 'Quản Lý Banner', icon: ImageIcon, tableHint: 'Banner' },
       { id: 'ABOUT_US', label: 'Quản Lý About Us', icon: Sparkles, tableHint: 'About_Us' },
-      { id: 'LIEN_HE', label: 'Quản Lý Liên Hệ', icon: Mail, tableHint: 'Lien_He' }
+      { id: 'LIEN_HE', label: 'Quản Lý Liên Hệ', icon: Mail, tableHint: 'Lien_He' },
+      { id: 'CAU_HOI', label: 'Quản Lý Câu Hỏi', icon: HelpCircle, tableHint: 'Cau_Hoi_Thuong_Gap' }
     ]
   },
   {

@@ -19,11 +19,14 @@ import {
   UserCheck,
   ArrowLeft,
   HelpCircle,
-  ChevronDown
+  ChevronDown,
+  Search,
+  X
 } from 'lucide-react';
 import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useInViewport, useRealtimeCms } from '@/hooks/useRealtimeAndLazy';
 import { contentService, LienHePayload, AboutUsData } from '@/services/contentService';
 import { AuthUser } from '@/pages/Login/login';
 
@@ -31,8 +34,10 @@ export default function LienHePage() {
   const router = useRouter();
   const { isDarkMode } = useAppTheme(true);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [isFaqSearchOpen, setIsFaqSearchOpen] = useState<boolean>(false);
+  const [faqSearchQuery, setFaqSearchQuery] = useState<string>('');
 
-  const faqItems = [
+  const defaultFaqItems = [
     {
       tag: 'Đặt sân',
       question: 'Làm thế nào để đổi lịch hoặc hủy sân sau khi đã thanh toán thành công?',
@@ -70,7 +75,28 @@ export default function LienHePage() {
         'Có. Bạn có thể ghi chú thông tin xuất hóa đơn (Tên công ty, Mã số thuế, Email nhận hóa đơn điện tử) ngay khi đặt sân hoặc gửi qua biểu mẫu Liên hệ bên trên để Sport247 chuyển thông tin cho đơn vị quản lý sân hỗ trợ xuất hóa đơn theo quy định.',
     },
   ];
+  const [faqItems, setFaqItems] = useState<Array<{ id?: number; tag: string; question: string; answer: string; tieu_bieu?: boolean }>>(
+    defaultFaqItems.map((it) => ({ ...it, tieu_bieu: true }))
+  );
   const [aboutData, setAboutData] = useState<AboutUsData | null>(null);
+
+  const normalizeSearchText = (text: string) =>
+    text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .trim();
+
+  const normalizedFaqQuery = normalizeSearchText(faqSearchQuery);
+  const featuredFaqItems = faqItems.filter((item) => item.tieu_bieu !== false);
+  const filteredFaqItems = normalizedFaqQuery
+    ? faqItems.filter((item) => {
+        const haystack = normalizeSearchText(`${item.tag} ${item.question} ${item.answer}`);
+        return haystack.includes(normalizedFaqQuery);
+      })
+    : (featuredFaqItems.length > 0 ? featuredFaqItems : faqItems);
 
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [useAccountInfo, setUseAccountInfo] = useState<boolean>(false);
@@ -96,7 +122,10 @@ export default function LienHePage() {
     message: string;
   } | null>(null);
 
-  React.useEffect(() => {
+  const { ref: faqSectionRef, hasEntered: faqInView } = useInViewport<HTMLElement>('200px');
+  const [isLoadingFaq, setIsLoadingFaq] = useState<boolean>(false);
+
+  const loadAboutUs = React.useCallback(() => {
     contentService.getAboutUs()
       .then(res => {
         if (res?.success && res.data) {
@@ -104,6 +133,30 @@ export default function LienHePage() {
         }
       })
       .catch(err => console.warn('LienHe getAboutUs error:', err));
+  }, []);
+
+  const loadFaqList = React.useCallback(() => {
+    setIsLoadingFaq(true);
+    contentService.getCauHoiList()
+      .then(res => {
+        if (res?.success && Array.isArray(res.data)) {
+          setFaqItems(
+            res.data.map((item) => ({
+              id: item.id,
+              tag: item.nhan || 'Chung',
+              question: item.cau_hoi,
+              answer: item.cau_tra_loi,
+              tieu_bieu: (item.tieu_bieu as any) == 1 || (item.tieu_bieu as any) === true,
+            }))
+          );
+        }
+      })
+      .catch(err => console.warn('LienHe getCauHoiList error:', err))
+      .finally(() => setIsLoadingFaq(false));
+  }, []);
+
+  React.useEffect(() => {
+    loadAboutUs();
 
     // Lấy thông tin tài khoản đang đăng nhập từ localStorage
     try {
@@ -115,7 +168,17 @@ export default function LienHePage() {
     } catch (e) {
       console.warn('Lỗi đọc auth_user:', e);
     }
-  }, []);
+  }, [loadAboutUs]);
+
+  // Lướt tới khối FAQ mới tải dữ liệu từ SQL Server
+  React.useEffect(() => {
+    if (!faqInView) return;
+    loadFaqList();
+  }, [faqInView, loadFaqList]);
+
+  // Real-time đồng bộ từ Dashboard Admin qua Socket.IO
+  useRealtimeCms(['about'], loadAboutUs, true);
+  useRealtimeCms(['faq'], loadFaqList, faqInView);
 
   React.useEffect(() => {
     if (!router.isReady) return;
@@ -607,32 +670,119 @@ export default function LienHePage() {
 
         </div>
 
-        {/* KHỐI CÂU HỎI THƯỜNG GẶP (FAQ ACCORDION - KHÔNG CÓ Ô TÌM KIẾM) */}
+        {/* KHỐI CÂU HỎI THƯỜNG GẶP (FAQ ACCORDION - LƯỚT TỚI MỚI TẢI + REALTIME) */}
         <section
+          ref={faqSectionRef}
           className={`mt-8 sm:mt-10 rounded-3xl border p-6 sm:p-8 shadow-xl transition-colors ${
             isDarkMode
               ? 'bg-[#0b132b] border-emerald-900/50 text-white'
               : 'bg-white border-slate-200 text-slate-900'
           }`}
         >
-          <div className="mb-6">
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold mb-3 ${
-                isDarkMode
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-              }`}
-            >
-              <HelpCircle className="w-3.5 h-3.5" />
-              Giải đáp tức thì
-            </span>
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight">
-              Câu hỏi thường gặp của người chơi
-            </h2>
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold mb-3 ${
+                  isDarkMode
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                Giải đáp tức thì
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight">
+                Câu hỏi thường gặp của người chơi
+              </h2>
+            </div>
+
+            <div className="flex items-center justify-end shrink-0">
+              {!isFaqSearchOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setIsFaqSearchOpen(true)}
+                  title="Tìm kiếm câu hỏi"
+                  aria-label="Tìm kiếm câu hỏi"
+                  className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-[#070d1e] border-slate-700 text-slate-300 hover:border-emerald-500 hover:text-emerald-400'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-400 hover:text-emerald-700 hover:bg-emerald-50/50'
+                  }`}
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+              ) : (
+                <div
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border w-full sm:w-72 transition-all ${
+                    isDarkMode
+                      ? 'bg-[#070d1e] border-emerald-500/60 text-white'
+                      : 'bg-slate-50 border-emerald-400 text-slate-900'
+                  }`}
+                >
+                  <Search className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={faqSearchQuery}
+                    onChange={(e) => {
+                      setFaqSearchQuery(e.target.value);
+                      setOpenFaqIndex(0);
+                    }}
+                    placeholder="Tìm kiếm câu hỏi..."
+                    className="w-full bg-transparent text-xs sm:text-sm font-medium outline-none placeholder:text-slate-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFaqSearchQuery('');
+                      setIsFaqSearchOpen(false);
+                    }}
+                    title="Đóng tìm kiếm"
+                    aria-label="Đóng tìm kiếm"
+                    className="p-0.5 rounded-md text-slate-400 hover:text-rose-500 transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="space-y-3">
-            {faqItems.map((item, idx) => {
+            {(!faqInView || isLoadingFaq) ? (
+              <div className="space-y-3 animate-pulse">
+                {[1, 2, 3].map((sk) => (
+                  <div
+                    key={sk}
+                    className={`h-14 rounded-2xl border ${
+                      isDarkMode ? 'bg-[#070d1e]/60 border-slate-800' : 'bg-slate-100 border-slate-200'
+                    }`}
+                  />
+                ))}
+              </div>
+            ) : filteredFaqItems.length === 0 ? (
+              <div
+                className={`rounded-2xl border p-6 text-center text-xs sm:text-sm ${
+                  isDarkMode
+                    ? 'bg-[#070d1e]/60 border-slate-800 text-slate-400'
+                    : 'bg-slate-50 border-slate-200 text-slate-500'
+                }`}
+              >
+                Không tìm thấy câu hỏi phù hợp với từ khóa{' '}
+                <strong className={isDarkMode ? 'text-white' : 'text-slate-800'}>
+                  &ldquo;{faqSearchQuery}&rdquo;
+                </strong>
+                .{' '}
+                <button
+                  type="button"
+                  onClick={() => setFaqSearchQuery('')}
+                  className="font-bold text-emerald-500 hover:underline cursor-pointer ml-1"
+                >
+                  Xóa tìm kiếm
+                </button>
+              </div>
+            ) : (
+              filteredFaqItems.map((item, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
                 <div
@@ -687,7 +837,8 @@ export default function LienHePage() {
                   )}
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </section>
 

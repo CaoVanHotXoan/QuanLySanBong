@@ -220,7 +220,7 @@ export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
   const navLinks = [
     { key: 'home', label: '🏠 Trang chủ', href: '/' },
     { key: 'schedule', label: '📅 Đặt sân', href: '/dat-san' },
-    { key: 'map', label: '🗺️ Bản Đồ', href: '/ban-do' },
+    { key: 'map', label: '📍 Sân gần bạn', href: '/ban-do' },
     { key: 'news', label: '📰 Tin Tức', href: '/tin-tuc' },
     { key: 'software', label: '💻 Phần mềm', href: '/phan-mem' },
     { key: 'about', label: 'ℹ️ About Us', href: '/about-us' },
@@ -491,7 +491,7 @@ export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
         <div className={`hidden lg:block transition-colors duration-300 border-t ${
           isDarkMode ? 'bg-slate-950/70 border-slate-900' : 'bg-slate-100/80 border-slate-200'
         }`}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center justify-between overflow-x-auto">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center justify-center overflow-x-auto">
             <nav className="flex items-center gap-1 sm:gap-2 shrink-0 py-1">
               {navLinks.map((link) => {
                 const isActive = activeTab === link.key;
@@ -514,13 +514,6 @@ export default function HeaderNav({ activeTab = 'home' }: HeaderNavProps) {
                 );
               })}
             </nav>
-
-            <div className="hidden lg:flex items-center gap-4 text-[11px] font-semibold text-slate-400 shrink-0">
-              <span className={`flex items-center gap-1.5 ${isDarkMode ? 'text-slate-300' : 'text-slate-800 font-bold'}`}>
-                <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                Hotline Đặt Sân: <strong className="text-emerald-700 dark:text-emerald-500 font-mono text-xs">0816344504</strong>
-              </span>
-            </div>
           </div>
         </div>
       </header>
