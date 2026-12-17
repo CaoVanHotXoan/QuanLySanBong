@@ -846,17 +846,27 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                                   key={slot.start}
                                   type="button"
                                   onClick={() => handleToggleSlotFromMatrix(san, slot, slotData)}
-                                  className="w-full h-16 p-2 rounded-xl border border-emerald-500/40 bg-gradient-to-b from-[#0b241c]/70 to-[#061712]/70 hover:from-[#0e2e24] hover:to-[#081e17] hover:border-emerald-400 hover:scale-[1.02] shadow-sm flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer select-none text-center group"
+                                  className={`w-full h-16 p-2 rounded-xl border hover:scale-[1.02] shadow-sm flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer select-none text-center group ${
+                                    isDarkMode
+                                      ? 'border-emerald-500/40 bg-gradient-to-b from-[#0b241c]/70 to-[#061712]/70 hover:from-[#0e2e24] hover:to-[#081e17] hover:border-emerald-400'
+                                      : 'border-emerald-300 bg-gradient-to-b from-emerald-50 to-teal-50 hover:from-emerald-100 hover:to-teal-100 hover:border-emerald-500'
+                                  }`}
                                   title={`Trống: Bấm để chọn ca ${slot.start} - ${slot.end}`}
                                 >
-                                  <span className="text-xs font-black uppercase tracking-wide text-emerald-400 group-hover:text-emerald-300">
+                                  <span className={`text-xs font-black uppercase tracking-wide ${
+                                    isDarkMode ? 'text-emerald-400 group-hover:text-emerald-300' : 'text-emerald-700 group-hover:text-emerald-800'
+                                  }`}>
                                     TRỐNG
                                   </span>
                                   <div className="flex items-center gap-1.5">
-                                    <span className="text-[10px] font-mono font-bold text-teal-300">
+                                    <span className={`text-[10px] font-mono font-bold ${
+                                      isDarkMode ? 'text-teal-300' : 'text-teal-700'
+                                    }`}>
                                       {slot.label}
                                     </span>
-                                    <span className="text-[9px] font-mono text-emerald-400/80">
+                                    <span className={`text-[9px] font-mono ${
+                                      isDarkMode ? 'text-emerald-400/80' : 'text-emerald-700/80 font-semibold'
+                                    }`}>
                                       • {Math.round(san.don_gia_phut * 30 / 1000)}k
                                     </span>
                                   </div>
@@ -869,13 +879,13 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                     })()
                   ) : (
                     /* ================= MA TRẬN NHIỀU SÂN CHUẨN ĐẸP VỚI CỘT STICKY KHÔNG TRÀN ================= */
-                    <table className="w-full text-left border-separate border-spacing-0">
+                    <table className="min-w-full w-max text-left border-separate border-spacing-0">
                       <thead>
                         <tr>
                           {/* CỘT CỐ ĐỊNH: SÂN BÓNG */}
-                          <th className={`px-2.5 py-2 text-xs font-black uppercase tracking-wider w-32 min-w-[124px] lg:w-36 lg:min-w-[138px] sticky left-0 z-20 border-b border-r ${isDarkMode
-                            ? 'bg-[#0f172a] text-slate-200 border-slate-800 shadow-[4px_0_12px_rgba(0,0,0,0.5)]'
-                            : 'bg-slate-100 text-slate-800 border-slate-200 shadow-[4px_0_8px_rgba(0,0,0,0.08)]'
+                          <th className={`px-2.5 py-2 text-xs font-black uppercase tracking-wider w-32 min-w-[124px] max-w-[124px] lg:w-36 lg:min-w-[138px] lg:max-w-[138px] sticky left-0 z-20 border-b border-r ${isDarkMode
+                            ? 'bg-[#0f172a] text-slate-200 border-slate-700/80 shadow-[4px_0_12px_rgba(0,0,0,0.5)]'
+                            : 'bg-slate-100 text-slate-800 border-slate-300 shadow-[4px_0_8px_rgba(0,0,0,0.08)]'
                             }`}>
                             <div className="flex items-center gap-1.5">
                               <LandPlot className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -887,7 +897,7 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                           {availableTimeSlots.map((slot) => (
                             <th
                               key={slot.start}
-                              className={`p-2 text-center border-b border-l w-24 min-w-[96px] lg:w-28 lg:min-w-[110px] ${isDarkMode ? 'bg-[#0e1626] border-slate-800/80' : 'bg-slate-100 border-slate-200'
+                              className={`p-2 text-center border-b border-l w-24 min-w-[96px] lg:w-28 lg:min-w-[110px] ${isDarkMode ? 'bg-[#0e1626] border-slate-700/80' : 'bg-slate-100 border-slate-300'
                                 }`}
                             >
                               <div className={`text-xs font-black font-mono ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
@@ -897,6 +907,15 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                                 {slot.start} - {slot.end}
                               </div>
                             </th>
+                          ))}
+
+                          {/* CỘT LƯỚI BỔ SUNG KHI ÍT KHUNG GIỜ ĐỂ GIỮ ĐƯỜNG KẺ ĐỀU ĐẸP */}
+                          {Array.from({ length: Math.max(0, 6 - availableTimeSlots.length) }).map((_, fIdx) => (
+                            <th
+                              key={`filler-h-${fIdx}`}
+                              className={`p-2 text-center border-b border-l w-24 min-w-[96px] lg:w-28 lg:min-w-[110px] ${isDarkMode ? 'bg-[#0e1626] border-slate-700/80' : 'bg-slate-100 border-slate-300'
+                                }`}
+                            />
                           ))}
                         </tr>
                       </thead>
@@ -915,9 +934,9 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                               className={isDarkMode ? 'hover:bg-slate-800/30 transition-colors' : 'hover:bg-slate-50 transition-colors'}
                             >
                               {/* CỘT TÊN SÂN CỐ ĐỊNH (STICKY LEFT CÓ SOLID BACKGROUND & BORDER ĐẬM) */}
-                              <td className={`px-2.5 py-2 w-32 min-w-[124px] lg:w-36 lg:min-w-[138px] sticky left-0 z-10 border-b border-r align-middle ${isDarkMode
-                                ? 'bg-[#0f172a] border-slate-800 shadow-[4px_0_12px_rgba(0,0,0,0.5)]'
-                                : 'bg-slate-50 border-slate-200 shadow-[4px_0_8px_rgba(0,0,0,0.08)]'
+                              <td className={`px-2.5 py-2 w-32 min-w-[124px] max-w-[124px] lg:w-36 lg:min-w-[138px] lg:max-w-[138px] sticky left-0 z-10 border-b border-r align-middle ${isDarkMode
+                                ? 'bg-[#0f172a] border-slate-700/80 shadow-[4px_0_12px_rgba(0,0,0,0.5)]'
+                                : 'bg-slate-50 border-slate-300 shadow-[4px_0_8px_rgba(0,0,0,0.08)]'
                                 }`}>
                                 <div className="flex items-center gap-1.5" title={san.ten_san}>
                                   <span className={`w-2 h-2 rounded-full shrink-0 ${san.trang_thai === 'SAN_SANG' ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-amber-400'}`} />
@@ -991,7 +1010,7 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                                 return (
                                   <td
                                     key={slot.start}
-                                    className={`p-1.5 border-b border-l text-center w-24 min-w-[96px] lg:w-28 lg:min-w-[110px] transition-colors ${isDarkMode ? 'border-slate-800/60 bg-[#0b111e]/60' : 'border-slate-200 bg-white'
+                                    className={`p-1.5 border-b border-l text-center w-24 min-w-[96px] lg:w-28 lg:min-w-[110px] transition-colors ${isDarkMode ? 'border-slate-700/80 bg-[#0b111e]/60' : 'border-slate-300 bg-white'
                                       }`}
                                   >
                                     {isFullyBooked2 ? (
@@ -1065,13 +1084,21 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                                       <button
                                         type="button"
                                         onClick={() => handleToggleSlotFromMatrix(san, slot, slotData)}
-                                        className="w-full h-14 lg:h-16 p-1.5 rounded-xl border border-emerald-500/40 bg-gradient-to-b from-[#0b241c]/70 to-[#061712]/70 hover:from-[#0e2e24] hover:to-[#081e17] hover:border-emerald-400 hover:scale-[1.03] shadow-sm hover:shadow-emerald-950/40 flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer select-none text-center group"
+                                        className={`w-full h-14 lg:h-16 p-1.5 rounded-xl border hover:scale-[1.03] shadow-sm flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer select-none text-center group ${
+                                          isDarkMode
+                                            ? 'border-emerald-500/40 bg-gradient-to-b from-[#0b241c]/70 to-[#061712]/70 hover:from-[#0e2e24] hover:to-[#081e17] hover:border-emerald-400 hover:shadow-emerald-950/40'
+                                            : 'border-emerald-300 bg-gradient-to-b from-emerald-50 to-teal-50 hover:from-emerald-100 hover:to-teal-100 hover:border-emerald-500'
+                                        }`}
                                         title={`Trống: Bấm để chọn ${san.ten_san} ca ${slot.start} - ${slot.end}`}
                                       >
-                                        <span className="text-[11px] font-black uppercase tracking-wide text-emerald-400 group-hover:text-emerald-300">
+                                        <span className={`text-[11px] font-black uppercase tracking-wide ${
+                                          isDarkMode ? 'text-emerald-400 group-hover:text-emerald-300' : 'text-emerald-700 group-hover:text-emerald-800'
+                                        }`}>
                                           TRỐNG
                                         </span>
-                                        <span className="text-[9px] font-mono text-teal-300/80">
+                                        <span className={`text-[9px] font-mono ${
+                                          isDarkMode ? 'text-teal-300/80' : 'text-teal-700 font-semibold'
+                                        }`}>
                                           {Math.round(san.don_gia_phut * 30 / 1000)}k
                                         </span>
                                       </button>
@@ -1079,6 +1106,13 @@ export default function PosHomeScheduleTab({ ctx }: { ctx: PosCtx }) {
                                   </td>
                                 );
                               })}
+                              {Array.from({ length: Math.max(0, 6 - availableTimeSlots.length) }).map((_, fIdx) => (
+                                <td
+                                  key={`filler-c-${san.id}-${fIdx}`}
+                                  className={`p-1.5 border-b border-l w-24 min-w-[96px] lg:w-28 lg:min-w-[110px] ${isDarkMode ? 'border-slate-700/80 bg-[#0b111e]/40' : 'border-slate-300 bg-white/60'
+                                    }`}
+                                />
+                              ))}
                             </tr>
                           );
                         })}

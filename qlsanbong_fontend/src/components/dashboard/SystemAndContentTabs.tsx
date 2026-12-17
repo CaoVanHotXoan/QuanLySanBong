@@ -98,6 +98,59 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
 
   const [faqFeaturedFilter, setFaqFeaturedFilter] = useState<'ALL' | 'FEATURED' | 'NORMAL'>('ALL');
   const [faqStatusFilter, setFaqStatusFilter] = useState<'ALL' | 'ACTIVE' | 'HIDDEN'>('ALL');
+  const [isQuickUrlModalOpen, setIsQuickUrlModalOpen] = useState(false);
+  const [quickNewsUrl, setQuickNewsUrl] = useState('');
+  const [isExtractingNewsUrl, setIsExtractingNewsUrl] = useState(false);
+  const [newsCategoryFilter, setNewsCategoryFilter] = useState<string>('ALL');
+
+  const handleExtractNewsFromUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loaiTinList.length === 0) {
+      setToastMessage({ type: 'error', message: '⚠️ Vui lòng tạo ít nhất 1 Loại tin tức trước khi viết bài!' });
+      return;
+    }
+    const trimmedUrl = quickNewsUrl.trim();
+    if (!trimmedUrl) {
+      setToastMessage({ type: 'error', message: 'Vui lòng dán đường link bài viết tin tức!' });
+      return;
+    }
+
+    try {
+      setIsExtractingNewsUrl(true);
+      const res = await contentService.extractTinTucFromUrl(trimmedUrl);
+      if (!res?.success || !res?.data) {
+        setToastMessage({ type: 'error', message: res?.message || 'Không thể trích xuất thông tin từ đường link này!' });
+        return;
+      }
+
+      const extracted = res.data;
+      setIsQuickUrlModalOpen(false);
+      setQuickNewsUrl('');
+      setNewsModal({
+        isOpen: true,
+        mode: 'ADD',
+        data: {
+          ma_loai_tin: loaiTinList[0]?.id,
+          tieu_de: extracted.tieu_de || '',
+          tom_tat: extracted.tom_tat || '',
+          noi_dung: extracted.noi_dung || '',
+          hinh_anh: extracted.hinh_anh || '',
+          trang_thai: 1
+        }
+      });
+      setToastMessage({
+        type: 'success',
+        message: '✅ Đã lấy thông tin bài viết! Vui lòng kiểm tra lại rồi bấm Xác nhận để lưu.'
+      });
+    } catch (error: any) {
+      setToastMessage({
+        type: 'error',
+        message: error?.response?.data?.message || error?.message || 'Lỗi khi phân tích đường link bài viết!'
+      });
+    } finally {
+      setIsExtractingNewsUrl(false);
+    }
+  };
 
   return (
     <>
@@ -1151,6 +1204,7 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
                         pagedData.items.map((v) => {
                           const isActive = (v.trang_thai as any) == 1 || (v.trang_thai as any) === true;
                           const isKhachMoi = (v.chi_danh_cho_khach_moi as any) == 1 || (v.chi_danh_cho_khach_moi as any) === true;
+                          const isChiNhapMa = (v.chi_nhap_ma as any) == 1 || (v.chi_nhap_ma as any) === true;
 
                           return (
                             <tr key={v.id} className="hover:bg-slate-50/50 dark:hover:bg-emerald-950/20 transition-colors">
@@ -1163,6 +1217,11 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
                                   {isKhachMoi && (
                                     <span className="text-[10px] px-2 py-0.5 rounded font-black bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                                       Bạn Mới
+                                    </span>
+                                  )}
+                                  {isChiNhapMa && (
+                                    <span className="text-[10px] px-2 py-0.5 rounded font-black bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-500/30" title="Ẩn khỏi danh sách gợi ý thanh toán, chỉ áp dụng khi khách nhập đúng mã">
+                                      🔒 Nhập mã
                                     </span>
                                   )}
                                   {v.thu_trong_tuan && (
@@ -1584,40 +1643,86 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
                 TAB 16: TIN TỨC & BÀI VIẾT (TIN_TUC)
                 ================================================================= */}
             {activeTab === 'TIN_TUC' && (() => {
-              const pagedData = getPaginatedData(newsList, 'TIN_TUC', 10);
+              const filteredNewsList = newsCategoryFilter === 'ALL'
+                ? newsList
+                : newsList.filter((nw) => String(nw.ma_loai_tin) === newsCategoryFilter);
+              const pagedData = getPaginatedData(filteredNewsList, 'TIN_TUC', 10);
               return (
-              <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
-                <div className={`p-5 flex flex-wrap items-center justify-between gap-3 border-b ${isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'}`}>
+              <div className={`rounded-2xl border overflow-visible shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
+                <div className={`p-5 flex flex-wrap items-center justify-between gap-3 border-b rounded-t-2xl ${isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'}`}>
                   <div>
                     <h3 className="text-base font-black flex items-center gap-2">
                       <FileText className="w-5 h-5 text-emerald-600" /> Quản Lý Tin Tức & Bài Viết
                     </h3>
                   </div>
-                  <button
-                    onClick={() => {
-                      if (loaiTinList.length === 0) {
-                        setToastMessage({ type: 'error', message: '⚠️ Vui lòng tạo ít nhất 1 Loại tin tức trước khi viết bài!' });
-                        return;
-                      }
-                      setNewsModal({
-                        isOpen: true,
-                        mode: 'ADD',
-                        data: {
-                          ma_loai_tin: loaiTinList[0]?.id,
-                          tieu_de: '',
-                          tom_tat: '',
-                          noi_dung: '',
-                          hinh_anh: '',
-                          trang_thai: 1
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shadow-sm ${
+                      isDarkMode ? 'bg-[#070d1e] border-emerald-800/50 text-slate-200' : 'bg-white border-slate-300 text-slate-800'
+                    }`}>
+                      <Filter className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <select
+                        aria-label="Lọc theo loại tin tức"
+                        value={newsCategoryFilter}
+                        onChange={(e) => {
+                          setNewsCategoryFilter(e.target.value);
+                          setTabPage('TIN_TUC', 1);
+                        }}
+                        className="bg-transparent outline-none cursor-pointer font-bold text-xs pr-1"
+                      >
+                        <option value="ALL" className={isDarkMode ? 'bg-[#0b132b] text-white' : 'bg-white text-slate-900'}>
+                          Tất cả loại tin ({newsList.length})
+                        </option>
+                        {loaiTinList.map((lt) => (
+                          <option key={lt.id} value={String(lt.id)} className={isDarkMode ? 'bg-[#0b132b] text-white' : 'bg-white text-slate-900'}>
+                            {lt.ten_loai}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (loaiTinList.length === 0) {
+                          setToastMessage({ type: 'error', message: '⚠️ Vui lòng tạo ít nhất 1 Loại tin tức trước khi viết bài!' });
+                          return;
                         }
-                      });
-                    }}
-                    className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
-                  >
-                    <Plus className="w-4 h-4 stroke-[3]" /> Viết Tin Tức Mới
-                  </button>
+                        setQuickNewsUrl('');
+                        setIsQuickUrlModalOpen(true);
+                      }}
+                      className={`px-4 py-2 rounded-xl text-xs font-black border shadow-sm flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02] ${
+                        isDarkMode
+                          ? 'bg-[#070d1e] border-sky-500/50 text-sky-300 hover:bg-sky-950/50'
+                          : 'bg-sky-50 border-sky-300 text-sky-700 hover:bg-sky-100'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" /> Thêm Nhanh Từ Link
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (loaiTinList.length === 0) {
+                          setToastMessage({ type: 'error', message: '⚠️ Vui lòng tạo ít nhất 1 Loại tin tức trước khi viết bài!' });
+                          return;
+                        }
+                        setNewsModal({
+                          isOpen: true,
+                          mode: 'ADD',
+                          data: {
+                            ma_loai_tin: loaiTinList[0]?.id,
+                            tieu_de: '',
+                            tom_tat: '',
+                            noi_dung: '',
+                            hinh_anh: '',
+                            trang_thai: 1
+                          }
+                        });
+                      }}
+                      className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
+                    >
+                      <Plus className="w-4 h-4 stroke-[3]" /> Viết Tin Tức Mới
+                    </button>
+                  </div>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto lg:overflow-visible">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-[#070d1e] text-emerald-300' : 'bg-slate-100 text-[#0f172a]'}`}>
@@ -1631,12 +1736,16 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-emerald-900/30">
-                      {newsList.length === 0 ? (
+                      {filteredNewsList.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="p-8 text-center text-slate-400 font-bold">Chưa có bài viết tin tức nào. Hãy bấm &quot;Viết Tin Tức Mới&quot; để tạo bài viết đầu tiên.</td>
+                          <td colSpan={7} className="p-8 text-center text-slate-400 font-bold">
+                            {newsList.length === 0
+                              ? 'Chưa có bài viết tin tức nào. Hãy bấm "Viết Tin Tức Mới" để tạo bài viết đầu tiên.'
+                              : 'Không có bài viết nào thuộc loại tin tức đã chọn.'}
+                          </td>
                         </tr>
                       ) : (
-                        pagedData.items.map((nw) => (
+                        pagedData.items.map((nw, idx) => (
                           <tr key={nw.id} className="hover:bg-slate-50/50 dark:hover:bg-emerald-950/20 transition-colors">
                             <td className="p-4">
                               {nw.hinh_anh ? (
@@ -1677,28 +1786,59 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
                                 );
                               })()}
                             </td>
-                            <td className="p-4 text-right space-x-2">
-                              <a
-                                href={`/tin-tuc?id=${nw.id}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="p-2 rounded-lg bg-blue-100 hover:bg-blue-200 dark:bg-blue-950 dark:hover:bg-blue-900 text-blue-800 dark:text-blue-200 cursor-pointer font-bold inline-flex items-center gap-1"
-                              >
-                                <Eye className="w-3.5 h-3.5" /> Xem
-                              </a>
-                              <button onClick={() => setNewsModal({
-                                isOpen: true,
-                                mode: 'EDIT',
-                                data: {
-                                  ...nw,
-                                  trang_thai: ((nw.trang_thai as any) == 1 || (nw.trang_thai as any) === true) ? 1 : 0
-                                }
-                              })} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-slate-800 dark:text-slate-200 cursor-pointer font-bold inline-flex items-center gap-1">
-                                <Edit2 className="w-3.5 h-3.5" /> Sửa
-                              </button>
-                              <button onClick={() => handleDeleteTinTuc(nw.id, nw.tieu_de)} className="p-2 rounded-lg bg-rose-100 hover:bg-rose-200 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 cursor-pointer font-bold inline-flex items-center gap-1">
-                                <Trash2 className="w-3.5 h-3.5" /> Xóa
-                              </button>
+                            <td className="p-4 text-right">
+                              <div className="relative inline-block group text-left">
+                                <button
+                                  type="button"
+                                  aria-label="Thao tác bài viết"
+                                  className={`p-2 rounded-xl border transition-all cursor-pointer inline-flex items-center justify-center ${
+                                    isDarkMode
+                                      ? 'bg-[#070d1e] border-emerald-800/50 text-slate-200 group-hover:border-emerald-500 group-hover:text-emerald-300'
+                                      : 'bg-slate-100 border-slate-200 text-slate-700 group-hover:bg-slate-200 group-hover:border-slate-300'
+                                  }`}
+                                >
+                                  <Menu className="w-4 h-4" />
+                                </button>
+                                <div
+                                  className={`absolute right-0 z-30 w-36 opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto transition-all duration-150 ${
+                                    idx === pagedData.items.length - 1 && pagedData.items.length >= 2 ? 'bottom-full pb-1.5' : 'top-full pt-1.5'
+                                  }`}
+                                >
+                                  <div className={`rounded-2xl border p-1.5 shadow-xl space-y-1 ${
+                                    isDarkMode ? 'bg-[#0b132b] border-emerald-800/60' : 'bg-white border-slate-200'
+                                  }`}>
+                                    <a
+                                      href={`/tin-tuc?id=${nw.id}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" /> Xem
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() => setNewsModal({
+                                        isOpen: true,
+                                        mode: 'EDIT',
+                                        data: {
+                                          ...nw,
+                                          trang_thai: ((nw.trang_thai as any) == 1 || (nw.trang_thai as any) === true) ? 1 : 0
+                                        }
+                                      })}
+                                      className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" /> Sửa
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteTinTuc(nw.id, nw.tieu_de)}
+                                      className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" /> Xóa
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -1716,6 +1856,68 @@ export default function SystemAndContentTabs({ ctx }: { ctx: DashboardCtx }) {
               </div>
               );
             })()}
+
+            {/* Modal Dán Link Thêm Nhanh Tin Tức */}
+            {isQuickUrlModalOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
+                <div className={`w-full max-w-lg p-5 sm:p-6 rounded-3xl border shadow-2xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}>
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-emerald-900/40 mb-4">
+                    <h3 className="font-black text-sm sm:text-base flex items-center gap-2">
+                      <Sparkles className="w-5 h-5 text-sky-500" />
+                      <span>Thêm Nhanh Tin Tức Từ Đường Link</span>
+                    </h3>
+                    <button
+                      type="button"
+                      disabled={isExtractingNewsUrl}
+                      onClick={() => setIsQuickUrlModalOpen(false)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleExtractNewsFromUrl} className="space-y-4 text-xs">
+                    <div>
+                      <label className="block font-black uppercase mb-1.5 text-slate-400">
+                        Đường link bài viết (URL) *
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        autoFocus
+                        disabled={isExtractingNewsUrl}
+                        value={quickNewsUrl}
+                        onChange={(e) => setQuickNewsUrl(e.target.value)}
+                        placeholder="https://vnexpress.net/..."
+                        className={`w-full px-3.5 py-2.5 rounded-xl border font-mono text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
+                      />
+                      <p className="mt-2 text-[11px] text-slate-400 leading-relaxed">
+                        Hệ thống sẽ tự động lấy tiêu đề, tóm tắt, ảnh đại diện và nội dung bài viết rồi mở form chi tiết để bạn xem trước, chỉnh sửa và xác nhận lưu vào CSDL.
+                      </p>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        disabled={isExtractingNewsUrl}
+                        onClick={() => setIsQuickUrlModalOpen(false)}
+                        className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isExtractingNewsUrl || !quickNewsUrl.trim()}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {isExtractingNewsUrl ? <Loader2 className="w-4 h-4 animate-spin" /> : <ExternalLink className="w-4 h-4" />}
+                        {isExtractingNewsUrl ? 'Đang lấy thông tin...' : 'Lấy Thông Tin & Xem Trước'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
     </>
   );
 }

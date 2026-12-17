@@ -563,6 +563,8 @@ export default function HomePage() {
   // State quản lý Mobile Hamburger Menu Drawer
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [aboutSocial, setAboutSocial] = useState<{ link_zalo?: string; link_facebook?: string; hotline?: string }>({});
+  const [isZaloModalOpen, setIsZaloModalOpen] = useState<boolean>(false);
+  const [copiedZaloPhone, setCopiedZaloPhone] = useState<boolean>(false);
 
   const loadAboutSocial = useCallback(() => {
     contentService.getAboutUs()
@@ -1798,7 +1800,7 @@ export default function HomePage() {
       setIsCheckingPayOS(true);
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/trang-thai/${orderCode}`);
+      const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/trang-thai/${orderCode}${manual ? '?manual=1' : ''}`);
       const data = await res.json();
       if (data.success && (data.isPaid || data.status === 'PAID')) {
         setQrModalAlert(null);
@@ -4478,20 +4480,22 @@ export default function HomePage() {
           cartCourts.length > 0 && !isMultiBookingModalOpen && !selectedSlot ? 'bottom-24' : 'bottom-5'
         }`}
       >
-        <a
-          href={aboutSocial.link_zalo || `https://zalo.me/${(aboutSocial.hotline || '0816344504').replace(/\D/g, '')}`}
-          target="_blank"
-          rel="noopener noreferrer"
+        <button
+          type="button"
+          onClick={() => {
+            setCopiedZaloPhone(false);
+            setIsZaloModalOpen(true);
+          }}
           title="Liên hệ Zalo"
           aria-label="Liên hệ Zalo"
-          className="relative w-11 h-11 rounded-full flex items-center justify-center group"
+          className="relative w-11 h-11 rounded-full flex items-center justify-center group cursor-pointer"
         >
           <span className="absolute inset-0 rounded-full bg-[#0068FF]/45 animate-ping" />
           <span className="absolute -inset-1 rounded-full bg-[#0068FF]/25 animate-pulse" />
           <span className="relative w-11 h-11 rounded-full bg-[#0068FF] hover:bg-[#0055d4] text-white shadow-lg shadow-blue-600/35 border-2 border-white/90 flex items-center justify-center transition-transform group-hover:scale-110 group-active:scale-95">
             <span className="font-black text-[11px] tracking-tight leading-none">Zalo</span>
           </span>
-        </a>
+        </button>
         <a
           href={aboutSocial.link_facebook || 'https://www.facebook.com'}
           target="_blank"
@@ -4509,6 +4513,105 @@ export default function HomePage() {
           </span>
         </a>
       </div>
+
+      {/* MODAL LIÊN HỆ ZALO (MÃ QR & SỐ ĐIỆN THOẠI) */}
+      {isZaloModalOpen && (() => {
+        const zaloPhone = aboutSocial.hotline || '0816344504';
+        const zaloPhoneClean = zaloPhone.replace(/\D/g, '') || '0816344504';
+        const zaloLink = aboutSocial.link_zalo || `https://zalo.me/${zaloPhoneClean}`;
+        return (
+          <div
+            className="fixed inset-0 z-[500] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+            onClick={() => setIsZaloModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-sm rounded-3xl border shadow-2xl overflow-hidden ${
+                isDarkMode
+                  ? 'bg-slate-900 border-slate-700 text-white'
+                  : 'bg-white border-slate-200 text-slate-900'
+              }`}
+            >
+              {/* Header */}
+              <div className="px-5 py-4 bg-gradient-to-r from-[#0068FF] to-blue-600 text-white flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-full bg-white text-[#0068FF] font-black text-xs flex items-center justify-center shadow-sm">
+                    Zalo
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-black leading-tight">Liên Hệ Qua Zalo</h3>
+                    <p className="text-[11px] text-blue-100">Quét mã QR hoặc kết bạn qua SĐT</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsZaloModalOpen(false)}
+                  className="p-1.5 rounded-full hover:bg-white/20 text-white cursor-pointer transition-colors"
+                  aria-label="Đóng modal Zalo"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-5 flex flex-col items-center text-center space-y-4">
+                <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-md">
+                  <img
+                    src="/images/zalo-qr.jpg"
+                    alt="Mã QR Zalo"
+                    className="w-52 h-52 object-contain rounded-xl"
+                  />
+                </div>
+
+                <div className={`w-full p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                  isDarkMode ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-50 border-slate-200'
+                }`}>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#0068FF]/15 text-[#0068FF] flex items-center justify-center shrink-0">
+                      <Phone className="w-4 h-4" />
+                    </div>
+                    <div className="text-left min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Số điện thoại Zalo
+                      </div>
+                      <div className="text-sm font-black tracking-wide truncate">
+                        {zaloPhone}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(zaloPhone);
+                      setCopiedZaloPhone(true);
+                      setTimeout(() => setCopiedZaloPhone(false), 2000);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                      copiedZaloPhone
+                        ? 'bg-emerald-500 text-slate-950'
+                        : isDarkMode
+                          ? 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                          : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    {copiedZaloPhone ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedZaloPhone ? 'Đã chép' : 'Sao chép'}</span>
+                  </button>
+                </div>
+
+                <a
+                  href={zaloLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 rounded-xl bg-[#0068FF] hover:bg-[#0055d4] text-white font-extrabold text-xs shadow-lg shadow-blue-600/25 transition-colors flex items-center justify-center gap-2"
+                >
+                  <span>Mở Zalo Chat Ngay</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* =====================================================================
           FLOATING BAR: THANH GIỎ SÂN NỔI Ở ĐÁY MÀN HÌNH (DẠNG THU GỌN CAPSULE)
@@ -7022,13 +7125,20 @@ export default function HomePage() {
         onLoginSuccess={(user) => {
           setCurrentUser(user);
           setIsLoginModalOpen(false);
+          const rawRedirect = Array.isArray(router.query.redirect)
+            ? router.query.redirect[0]
+            : router.query.redirect;
+          const safeRedirect =
+            typeof rawRedirect === 'string' && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+              ? rawRedirect
+              : '';
           const role = (user.vai_tro || '').toUpperCase();
           if (role === 'CHU_SAN') {
             triggerToast({
               type: 'success',
               message: `🎉 Đăng nhập Chủ sân thành công! Chào mừng ${user.ho_ten || user.ten_dang_nhap}.`,
             });
-            router.push('/chusan-dashboard');
+            router.push(safeRedirect || '/chusan-dashboard');
           } else if (role === 'ADMIN') {
             triggerToast({
               type: 'success',
@@ -7036,12 +7146,17 @@ export default function HomePage() {
             });
             if (router.query.requireAdmin === 'true') {
               router.push('/Dashboard');
+            } else if (safeRedirect) {
+              router.push(safeRedirect);
             }
           } else {
             triggerToast({
               type: 'success',
               message: `🎉 Đăng nhập thành công! Chào mừng ${user.ho_ten || user.email}.`,
             });
+            if (safeRedirect) {
+              router.push(safeRedirect);
+            }
           }
         }}
       />

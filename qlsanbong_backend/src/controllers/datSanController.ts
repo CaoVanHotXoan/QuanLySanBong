@@ -2574,6 +2574,63 @@ export const kiemTraTrungLichCoDinh = async (req: Request, res: Response) => {
     }
 };
 
+export const goiYKhungGioTrongLichCoDinh = async (req: Request, res: Response) => {
+    try {
+        const {
+            ma_san,
+            danh_sach_ma_san,
+            cac_thu_trong_tuan,
+            gio_bat_dau,
+            gio_ket_thuc,
+            tu_ngay,
+            den_ngay
+        } = req.body || {};
+
+        const courtIds: number[] = Array.isArray(danh_sach_ma_san) && danh_sach_ma_san.length > 0
+            ? Array.from(new Set(danh_sach_ma_san.map((id: any) => Number(id)).filter((id: number) => Number.isInteger(id) && id > 0)))
+            : (ma_san && Number(ma_san) > 0 ? [Number(ma_san)] : []);
+
+        if (courtIds.length === 0 || !cac_thu_trong_tuan || !gio_bat_dau || !gio_ket_thuc || !tu_ngay || !den_ngay) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vui lòng cung cấp đầy đủ thông tin sân, thứ, khung giờ và khoảng ngày.'
+            });
+        }
+
+        const pool = await poolPromise;
+        const perCourtLists: Array<Array<{ gio_bat_dau: string; gio_ket_thuc: string; thoi_luong_phut: number; so_buoi_hop_le: number }>> = [];
+
+        for (const courtId of courtIds) {
+            const result = await pool.request()
+                .input('ma_san', sql.Int, courtId)
+                .input('cac_thu_trong_tuan', sql.VarChar(50), String(cac_thu_trong_tuan))
+                .input('gio_bat_dau_mong_muon', sql.VarChar(8), String(gio_bat_dau))
+                .input('gio_ket_thuc_mong_muon', sql.VarChar(8), String(gio_ket_thuc))
+                .input('tu_ngay', sql.Date, String(tu_ngay))
+                .input('den_ngay', sql.Date, String(den_ngay))
+                .execute('dbo.sp_GoiYKhungGioTrongLichCoDinh');
+            perCourtLists.push(result.recordset || []);
+        }
+
+        let commonSuggestions = perCourtLists[0] || [];
+        for (let i = 1; i < perCourtLists.length; i++) {
+            const keySet = new Set(perCourtLists[i].map((s) => `${s.gio_bat_dau}|${s.thoi_luong_phut}`));
+            commonSuggestions = commonSuggestions.filter((s) => keySet.has(`${s.gio_bat_dau}|${s.thoi_luong_phut}`));
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: commonSuggestions.slice(0, 8)
+        });
+    } catch (error: any) {
+        console.error('Lỗi goiYKhungGioTrongLichCoDinh:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể gợi ý khung giờ trống.'
+        });
+    }
+};
+
 export const themLichCoDinh = async (req: any, res: Response) => {
     try {
         const {
@@ -3177,15 +3234,29 @@ export const kiemTraThanhToanLichCoDinh = async (req: AuthRequest, res: Response
             return res.status(200).json({ success: true, status: 'PAID', data: entry.createdContract });
         }
 
-        if (!payOS) {
-            return res.status(500).json({ success: false, message: 'Cổng thanh toán PayOS chưa sẵn sàng.' });
+        let isDemoConfirmed = false;
+        if (String(req.query.manual || '') === '1') {
+            const pool = await poolPromise;
+            const cfgRes = await pool.request()
+                .input('ma_cau_hinh', sql.VarChar(50), 'DEMO_CHUYEN_KHOAN')
+                .execute('sp_LayGiaTriCauHinh');
+            isDemoConfirmed = String(cfgRes.recordset?.[0]?.gia_tri || '0') === '1';
         }
 
-        const info: any = payOS.paymentRequests?.get
-            ? await payOS.paymentRequests.get(orderCode)
-            : await payOS.getPaymentLinkInformation(orderCode);
+        let status = '';
+        if (isDemoConfirmed) {
+            status = 'PAID';
+        } else {
+            if (!payOS) {
+                return res.status(500).json({ success: false, message: 'Cổng thanh toán PayOS chưa sẵn sàng.' });
+            }
 
-        const status = String(info?.status || '').toUpperCase();
+            const info: any = payOS.paymentRequests?.get
+                ? await payOS.paymentRequests.get(orderCode)
+                : await payOS.getPaymentLinkInformation(orderCode);
+
+            status = String(info?.status || '').toUpperCase();
+        }
         if (status === 'PAID') {
             const notePrefix = entry.loai_thanh_toan === 'TOAN_BO'
                 ? `Đã thanh toán 100% qua PayOS (#${orderCode})`

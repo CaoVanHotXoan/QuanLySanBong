@@ -22,6 +22,7 @@ router.delete('/tin-tuc/loai-tin/:id', verifyToken, authorizeRoles('ADMIN', 'QUA
 router.get('/tin-tuc', contentController.layDanhSachTinTuc);
 router.get('/tin-tuc/admin', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachTinTucAdmin);
 router.get('/tin-tuc/:id', contentController.layChiTietTinTuc);
+router.post('/tin-tuc/extract-url', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.trichXuatTinTucTuUrl);
 router.post('/tin-tuc', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.themTinTuc);
 router.put('/tin-tuc/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaTinTuc);
 router.delete('/tin-tuc/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaTinTuc);
@@ -40,6 +41,7 @@ router.delete('/lien-he/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIE
 // --- BANNER ---
 router.get('/banner', contentController.layDanhSachBanner);
 router.get('/banner/admin', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachBannerAdmin);
+router.post('/banner/extract-video', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.trichXuatVideoBanner);
 router.post('/banner', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.themBanner);
 router.put('/banner/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaBanner);
 router.delete('/banner/:id', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaBanner);

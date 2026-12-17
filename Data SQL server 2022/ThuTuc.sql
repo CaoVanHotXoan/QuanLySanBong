@@ -4559,20 +4559,30 @@ BEGIN
         DBCC CHECKIDENT ('Khung_Gio', RESEED, 0);
 
         INSERT INTO Khung_Gio (gio_bat_dau, gio_ket_thuc, nhan_hien_thi, thu_tu, trang_thai) VALUES
-        ('06:00', '07:00', N'6h', 1, 1),
-        ('07:00', '08:00', N'7h', 2, 1),
-        ('08:00', '09:00', N'8h', 3, 1),
-        ('09:00', '10:00', N'9h', 4, 1),
-        ('10:00', '11:00', N'10h', 5, 1),
-        ('11:00', '12:00', N'11h', 6, 1),
-        ('12:00', '13:00', N'12h', 7, 1),
-        ('13:00', '14:00', N'13h', 8, 1),
-        ('14:00', '15:00', N'14h', 9, 1),
-        ('15:00', '16:00', N'15h', 10, 1),
-        ('16:00', '17:00', N'16h', 11, 1),
-        ('17:00', '18:00', N'17h', 12, 1),
-        ('18:00', '19:00', N'18h', 13, 1),
-        ('19:00', '20:00', N'19h', 14, 1);
+        ('00:00', '01:00', N'0h', 1, 1),
+        ('01:00', '02:00', N'1h', 2, 1),
+        ('02:00', '03:00', N'2h', 3, 1),
+        ('03:00', '04:00', N'3h', 4, 1),
+        ('04:00', '05:00', N'4h', 5, 1),
+        ('05:00', '06:00', N'5h', 6, 1),
+        ('06:00', '07:00', N'6h', 7, 1),
+        ('07:00', '08:00', N'7h', 8, 1),
+        ('08:00', '09:00', N'8h', 9, 1),
+        ('09:00', '10:00', N'9h', 10, 1),
+        ('10:00', '11:00', N'10h', 11, 1),
+        ('11:00', '12:00', N'11h', 12, 1),
+        ('12:00', '13:00', N'12h', 13, 1),
+        ('13:00', '14:00', N'13h', 14, 1),
+        ('14:00', '15:00', N'14h', 15, 1),
+        ('15:00', '16:00', N'15h', 16, 1),
+        ('16:00', '17:00', N'16h', 17, 1),
+        ('17:00', '18:00', N'17h', 18, 1),
+        ('18:00', '19:00', N'18h', 19, 1),
+        ('19:00', '20:00', N'19h', 20, 1),
+        ('20:00', '21:00', N'20h', 21, 1),
+        ('21:00', '22:00', N'21h', 22, 1),
+        ('22:00', '23:00', N'22h', 23, 1),
+        ('23:00', '24:00', N'23h', 24, 1);
 
         COMMIT TRANSACTION;
 
@@ -6441,6 +6451,12 @@ BEGIN
         VALUES ('GMAIL_SMTP_ENABLED', N'Gửi Email & OTP qua Gmail SMTP', '1', N'Bật/Tắt chức năng gửi mã OTP và email thông báo qua máy chủ Google Gmail SMTP', GETDATE());
     END;
 
+    IF @ma_cau_hinh = 'DEMO_CHUYEN_KHOAN' AND NOT EXISTS (SELECT 1 FROM Cau_Hinh_He_Thong WHERE ma_cau_hinh = 'DEMO_CHUYEN_KHOAN')
+    BEGIN
+        INSERT INTO Cau_Hinh_He_Thong (ma_cau_hinh, ten_cau_hinh, gia_tri, mo_ta, ngay_cap_nhat)
+        VALUES ('DEMO_CHUYEN_KHOAN', N'Chế độ Demo chuyển khoản đặt sân', '0', N'0 = Chuyển khoản thật qua PayOS; 1 = Chế độ Demo (bấm Tôi đã chuyển khoản sẽ xác nhận thành công ngay)', GETDATE());
+    END;
+
     SELECT TOP 1 ma_cau_hinh, ten_cau_hinh, gia_tri, mo_ta, ngay_cap_nhat
     FROM Cau_Hinh_He_Thong
     WHERE ma_cau_hinh = @ma_cau_hinh;
@@ -6714,7 +6730,15 @@ BEGIN
             CASE WHEN @buoi_trung = 0 AND @total_buoi > 0 THEN 1 ELSE 0 END AS hop_le_hoan_toan;
 
         -- Result set 2: Chi tiết từng ngày
-        SELECT ngay_da, thu_tieng_viet, bi_trung, ly_do_trung
+        DECLARE @ten_san NVARCHAR(100) = (SELECT TOP 1 ten_san FROM dbo.San WHERE id = @ma_san);
+        SELECT
+            ngay_da,
+            thu_tieng_viet,
+            bi_trung,
+            ly_do_trung,
+            @ten_san AS ten_san,
+            CONVERT(VARCHAR(5), @clean_gbd, 108) AS gio_bat_dau,
+            CONVERT(VARCHAR(5), @clean_gkt, 108) AS gio_ket_thuc
         FROM #DanhSachNgayDuKien
         ORDER BY ngay_da ASC;
 
@@ -6722,6 +6746,172 @@ BEGIN
     END TRY
     BEGIN CATCH
         IF OBJECT_ID('tempdb..#DanhSachNgayDuKien') IS NOT NULL DROP TABLE #DanhSachNgayDuKien;
+        ;THROW;
+    END CATCH;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_GoiYKhungGioTrongLichCoDinh
+    @ma_san INT,
+    @cac_thu_trong_tuan VARCHAR(50),
+    @gio_bat_dau_mong_muon VARCHAR(8),
+    @gio_ket_thuc_mong_muon VARCHAR(8),
+    @tu_ngay DATE,
+    @den_ngay DATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        DECLARE @clean_gbd TIME = CAST(CASE
+            WHEN @gio_bat_dau_mong_muon LIKE '24:00%' THEN '23:59:59'
+            WHEN LEN(LTRIM(RTRIM(@gio_bat_dau_mong_muon))) = 5 THEN CONCAT(LTRIM(RTRIM(@gio_bat_dau_mong_muon)), ':00')
+            ELSE LTRIM(RTRIM(@gio_bat_dau_mong_muon))
+        END AS TIME);
+
+        DECLARE @clean_gkt TIME = CAST(CASE
+            WHEN @gio_ket_thuc_mong_muon LIKE '24:00%' THEN '23:59:59'
+            WHEN LEN(LTRIM(RTRIM(@gio_ket_thuc_mong_muon))) = 5 THEN CONCAT(LTRIM(RTRIM(@gio_ket_thuc_mong_muon)), ':00')
+            ELSE LTRIM(RTRIM(@gio_ket_thuc_mong_muon))
+        END AS TIME);
+
+        DECLARE @desired_min INT = DATEDIFF(MINUTE, '00:00:00', @clean_gbd);
+        DECLARE @desired_dur INT = DATEDIFF(MINUTE, @clean_gbd, @clean_gkt);
+        IF @desired_dur IS NULL OR @desired_dur <= 0 SET @desired_dur = 60;
+
+        DECLARE @open_str VARCHAR(8) = '06:00';
+        DECLARE @close_str VARCHAR(8) = '22:00';
+        SELECT TOP 1
+            @open_str = ISNULL(NULLIF(LTRIM(RTRIM(cs.gio_mo_cua)), ''), '06:00'),
+            @close_str = ISNULL(NULLIF(LTRIM(RTRIM(cs.gio_dong_cua)), ''), '22:00')
+        FROM dbo.San s
+        INNER JOIN dbo.Co_So cs ON s.ma_co_so = cs.id
+        WHERE s.id = @ma_san;
+
+        DECLARE @open_min INT = TRY_CAST(LEFT(@open_str, 2) AS INT) * 60 + ISNULL(TRY_CAST(SUBSTRING(@open_str, 4, 2) AS INT), 0);
+        DECLARE @close_min INT = CASE
+            WHEN @close_str LIKE '24:00%' THEN 1440
+            ELSE TRY_CAST(LEFT(@close_str, 2) AS INT) * 60 + ISNULL(TRY_CAST(SUBSTRING(@close_str, 4, 2) AS INT), 0)
+        END;
+        IF @open_min IS NULL OR @open_min < 0 SET @open_min = 360;
+        IF @close_min IS NULL OR @close_min <= @open_min SET @close_min = 1320;
+
+        CREATE TABLE #NgayDuKienGoiY (
+            ngay_da DATE PRIMARY KEY
+        );
+
+        DECLARE @cur DATE = @tu_ngay;
+        WHILE @cur <= @den_ngay
+        BEGIN
+            DECLARE @dw_offset INT = ((DATEPART(dw, @cur) + @@DATEFIRST - 1) % 7);
+            DECLARE @day_code_vn VARCHAR(5) = CASE WHEN @dw_offset = 0 THEN 'CN' ELSE CAST((@dw_offset + 1) AS VARCHAR(5)) END;
+
+            IF (CHARINDEX(@day_code_vn, @cac_thu_trong_tuan) > 0)
+               OR (@dw_offset = 0 AND (CHARINDEX('8', @cac_thu_trong_tuan) > 0 OR CHARINDEX('1', @cac_thu_trong_tuan) > 0 OR CHARINDEX('CN', @cac_thu_trong_tuan) > 0))
+            BEGIN
+                INSERT INTO #NgayDuKienGoiY (ngay_da) VALUES (@cur);
+            END;
+            SET @cur = DATEADD(DAY, 1, @cur);
+        END;
+
+        DECLARE @total_days INT = (SELECT COUNT(*) FROM #NgayDuKienGoiY);
+
+        CREATE TABLE #KetQuaGoiY (
+            gio_bat_dau VARCHAR(5),
+            gio_ket_thuc VARCHAR(5),
+            thoi_luong_phut INT,
+            so_buoi_hop_le INT,
+            khac_thoi_luong INT,
+            do_lech_gio INT
+        );
+
+        IF @total_days > 0
+        BEGIN
+            DECLARE @Durations TABLE (dur INT);
+            INSERT INTO @Durations (dur) VALUES (60), (90), (120);
+            IF @desired_dur NOT IN (60, 90, 120) INSERT INTO @Durations (dur) VALUES (@desired_dur);
+
+            DECLARE @dur INT;
+            DECLARE cur_dur CURSOR LOCAL FAST_FORWARD FOR SELECT dur FROM @Durations;
+            OPEN cur_dur;
+            FETCH NEXT FROM cur_dur INTO @dur;
+
+            WHILE @@FETCH_STATUS = 0
+            BEGIN
+                DECLARE @s_min INT = @open_min;
+                WHILE @s_min + @dur <= @close_min
+                BEGIN
+                    DECLARE @e_min INT = @s_min + @dur;
+                    DECLARE @cand_start TIME = DATEADD(MINUTE, @s_min, CAST('00:00:00' AS TIME));
+                    DECLARE @cand_end TIME = CASE
+                        WHEN @e_min >= 1440 THEN CAST('23:59:59' AS TIME)
+                        ELSE DATEADD(MINUTE, @e_min, CAST('00:00:00' AS TIME))
+                    END;
+
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM #NgayDuKienGoiY n
+                        WHERE EXISTS (
+                            SELECT 1 FROM dbo.Don_Dat_San d
+                            WHERE d.ma_san = @ma_san
+                              AND d.ngay_da = n.ngay_da
+                              AND d.trang_thai != 'DA_HUY'
+                              AND d.gio_bat_dau < @cand_end
+                              AND (d.gio_ket_thuc IS NULL OR d.gio_ket_thuc > @cand_start)
+                        )
+                        OR EXISTS (
+                            SELECT 1 FROM dbo.Khoa_Khung_Gio k
+                            WHERE k.ma_san = @ma_san
+                              AND (k.ngay_khoa IS NULL OR k.ngay_khoa = n.ngay_da)
+                              AND k.gio_bat_dau < @cand_end
+                              AND k.gio_ket_thuc > @cand_start
+                        )
+                    )
+                    BEGIN
+                        INSERT INTO #KetQuaGoiY (
+                            gio_bat_dau,
+                            gio_ket_thuc,
+                            thoi_luong_phut,
+                            so_buoi_hop_le,
+                            khac_thoi_luong,
+                            do_lech_gio
+                        )
+                        VALUES (
+                            RIGHT('0' + CAST(@s_min / 60 AS VARCHAR(2)), 2) + ':' + RIGHT('0' + CAST(@s_min % 60 AS VARCHAR(2)), 2),
+                            CASE
+                                WHEN @e_min >= 1440 THEN '24:00'
+                                ELSE RIGHT('0' + CAST(@e_min / 60 AS VARCHAR(2)), 2) + ':' + RIGHT('0' + CAST(@e_min % 60 AS VARCHAR(2)), 2)
+                            END,
+                            @dur,
+                            @total_days,
+                            CASE WHEN @dur = @desired_dur THEN 0 ELSE 1 END,
+                            ABS(@s_min - @desired_min)
+                        );
+                    END;
+
+                    SET @s_min += 30;
+                END;
+
+                FETCH NEXT FROM cur_dur INTO @dur;
+            END;
+
+            CLOSE cur_dur;
+            DEALLOCATE cur_dur;
+        END;
+
+        SELECT
+            gio_bat_dau,
+            gio_ket_thuc,
+            thoi_luong_phut,
+            so_buoi_hop_le
+        FROM #KetQuaGoiY
+        ORDER BY khac_thoi_luong ASC, do_lech_gio ASC, gio_bat_dau ASC;
+
+        DROP TABLE #KetQuaGoiY;
+        DROP TABLE #NgayDuKienGoiY;
+    END TRY
+    BEGIN CATCH
+        IF OBJECT_ID('tempdb..#KetQuaGoiY') IS NOT NULL DROP TABLE #KetQuaGoiY;
+        IF OBJECT_ID('tempdb..#NgayDuKienGoiY') IS NOT NULL DROP TABLE #NgayDuKienGoiY;
         ;THROW;
     END CATCH;
 END;
@@ -8583,6 +8773,7 @@ BEGIN
             km.giam_toi_da,
             km.don_toi_thieu,
             km.chi_danh_cho_khach_moi,
+            ISNULL(km.chi_nhap_ma, 0) AS chi_nhap_ma,
             CONVERT(VARCHAR(5), km.gio_bat_dau, 108) AS gio_bat_dau,
             CONVERT(VARCHAR(5), km.gio_ket_thuc, 108) AS gio_ket_thuc,
             km.thu_trong_tuan,
@@ -8609,6 +8800,7 @@ BEGIN
               OR (km.ma_co_so IS NULL AND km.ma_chu_san IS NULL)
               OR (km.ma_co_so IS NULL AND EXISTS (SELECT 1 FROM Co_So c2 WHERE c2.id = @ma_co_so AND c2.ma_chu_san = km.ma_chu_san))
           )
+          AND ISNULL(km.chi_nhap_ma, 0) = 0
           AND (km.ngay_bat_dau IS NULL OR km.ngay_bat_dau <= GETDATE())
           AND (km.ngay_ket_thuc IS NULL OR km.ngay_ket_thuc >= GETDATE())
           AND (km.so_luong IS NULL OR km.so_luong = 0 OR km.so_luong_da_dung < km.so_luong)
@@ -8829,6 +9021,7 @@ BEGIN
             km.giam_toi_da,
             km.don_toi_thieu,
             km.chi_danh_cho_khach_moi,
+            ISNULL(km.chi_nhap_ma, 0) AS chi_nhap_ma,
             CONVERT(VARCHAR(5), km.gio_bat_dau, 108) AS gio_bat_dau,
             CONVERT(VARCHAR(5), km.gio_ket_thuc, 108) AS gio_ket_thuc,
             km.thu_trong_tuan,
@@ -8869,6 +9062,7 @@ CREATE OR ALTER PROCEDURE sp_ThemVoucher
     @giam_toi_da DECIMAL(10, 2) = NULL,
     @don_toi_thieu DECIMAL(10, 2) = 0,
     @chi_danh_cho_khach_moi BIT = 0,
+    @chi_nhap_ma BIT = 0,
     @gio_bat_dau TIME = NULL,
     @gio_ket_thuc TIME = NULL,
     @thu_trong_tuan VARCHAR(50) = NULL,
@@ -8930,14 +9124,14 @@ BEGIN
 
             INSERT INTO Khuyen_Mai (
                 ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam,
-                giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi,
+                giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, chi_nhap_ma,
                 gio_bat_dau, gio_ket_thuc, thu_trong_tuan,
                 so_luong, so_luong_da_dung,
                 ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so
             )
             VALUES (
                 @ma_code, LTRIM(RTRIM(@tieu_de)), @mo_ta, @loai_giam, @gia_tri_giam,
-                @giam_toi_da, ISNULL(@don_toi_thieu, 0), ISNULL(@chi_danh_cho_khach_moi, 0),
+                @giam_toi_da, ISNULL(@don_toi_thieu, 0), ISNULL(@chi_danh_cho_khach_moi, 0), ISNULL(@chi_nhap_ma, 0),
                 @gio_bat_dau, @gio_ket_thuc, @thu_trong_tuan,
                 CASE WHEN @so_luong > 0 THEN @so_luong ELSE NULL END, 0,
                 ISNULL(@ngay_bat_dau, GETDATE()), @ngay_ket_thuc, ISNULL(@trang_thai, 1), @ma_chu_san, @ma_co_so
@@ -8968,6 +9162,7 @@ CREATE OR ALTER PROCEDURE sp_SuaVoucher
     @giam_toi_da DECIMAL(10, 2) = NULL,
     @don_toi_thieu DECIMAL(10, 2) = 0,
     @chi_danh_cho_khach_moi BIT = 0,
+    @chi_nhap_ma BIT = 0,
     @gio_bat_dau TIME = NULL,
     @gio_ket_thuc TIME = NULL,
     @thu_trong_tuan VARCHAR(50) = NULL,
@@ -9036,6 +9231,7 @@ BEGIN
                 giam_toi_da = @giam_toi_da,
                 don_toi_thieu = ISNULL(@don_toi_thieu, 0),
                 chi_danh_cho_khach_moi = ISNULL(@chi_danh_cho_khach_moi, 0),
+                chi_nhap_ma = ISNULL(@chi_nhap_ma, 0),
                 gio_bat_dau = @gio_bat_dau,
                 gio_ket_thuc = @gio_ket_thuc,
                 thu_trong_tuan = @thu_trong_tuan,
@@ -9129,6 +9325,11 @@ BEGIN
     BEGIN TRY
         DECLARE @offset INT = CASE WHEN @page IS NOT NULL AND @limit IS NOT NULL AND @page >= 1 AND @limit >= 1 THEN (@page - 1) * @limit ELSE 0 END;
         DECLARE @fetch INT = CASE WHEN @page IS NOT NULL AND @limit IS NOT NULL AND @page >= 1 AND @limit >= 1 THEN @limit ELSE 2147483647 END;
+        DECLARE @clean_qh NVARCHAR(100) = LTRIM(RTRIM(ISNULL(@quan_huyen, N'')));
+        DECLARE @short_qh NVARCHAR(100) = @clean_qh;
+        IF @short_qh LIKE N'Phường %' SET @short_qh = LTRIM(RTRIM(SUBSTRING(@short_qh, 8, 100)));
+        ELSE IF @short_qh LIKE N'Xã %' SET @short_qh = LTRIM(RTRIM(SUBSTRING(@short_qh, 4, 100)));
+        ELSE IF @short_qh LIKE N'Thị trấn %' SET @short_qh = LTRIM(RTRIM(SUBSTRING(@short_qh, 10, 100)));
 
         ;WITH CoSoLoc AS (
             SELECT 
@@ -9201,7 +9402,11 @@ BEGIN
             WHERE cs.trang_thai = 1
               AND (@ma_chu_san IS NULL OR @ma_chu_san = 0 OR cs.ma_chu_san = @ma_chu_san)
               AND (@tinh_thanh IS NULL OR LTRIM(RTRIM(@tinh_thanh)) = '' OR @tinh_thanh = 'ALL' OR cs.tinh_thanh LIKE N'%' + @tinh_thanh + N'%')
-              AND (@quan_huyen IS NULL OR LTRIM(RTRIM(@quan_huyen)) = '' OR cs.quan_huyen LIKE N'%' + @quan_huyen + N'%')
+              AND (
+                  @clean_qh = '' OR @clean_qh = 'ALL'
+                  OR cs.quan_huyen LIKE N'%' + @clean_qh + N'%'
+                  OR (@short_qh <> '' AND (cs.quan_huyen LIKE N'%' + @short_qh + N'%' OR cs.dia_chi LIKE N'%' + @short_qh + N'%'))
+              )
               AND (@da_lien_ket IS NULL OR ISNULL(cs.da_lien_ket, 0) = @da_lien_ket)
               AND (
                   @loai_san_chinh IS NULL OR LTRIM(RTRIM(@loai_san_chinh)) = '' OR @loai_san_chinh = 'ALL'

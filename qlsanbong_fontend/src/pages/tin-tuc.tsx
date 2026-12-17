@@ -5,7 +5,6 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { 
-  Search, 
   Calendar, 
   Eye, 
   ChevronRight, 
@@ -17,7 +16,9 @@ import {
   Share2,
   CheckCircle2,
   Clock,
-  Flame
+  Flame,
+  Loader2,
+  ChevronDown
 } from 'lucide-react';
 import HeaderNav from '@/components/HeaderNav';
 import Footer from '@/components/Footer';
@@ -35,8 +36,10 @@ export default function TinTucPage() {
   // Listing state
   const [loaiTinList, setLoaiTinList] = useState<LoaiTinTuc[]>([]);
   const [selectedLoaiId, setSelectedLoaiId] = useState<number | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [newsList, setNewsList] = useState<TinTucItem[]>([]);
+  const [totalNews, setTotalNews] = useState<number>(0);
+  const [loadedBatches, setLoadedBatches] = useState<number>(2);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [isListLoading, setIsListLoading] = useState<boolean>(true);
   const [listError, setListError] = useState<string | null>(null);
 
@@ -80,23 +83,55 @@ export default function TinTucPage() {
       }
       setLoaiTinList(loaiRes.data);
 
-      // 2. Fetch news
+      // 2. Fetch initial 6 news items
       const newsRes = await contentService.getTinTucList({
         ma_loai_tin: selectedLoaiId || undefined,
-        tu_khoa: searchQuery || undefined,
+        page: 1,
+        limit: 6,
       });
 
       if (!newsRes?.success || !Array.isArray(newsRes.data)) {
         throw new Error('Không thể tải bài viết từ cơ sở dữ liệu.');
       }
       setNewsList(newsRes.data);
+      setTotalNews(newsRes.pagination?.total ?? newsRes.data.length);
+      setLoadedBatches(2);
     } catch (error) {
       console.warn('Lỗi lấy dữ liệu tin tức:', error);
       setLoaiTinList([]);
       setNewsList([]);
+      setTotalNews(0);
       setListError('Không thể tải tin tức từ cơ sở dữ liệu. Vui lòng thử lại sau.');
     } finally {
       setIsListLoading(false);
+    }
+  };
+
+  const handleLoadMore = async () => {
+    if (isLoadingMore || newsList.length >= totalNews) return;
+    setIsLoadingMore(true);
+    try {
+      const nextPage = loadedBatches + 1;
+      const res = await contentService.getTinTucList({
+        ma_loai_tin: selectedLoaiId || undefined,
+        page: nextPage,
+        limit: 3,
+      });
+      if (res?.success && Array.isArray(res.data)) {
+        setNewsList((prev) => {
+          const existingIds = new Set(prev.map((item) => item.id));
+          const uniqueNew = res.data.filter((item) => !existingIds.has(item.id));
+          return [...prev, ...uniqueNew];
+        });
+        if (typeof res.pagination?.total === 'number') {
+          setTotalNews(res.pagination.total);
+        }
+        setLoadedBatches(nextPage);
+      }
+    } catch (error) {
+      console.warn('Lỗi tải thêm tin tức:', error);
+    } finally {
+      setIsLoadingMore(false);
     }
   };
 
@@ -129,11 +164,6 @@ export default function TinTucPage() {
     } finally {
       setIsDetailLoading(false);
     }
-  };
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    fetchListData();
   };
 
   const handleShare = () => {
@@ -366,28 +396,6 @@ export default function TinTucPage() {
               ))}
             </div>
 
-            {/* Search Box */}
-            <form onSubmit={handleSearchSubmit} className="relative w-full md:w-80">
-              <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`} />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm bài viết..."
-                className={`w-full pl-10 pr-20 py-2 rounded-xl text-xs outline-none border transition-all ${
-                  isDarkMode
-                    ? 'bg-slate-900 border-slate-800 text-slate-200 focus:border-emerald-500/50'
-                    : 'bg-white border-slate-200 text-slate-800 focus:border-emerald-500'
-                }`}
-              />
-              <button
-                type="submit"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] rounded-lg transition-all cursor-pointer"
-              >
-                Tìm
-              </button>
-            </form>
-
           </div>
 
           {/* DANH SÁCH BÀI VIẾT */}
@@ -536,6 +544,34 @@ export default function TinTucPage() {
                       </article>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* NÚT XEM THÊM (TẢI THÊM 3 TIN TỨC MỖI LẦN NHẤN) */}
+              {newsList.length < totalNews && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={handleLoadMore}
+                    disabled={isLoadingMore}
+                    className={`inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-xs sm:text-sm font-black border shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                      isDarkMode
+                        ? 'bg-slate-900 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500 hover:text-slate-950'
+                        : 'bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 shadow-md'
+                    }`}
+                  >
+                    {isLoadingMore ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Đang tải thêm tin tức...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Xem thêm</span>
+                        <ChevronDown className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
                 </div>
               )}
 

@@ -723,6 +723,7 @@ CREATE TABLE Khuyen_Mai (
     giam_toi_da DECIMAL(10, 2) NULL,
     don_toi_thieu DECIMAL(10, 2) DEFAULT 0,
     chi_danh_cho_khach_moi BIT DEFAULT 0,
+    chi_nhap_ma BIT DEFAULT 0,
     gio_bat_dau TIME NULL,
     gio_ket_thuc TIME NULL,
     thu_trong_tuan VARCHAR(50) NULL,
@@ -908,20 +909,30 @@ GO
 IF NOT EXISTS (SELECT 1 FROM Khung_Gio)
 BEGIN
     INSERT INTO Khung_Gio (gio_bat_dau, gio_ket_thuc, nhan_hien_thi, thu_tu, trang_thai) VALUES
-    ('06:00', '07:00', N'6h', 1, 1),
-    ('07:00', '08:00', N'7h', 2, 1),
-    ('08:00', '09:00', N'8h', 3, 1),
-    ('09:00', '10:00', N'9h', 4, 1),
-    ('10:00', '11:00', N'10h', 5, 1),
-    ('11:00', '12:00', N'11h', 6, 1),
-    ('12:00', '13:00', N'12h', 7, 1),
-    ('13:00', '14:00', N'13h', 8, 1),
-    ('14:00', '15:00', N'14h', 9, 1),
-    ('15:00', '16:00', N'15h', 10, 1),
-    ('16:00', '17:00', N'16h', 11, 1),
-    ('17:00', '18:00', N'17h', 12, 1),
-    ('18:00', '19:00', N'18h', 13, 1),
-    ('19:00', '20:00', N'19h', 14, 1);
+    ('00:00', '01:00', N'0h', 1, 1),
+    ('01:00', '02:00', N'1h', 2, 1),
+    ('02:00', '03:00', N'2h', 3, 1),
+    ('03:00', '04:00', N'3h', 4, 1),
+    ('04:00', '05:00', N'4h', 5, 1),
+    ('05:00', '06:00', N'5h', 6, 1),
+    ('06:00', '07:00', N'6h', 7, 1),
+    ('07:00', '08:00', N'7h', 8, 1),
+    ('08:00', '09:00', N'8h', 9, 1),
+    ('09:00', '10:00', N'9h', 10, 1),
+    ('10:00', '11:00', N'10h', 11, 1),
+    ('11:00', '12:00', N'11h', 12, 1),
+    ('12:00', '13:00', N'12h', 13, 1),
+    ('13:00', '14:00', N'13h', 14, 1),
+    ('14:00', '15:00', N'14h', 15, 1),
+    ('15:00', '16:00', N'15h', 16, 1),
+    ('16:00', '17:00', N'16h', 17, 1),
+    ('17:00', '18:00', N'17h', 18, 1),
+    ('18:00', '19:00', N'18h', 19, 1),
+    ('19:00', '20:00', N'19h', 20, 1),
+    ('20:00', '21:00', N'20h', 21, 1),
+    ('21:00', '22:00', N'21h', 22, 1),
+    ('22:00', '23:00', N'22h', 23, 1),
+    ('23:00', '24:00', N'23h', 24, 1);
 END;
 GO
 
@@ -979,6 +990,13 @@ IF NOT EXISTS (SELECT 1 FROM Cau_Hinh_He_Thong WHERE ma_cau_hinh = 'GMAIL_SMTP_E
 BEGIN
     INSERT INTO Cau_Hinh_He_Thong (ma_cau_hinh, ten_cau_hinh, gia_tri, mo_ta, ngay_cap_nhat) VALUES
     ('GMAIL_SMTP_ENABLED', N'Gửi Email & OTP qua Gmail SMTP', '1', N'Bật/Tắt chức năng gửi mã OTP và email thông báo qua máy chủ Google Gmail SMTP', GETDATE());
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM Cau_Hinh_He_Thong WHERE ma_cau_hinh = 'DEMO_CHUYEN_KHOAN')
+BEGIN
+    INSERT INTO Cau_Hinh_He_Thong (ma_cau_hinh, ten_cau_hinh, gia_tri, mo_ta, ngay_cap_nhat) VALUES
+    ('DEMO_CHUYEN_KHOAN', N'Chế độ Demo chuyển khoản đặt sân', '0', N'0 = Chuyển khoản thật qua PayOS; 1 = Chế độ Demo (bấm Tôi đã chuyển khoản sẽ xác nhận thành công ngay)', GETDATE());
 END;
 GO
 

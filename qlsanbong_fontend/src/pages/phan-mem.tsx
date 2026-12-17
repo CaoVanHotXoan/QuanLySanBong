@@ -96,9 +96,16 @@ export default function PhanMemPage() {
   ]);
   const [tinhList, setTinhList] = useState<string[]>([]);
   const [selectedExistingSport, setSelectedExistingSport] = useState<string>('ALL');
-  const [facilitySearch, setFacilitySearch] = useState<string>('');
-  const [isFacilityDropdownOpen, setIsFacilityDropdownOpen] = useState<boolean>(false);
+  const [selectedFilterTinh, setSelectedFilterTinh] = useState<string>('');
+  const [selectedFilterPhuongXa, setSelectedFilterPhuongXa] = useState<string>('');
+  const [phuongXaOptions, setPhuongXaOptions] = useState<Array<{ phuong_xa: string; ten_phuong_xa: string }>>([]);
+  const [isLoadingPhuongXa, setIsLoadingPhuongXa] = useState<boolean>(false);
+  const [openCascadeDropdown, setOpenCascadeDropdown] = useState<'tinh' | 'phuong' | 'co_so' | null>(null);
   const facilityPickerRef = useRef<HTMLDivElement>(null);
+  const [newPhuongXaOptions, setNewPhuongXaOptions] = useState<Array<{ phuong_xa: string; ten_phuong_xa: string }>>([]);
+  const [isLoadingNewPhuongXa, setIsLoadingNewPhuongXa] = useState<boolean>(false);
+  const [openNewLocationDropdown, setOpenNewLocationDropdown] = useState<'tinh' | 'phuong' | null>(null);
+  const newLocationPickerRef = useRef<HTMLDivElement>(null);
   const trialSectionRef = useRef<HTMLElement>(null);
   const [selectedGoiCode, setSelectedGoiCode] = useState<string>('GOI_2_TIEU_CHUAN');
   const [selectedAction, setSelectedAction] = useState<'PURCHASE' | 'TRIAL'>('PURCHASE');
@@ -222,7 +229,10 @@ export default function PhanMemPage() {
   useEffect(() => {
     const handleClickOutside = (ev: MouseEvent) => {
       if (facilityPickerRef.current && !facilityPickerRef.current.contains(ev.target as Node)) {
-        setIsFacilityDropdownOpen(false);
+        setOpenCascadeDropdown(null);
+      }
+      if (newLocationPickerRef.current && !newLocationPickerRef.current.contains(ev.target as Node)) {
+        setOpenNewLocationDropdown(null);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -232,17 +242,123 @@ export default function PhanMemPage() {
   const normalizeText = (s: string) =>
     (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
-  const filteredFacilities = useMemo(() => {
+  const matchesProvince = (cs: any, tinh: string) => {
+    if (!tinh) return false;
+    const tinhNorm = normalizeText(tinh.trim());
+    const csTinhNorm = normalizeText((cs.tinh_thanh || '').trim());
+    if (!csTinhNorm) return false;
+    return csTinhNorm === tinhNorm || csTinhNorm.includes(tinhNorm) || tinhNorm.includes(csTinhNorm);
+  };
+
+  const matchesWard = (cs: any, wardFull: string, wardShort?: string) => {
+    if (!wardFull) return false;
+    const fullNorm = normalizeText(wardFull.trim());
+    const shortNorm = normalizeText((wardShort || wardFull.replace(/^(Phường|Xã|Thị trấn)\s+/i, '')).trim());
+    const qhNorm = normalizeText((cs.quan_huyen || '').trim());
+    const dcNorm = normalizeText((cs.dia_chi || '').trim());
+    if (qhNorm && (qhNorm === fullNorm || qhNorm === shortNorm || qhNorm.includes(shortNorm))) return true;
+    return Boolean(shortNorm && dcNorm.includes(shortNorm));
+  };
+
+  // Nạp danh sách Phường/Xã theo Tỉnh/Thành phố đã chọn (sp_LayPhuongXaTheoTinh)
+  useEffect(() => {
+    if (!selectedFilterTinh) {
+      setPhuongXaOptions([]);
+      return;
+    }
+    let active = true;
+    setIsLoadingPhuongXa(true);
+    fetch(`${API_BASE_URL}/co-so/ban-do/phuong-xa?tinh_thanh=${encodeURIComponent(selectedFilterTinh)}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!active) return;
+        const rows = json?.success && Array.isArray(json.data) ? json.data : [];
+        const mapped = rows
+          .map((row: any) => ({
+            phuong_xa: String(row.phuong_xa || row.ten_day_du || row.ten_phuong_xa || '').trim(),
+            ten_phuong_xa: String(row.ten_phuong_xa || row.phuong_xa || '').trim(),
+          }))
+          .filter((w: { phuong_xa: string }) => w.phuong_xa);
+        setPhuongXaOptions(mapped);
+      })
+      .catch(() => {
+        if (active) setPhuongXaOptions([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingPhuongXa(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedFilterTinh]);
+
+  // Nạp danh sách Phường/Xã theo Tỉnh/Thành phố đã chọn ở tab "Cơ sở chưa có" (sp_LayPhuongXaTheoTinh)
+  useEffect(() => {
+    const tinh = newFacility.tinh_thanh;
+    if (!tinh) {
+      setNewPhuongXaOptions([]);
+      return;
+    }
+    let active = true;
+    setIsLoadingNewPhuongXa(true);
+    fetch(`${API_BASE_URL}/co-so/ban-do/phuong-xa?tinh_thanh=${encodeURIComponent(tinh)}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!active) return;
+        const rows = json?.success && Array.isArray(json.data) ? json.data : [];
+        const mapped = rows
+          .map((row: any) => ({
+            phuong_xa: String(row.phuong_xa || row.ten_day_du || row.ten_phuong_xa || '').trim(),
+            ten_phuong_xa: String(row.ten_phuong_xa || row.phuong_xa || '').trim(),
+          }))
+          .filter((w: { phuong_xa: string }) => w.phuong_xa);
+        setNewPhuongXaOptions(mapped);
+      })
+      .catch(() => {
+        if (active) setNewPhuongXaOptions([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingNewPhuongXa(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [newFacility.tinh_thanh]);
+
+  const unlinkedBySport = useMemo(() => {
     const sportNorm = selectedExistingSport === 'ALL' ? '' : normalizeText(selectedExistingSport);
-    const bySport = sportNorm
+    return sportNorm
       ? unlinkedList.filter((cs) => normalizeText(cs.loai_san_chinh || 'Bóng Đá') === sportNorm)
       : unlinkedList;
-    const q = normalizeText(facilitySearch.trim());
-    if (!q) return bySport;
-    return bySport.filter((cs) =>
-      normalizeText(`${cs.ten_co_so} ${cs.dia_chi} ${cs.tinh_thanh || ''} ${cs.loai_san_chinh || ''}`).includes(q)
+  }, [unlinkedList, selectedExistingSport]);
+
+  const provinceOptionsWithCount = useMemo(() => {
+    return tinhList.map((tinh) => ({
+      tinh,
+      count: unlinkedBySport.filter((cs) => matchesProvince(cs, tinh)).length,
+    }));
+  }, [tinhList, unlinkedBySport]);
+
+  const wardOptionsWithCount = useMemo(() => {
+    if (!selectedFilterTinh) return [];
+    const inProvince = unlinkedBySport.filter((cs) => matchesProvince(cs, selectedFilterTinh));
+    return phuongXaOptions
+      .map((w) => ({
+        ...w,
+        count: inProvince.filter((cs) => matchesWard(cs, w.phuong_xa, w.ten_phuong_xa)).length,
+      }))
+      .sort((a, b) => b.count - a.count || a.phuong_xa.localeCompare(b.phuong_xa, 'vi'));
+  }, [selectedFilterTinh, phuongXaOptions, unlinkedBySport]);
+
+  const filteredFacilities = useMemo(() => {
+    if (!selectedFilterTinh || !selectedFilterPhuongXa) return [];
+    const selectedWardObj = phuongXaOptions.find((w) => w.phuong_xa === selectedFilterPhuongXa);
+    return unlinkedBySport.filter(
+      (cs) =>
+        matchesProvince(cs, selectedFilterTinh) &&
+        matchesWard(cs, selectedFilterPhuongXa, selectedWardObj?.ten_phuong_xa)
     );
-  }, [unlinkedList, selectedExistingSport, facilitySearch]);
+  }, [unlinkedBySport, selectedFilterTinh, selectedFilterPhuongXa, phuongXaOptions]);
 
   // Nạp cơ sở từ ?co_so_id=... (khi bấm "Bạn là chủ sân" từ Bản đồ / Đặt sân)
   useEffect(() => {
@@ -271,6 +387,8 @@ export default function PhanMemPage() {
           const cs = json.data?.co_so || (json.data?.id ? json.data : null);
           if (json?.success && cs) {
             setSelectedCoSo(cs);
+            if (cs.tinh_thanh) setSelectedFilterTinh(String(cs.tinh_thanh));
+            if (cs.quan_huyen) setSelectedFilterPhuongXa(String(cs.quan_huyen));
           }
         })
         .catch(() => {});
@@ -1124,120 +1242,278 @@ export default function PhanMemPage() {
                       </div>
                     </div>
 
-                    <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="font-bold">Chọn cơ sở sân thể thao *</label>
-                      <span className="text-[11px] font-semibold text-slate-400">
-                        {filteredFacilities.length}/{unlinkedList.length} sân khả dụng
-                      </span>
-                    </div>
-                    <div className="relative">
-                      <Search className="w-4 h-4 text-emerald-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={isFacilityDropdownOpen ? facilitySearch : (selectedCoSo ? `${selectedCoSo.ten_co_so} (${selectedCoSo.tinh_thanh || 'VN'})` : facilitySearch)}
-                        onFocus={() => {
-                          setIsFacilityDropdownOpen(true);
-                          if (selectedCoSo && !facilitySearch) setFacilitySearch('');
-                        }}
-                        onChange={(e) => {
-                          setFacilitySearch(e.target.value);
-                          setIsFacilityDropdownOpen(true);
-                        }}
-                        placeholder="Tìm kiếm tên sân, địa chỉ, tỉnh thành..."
-                        className={`w-full pl-10 pr-16 py-2.5 rounded-xl border outline-none transition-colors ${
-                          isDarkMode
-                            ? 'bg-slate-950 border-slate-700 focus:border-emerald-500 text-white placeholder:text-slate-500'
-                            : 'bg-slate-50 border-slate-300 focus:border-emerald-500 text-slate-900 placeholder:text-slate-400'
-                        }`}
-                      />
-                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                        {(facilitySearch || selectedCoSo) && (
+                    <div ref={facilityPickerRef} className="relative">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="font-bold">Chọn cơ sở sân thể thao *</label>
+                        <span className="text-[11px] font-semibold text-slate-400">
+                          {selectedFilterTinh && selectedFilterPhuongXa
+                            ? `${filteredFacilities.length} cơ sở phù hợp`
+                            : `${unlinkedBySport.length}/${unlinkedList.length} sân khả dụng`}
+                        </span>
+                      </div>
+
+                      {/* 3 nút lọc tuần tự: 1. Tỉnh/Thành phố -> 2. Phường/Xã -> 3. Danh sách cơ sở */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {/* Nút 1: Lọc Tỉnh / Thành phố */}
+                        <div className="relative">
                           <button
                             type="button"
-                            onClick={() => {
-                              setFacilitySearch('');
-                              setSelectedCoSo(null);
-                              setForm((prev) => ({ ...prev, ma_co_so: '' }));
-                              setIsFacilityDropdownOpen(true);
-                            }}
-                            title="Xóa chọn sân"
-                            className="p-1 rounded-lg hover:bg-slate-500/20 text-slate-400 cursor-pointer"
+                            onClick={() =>
+                              setOpenCascadeDropdown((prev) => (prev === 'tinh' ? null : 'tinh'))
+                            }
+                            className={`w-full px-3 py-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              selectedFilterTinh
+                                ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-400'
+                                : isDarkMode
+                                  ? 'bg-slate-950 border-slate-700 hover:border-slate-500 text-slate-200'
+                                  : 'bg-slate-50 border-slate-300 hover:border-slate-400 text-slate-800'
+                            }`}
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <span className="truncate">
+                              {selectedFilterTinh || '1. Chọn Tỉnh / Thành phố'}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 shrink-0 transition-transform ${
+                                openCascadeDropdown === 'tinh' ? 'rotate-180 text-emerald-400' : 'text-slate-400'
+                              }`}
+                            />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setIsFacilityDropdownOpen((o) => !o)}
-                          title="Mở danh sách sân"
-                          className="p-1 rounded-lg hover:bg-slate-500/20 text-slate-400 cursor-pointer"
-                        >
-                          <ChevronDown className={`w-4 h-4 transition-transform ${isFacilityDropdownOpen ? 'rotate-180' : ''}`} />
-                        </button>
-                      </div>
-                    </div>
 
-                    {isFacilityDropdownOpen && (
-                      <div
-                        className={`mt-1.5 rounded-2xl border shadow-2xl max-h-60 overflow-y-auto z-30 relative divide-y ${
-                          isDarkMode
-                            ? 'bg-slate-900 border-slate-700 divide-slate-800'
-                            : 'bg-white border-slate-200 divide-slate-100'
-                        }`}
-                      >
-                        {filteredFacilities.length === 0 ? (
-                          <div className="p-4 text-center text-slate-400 text-xs">
-                            Không tìm thấy cơ sở phù hợp. Hãy chọn “Cơ sở chưa có” để gửi thông tin cho Admin.
-                          </div>
-                        ) : (
-                          filteredFacilities.map((cs) => {
-                            const isPicked = String(form.ma_co_so) === String(cs.id);
-                            return (
-                              <button
-                                key={cs.id}
-                                type="button"
-                                onClick={() => {
-                                  setForm((prev) => ({ ...prev, ma_co_so: String(cs.id) }));
-                                  setSelectedCoSo(cs);
-                                  setFacilitySearch('');
-                                  setIsFacilityDropdownOpen(false);
-                                }}
-                                className={`w-full text-left px-3.5 py-2.5 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                                  isPicked
-                                    ? isDarkMode
-                                      ? 'bg-emerald-500/15 text-emerald-300'
-                                      : 'bg-emerald-50 text-emerald-800'
-                                    : isDarkMode
-                                      ? 'hover:bg-slate-800/80 text-slate-200'
-                                      : 'hover:bg-slate-50 text-slate-800'
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="font-bold text-xs truncate">{cs.ten_co_so}</div>
-                                  <div className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
-                                    <MapPin className="w-3 h-3 text-rose-400 shrink-0" />
-                                    <span className="truncate">{cs.dia_chi}</span>
-                                  </div>
+                          {openCascadeDropdown === 'tinh' && (
+                            <div
+                              className={`absolute left-0 right-0 mt-1.5 rounded-2xl border shadow-2xl max-h-64 overflow-y-auto z-40 divide-y ${
+                                isDarkMode
+                                  ? 'bg-slate-900 border-slate-700 divide-slate-800'
+                                  : 'bg-white border-slate-200 divide-slate-100'
+                              }`}
+                            >
+                              {provinceOptionsWithCount.length === 0 ? (
+                                <div className="p-3 text-center text-xs text-slate-400">
+                                  Đang tải danh sách tỉnh/thành...
                                 </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                                    isDarkMode ? 'bg-cyan-500/15 text-cyan-300' : 'bg-cyan-50 text-cyan-700'
-                                  }`}>
-                                    {cs.loai_san_chinh || 'Bóng Đá'}
-                                  </span>
-                                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
-                                    isDarkMode ? 'bg-slate-800 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
-                                  }`}>
-                                    {cs.tinh_thanh || 'VN'}
-                                  </span>
+                              ) : (
+                                provinceOptionsWithCount.map(({ tinh, count }) => {
+                                  const isSelected = selectedFilterTinh === tinh;
+                                  return (
+                                    <button
+                                      key={tinh}
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedFilterTinh(tinh);
+                                        setSelectedFilterPhuongXa('');
+                                        setSelectedCoSo(null);
+                                        setForm((prev) => ({ ...prev, ma_co_so: '' }));
+                                        setOpenCascadeDropdown('phuong');
+                                      }}
+                                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                        isSelected
+                                          ? isDarkMode
+                                            ? 'bg-emerald-500/15 text-emerald-300 font-bold'
+                                            : 'bg-emerald-50 text-emerald-700 font-bold'
+                                          : isDarkMode
+                                            ? 'hover:bg-slate-800 text-slate-200'
+                                            : 'hover:bg-slate-50 text-slate-800'
+                                      }`}
+                                    >
+                                      <span className="truncate">{tinh}</span>
+                                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                                        count > 0
+                                          ? isDarkMode ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
+                                          : isDarkMode ? 'bg-slate-800 text-slate-500' : 'bg-slate-100 text-slate-400'
+                                      }`}>
+                                        {count}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Nút 2: Lọc Phường / Xã (chỉ mở sau khi đã chọn Tỉnh / Thành phố) */}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            disabled={!selectedFilterTinh}
+                            onClick={() =>
+                              setOpenCascadeDropdown((prev) => (prev === 'phuong' ? null : 'phuong'))
+                            }
+                            title={!selectedFilterTinh ? 'Vui lòng chọn Tỉnh / Thành phố trước' : 'Chọn Phường / Xã'}
+                            className={`w-full px-3 py-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
+                              !selectedFilterTinh
+                                ? isDarkMode
+                                  ? 'bg-slate-950/40 border-slate-800 text-slate-500 cursor-not-allowed opacity-60'
+                                  : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+                                : selectedFilterPhuongXa
+                                  ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-400 cursor-pointer'
+                                  : isDarkMode
+                                    ? 'bg-slate-950 border-slate-700 hover:border-slate-500 text-slate-200 cursor-pointer'
+                                    : 'bg-slate-50 border-slate-300 hover:border-slate-400 text-slate-800 cursor-pointer'
+                            }`}
+                          >
+                            <span className="truncate">
+                              {!selectedFilterTinh
+                                ? '2. Chọn Tỉnh/TP trước'
+                                : isLoadingPhuongXa
+                                  ? 'Đang tải Phường/Xã...'
+                                  : selectedFilterPhuongXa || '2. Chọn Phường / Xã'}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 shrink-0 transition-transform ${
+                                openCascadeDropdown === 'phuong' ? 'rotate-180 text-emerald-400' : 'text-slate-400'
+                              }`}
+                            />
+                          </button>
+
+                          {openCascadeDropdown === 'phuong' && selectedFilterTinh && (
+                            <div
+                              className={`absolute left-0 right-0 mt-1.5 rounded-2xl border shadow-2xl max-h-64 overflow-y-auto z-40 divide-y ${
+                                isDarkMode
+                                  ? 'bg-slate-900 border-slate-700 divide-slate-800'
+                                  : 'bg-white border-slate-200 divide-slate-100'
+                              }`}
+                            >
+                              {isLoadingPhuongXa ? (
+                                <div className="p-3 text-center text-xs text-slate-400">
+                                  Đang tải danh sách phường/xã...
                                 </div>
-                              </button>
-                            );
-                          })
-                        )}
+                              ) : wardOptionsWithCount.length === 0 ? (
+                                <div className="p-3 text-center text-xs text-slate-400">
+                                  Không có dữ liệu phường/xã cho tỉnh này.
+                                </div>
+                              ) : (
+                                wardOptionsWithCount.map((w) => {
+                                  const isSelected = selectedFilterPhuongXa === w.phuong_xa;
+                                  return (
+                                    <button
+                                      key={w.phuong_xa}
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedFilterPhuongXa(w.phuong_xa);
+                                        setSelectedCoSo(null);
+                                        setForm((prev) => ({ ...prev, ma_co_so: '' }));
+                                        setOpenCascadeDropdown('co_so');
+                                      }}
+                                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                        isSelected
+                                          ? isDarkMode
+                                            ? 'bg-emerald-500/15 text-emerald-300 font-bold'
+                                            : 'bg-emerald-50 text-emerald-700 font-bold'
+                                          : isDarkMode
+                                            ? 'hover:bg-slate-800 text-slate-200'
+                                            : 'hover:bg-slate-50 text-slate-800'
+                                      }`}
+                                    >
+                                      <span className="truncate">{w.phuong_xa}</span>
+                                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                                        w.count > 0
+                                          ? isDarkMode ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-100 text-emerald-700'
+                                          : isDarkMode ? 'bg-slate-800 text-slate-500' : 'bg-slate-100 text-slate-400'
+                                      }`}>
+                                        {w.count}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Nút 3: Danh sách cơ sở tương ứng (chỉ mở sau khi đã chọn Phường / Xã) */}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            disabled={!selectedFilterTinh || !selectedFilterPhuongXa}
+                            onClick={() =>
+                              setOpenCascadeDropdown((prev) => (prev === 'co_so' ? null : 'co_so'))
+                            }
+                            title={
+                              !selectedFilterTinh || !selectedFilterPhuongXa
+                                ? 'Vui lòng chọn Tỉnh/TP và Phường/Xã trước'
+                                : 'Chọn cơ sở thể thao'
+                            }
+                            className={`w-full px-3 py-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
+                              !selectedFilterTinh || !selectedFilterPhuongXa
+                                ? isDarkMode
+                                  ? 'bg-slate-950/40 border-slate-800 text-slate-500 cursor-not-allowed opacity-60'
+                                  : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+                                : selectedCoSo
+                                  ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-400 cursor-pointer'
+                                  : isDarkMode
+                                    ? 'bg-slate-950 border-slate-700 hover:border-slate-500 text-slate-200 cursor-pointer'
+                                    : 'bg-slate-50 border-slate-300 hover:border-slate-400 text-slate-800 cursor-pointer'
+                            }`}
+                          >
+                            <span className="truncate">
+                              {!selectedFilterTinh || !selectedFilterPhuongXa
+                                ? '3. Chọn Phường/Xã trước'
+                                : selectedCoSo
+                                  ? selectedCoSo.ten_co_so
+                                  : `3. Danh sách cơ sở (${filteredFacilities.length})`}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 shrink-0 transition-transform ${
+                                openCascadeDropdown === 'co_so' ? 'rotate-180 text-emerald-400' : 'text-slate-400'
+                              }`}
+                            />
+                          </button>
+
+                          {openCascadeDropdown === 'co_so' && selectedFilterTinh && selectedFilterPhuongXa && (
+                            <div
+                              className={`absolute left-0 sm:left-auto sm:right-0 sm:min-w-[340px] w-full mt-1.5 rounded-2xl border shadow-2xl max-h-64 overflow-y-auto z-40 divide-y ${
+                                isDarkMode
+                                  ? 'bg-slate-900 border-slate-700 divide-slate-800'
+                                  : 'bg-white border-slate-200 divide-slate-100'
+                              }`}
+                            >
+                              {filteredFacilities.length === 0 ? (
+                                <div className="p-4 text-center text-slate-400 text-xs">
+                                  Không có cơ sở nào ở {selectedFilterPhuongXa}, {selectedFilterTinh}. Hãy chọn “Cơ sở chưa có” để gửi thông tin cho Admin.
+                                </div>
+                              ) : (
+                                filteredFacilities.map((cs) => {
+                                  const isPicked = String(form.ma_co_so) === String(cs.id);
+                                  return (
+                                    <button
+                                      key={cs.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setForm((prev) => ({ ...prev, ma_co_so: String(cs.id) }));
+                                        setSelectedCoSo(cs);
+                                        setOpenCascadeDropdown(null);
+                                      }}
+                                      className={`w-full text-left px-3.5 py-2.5 transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                                        isPicked
+                                          ? isDarkMode
+                                            ? 'bg-emerald-500/15 text-emerald-300'
+                                            : 'bg-emerald-50 text-emerald-800'
+                                          : isDarkMode
+                                            ? 'hover:bg-slate-800/80 text-slate-200'
+                                            : 'hover:bg-slate-50 text-slate-800'
+                                      }`}
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="font-bold text-xs truncate">{cs.ten_co_so}</div>
+                                        <div className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
+                                          <MapPin className="w-3 h-3 text-rose-400 shrink-0" />
+                                          <span className="truncate">{cs.dia_chi}</span>
+                                        </div>
+                                      </div>
+                                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                                        isDarkMode ? 'bg-cyan-500/15 text-cyan-300' : 'bg-cyan-50 text-cyan-700'
+                                      }`}>
+                                        {cs.loai_san_chinh || 'Bóng Đá'}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )}
                     </div>
                   </div>
                 )}
@@ -1289,28 +1565,159 @@ export default function PhanMemPage() {
                         className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
                       />
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block font-bold mb-1">Quận/huyện</label>
-                        <input
-                          value={newFacility.quan_huyen}
-                          onChange={(e) => setNewFacility((prev) => ({ ...prev, quan_huyen: e.target.value }))}
-                          className={`w-full px-3.5 py-2.5 rounded-xl border outline-none ${isDarkMode ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'}`}
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-bold mb-1">Tỉnh/thành *</label>
-                        <select
-                          required
-                          value={newFacility.tinh_thanh}
-                          onChange={(e) => setNewFacility((prev) => ({ ...prev, tinh_thanh: e.target.value }))}
-                          className={`w-full px-3.5 py-2.5 rounded-xl border outline-none cursor-pointer ${isDarkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                    <div ref={newLocationPickerRef} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* Nút 1: Lọc / chọn Tỉnh / Thành phố */}
+                      <div className="relative">
+                        <label className="block font-bold mb-1">Tỉnh / Thành phố *</label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenNewLocationDropdown((prev) => (prev === 'tinh' ? null : 'tinh'))
+                          }
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            newFacility.tinh_thanh
+                              ? 'border-cyan-500/60 bg-cyan-500/10 text-cyan-400'
+                              : isDarkMode
+                                ? 'bg-slate-950 border-slate-700 hover:border-slate-500 text-slate-200'
+                                : 'bg-white border-slate-300 hover:border-slate-400 text-slate-800'
+                          }`}
                         >
-                          <option value="">-- Chọn tỉnh / thành phố --</option>
-                          {tinhList.map((tinh) => (
-                            <option key={tinh} value={tinh}>{tinh}</option>
-                          ))}
-                        </select>
+                          <span className="truncate">
+                            {newFacility.tinh_thanh || '1. Chọn Tỉnh / Thành phố'}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 shrink-0 transition-transform ${
+                              openNewLocationDropdown === 'tinh' ? 'rotate-180 text-cyan-400' : 'text-slate-400'
+                            }`}
+                          />
+                        </button>
+
+                        {openNewLocationDropdown === 'tinh' && (
+                          <div
+                            className={`absolute left-0 right-0 mt-1.5 rounded-2xl border shadow-2xl max-h-60 overflow-y-auto z-40 divide-y ${
+                              isDarkMode
+                                ? 'bg-slate-900 border-slate-700 divide-slate-800'
+                                : 'bg-white border-slate-200 divide-slate-100'
+                            }`}
+                          >
+                            {tinhList.length === 0 ? (
+                              <div className="p-3 text-center text-xs text-slate-400">
+                                Đang tải danh sách tỉnh/thành...
+                              </div>
+                            ) : (
+                              tinhList.map((tinh) => {
+                                const isSelected = newFacility.tinh_thanh === tinh;
+                                return (
+                                  <button
+                                    key={tinh}
+                                    type="button"
+                                    onClick={() => {
+                                      setNewFacility((prev) => ({
+                                        ...prev,
+                                        tinh_thanh: tinh,
+                                        quan_huyen: '',
+                                      }));
+                                      setOpenNewLocationDropdown('phuong');
+                                    }}
+                                    className={`w-full text-left px-3 py-2 text-xs cursor-pointer transition-colors ${
+                                      isSelected
+                                        ? isDarkMode
+                                          ? 'bg-cyan-500/15 text-cyan-300 font-bold'
+                                          : 'bg-cyan-50 text-cyan-700 font-bold'
+                                        : isDarkMode
+                                          ? 'hover:bg-slate-800 text-slate-200'
+                                          : 'hover:bg-slate-50 text-slate-800'
+                                    }`}
+                                  >
+                                    {tinh}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Nút 2: Lọc / chọn Phường / Xã (chỉ mở sau khi đã chọn Tỉnh / Thành phố) */}
+                      <div className="relative">
+                        <label className="block font-bold mb-1">Phường / Xã</label>
+                        <button
+                          type="button"
+                          disabled={!newFacility.tinh_thanh}
+                          onClick={() =>
+                            setOpenNewLocationDropdown((prev) => (prev === 'phuong' ? null : 'phuong'))
+                          }
+                          title={!newFacility.tinh_thanh ? 'Vui lòng chọn Tỉnh / Thành phố trước' : 'Chọn Phường / Xã'}
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
+                            !newFacility.tinh_thanh
+                              ? isDarkMode
+                                ? 'bg-slate-950/40 border-slate-800 text-slate-500 cursor-not-allowed opacity-60'
+                                : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+                              : newFacility.quan_huyen
+                                ? 'border-cyan-500/60 bg-cyan-500/10 text-cyan-400 cursor-pointer'
+                                : isDarkMode
+                                  ? 'bg-slate-950 border-slate-700 hover:border-slate-500 text-slate-200 cursor-pointer'
+                                  : 'bg-white border-slate-300 hover:border-slate-400 text-slate-800 cursor-pointer'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {!newFacility.tinh_thanh
+                              ? '2. Chọn Tỉnh/TP trước'
+                              : isLoadingNewPhuongXa
+                                ? 'Đang tải Phường/Xã...'
+                                : newFacility.quan_huyen || '2. Chọn Phường / Xã'}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 shrink-0 transition-transform ${
+                              openNewLocationDropdown === 'phuong' ? 'rotate-180 text-cyan-400' : 'text-slate-400'
+                            }`}
+                          />
+                        </button>
+
+                        {openNewLocationDropdown === 'phuong' && newFacility.tinh_thanh && (
+                          <div
+                            className={`absolute left-0 right-0 mt-1.5 rounded-2xl border shadow-2xl max-h-60 overflow-y-auto z-40 divide-y ${
+                              isDarkMode
+                                ? 'bg-slate-900 border-slate-700 divide-slate-800'
+                                : 'bg-white border-slate-200 divide-slate-100'
+                            }`}
+                          >
+                            {isLoadingNewPhuongXa ? (
+                              <div className="p-3 text-center text-xs text-slate-400">
+                                Đang tải danh sách phường/xã...
+                              </div>
+                            ) : newPhuongXaOptions.length === 0 ? (
+                              <div className="p-3 text-center text-xs text-slate-400">
+                                Không có dữ liệu phường/xã cho tỉnh này.
+                              </div>
+                            ) : (
+                              newPhuongXaOptions.map((w) => {
+                                const isSelected = newFacility.quan_huyen === w.phuong_xa;
+                                return (
+                                  <button
+                                    key={w.phuong_xa}
+                                    type="button"
+                                    onClick={() => {
+                                      setNewFacility((prev) => ({ ...prev, quan_huyen: w.phuong_xa }));
+                                      setOpenNewLocationDropdown(null);
+                                    }}
+                                    className={`w-full text-left px-3 py-2 text-xs cursor-pointer transition-colors ${
+                                      isSelected
+                                        ? isDarkMode
+                                          ? 'bg-cyan-500/15 text-cyan-300 font-bold'
+                                          : 'bg-cyan-50 text-cyan-700 font-bold'
+                                        : isDarkMode
+                                          ? 'hover:bg-slate-800 text-slate-200'
+                                          : 'hover:bg-slate-50 text-slate-800'
+                                    }`}
+                                  >
+                                    {w.phuong_xa}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <p className="text-[11px] text-slate-400">Sau khi Admin duyệt, bạn sẽ nhận email hướng dẫn mua gói hoặc tiếp tục xét duyệt dùng thử.</p>

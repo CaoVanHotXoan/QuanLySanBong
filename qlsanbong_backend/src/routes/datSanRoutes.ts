@@ -101,6 +101,7 @@ router.post('/ket-thuc-tran-dau', datSanController.ketThucTranDau);
 router.get('/lich-co-dinh', datSanController.layDanhSachLichCoDinh);
 router.get('/lich-co-dinh/:id', datSanController.layChiTietLichCoDinh);
 router.post('/lich-co-dinh/kiem-tra', datSanController.kiemTraTrungLichCoDinh);
+router.post('/lich-co-dinh/goi-y', datSanController.goiYKhungGioTrongLichCoDinh);
 router.post('/lich-co-dinh/tao-qr', datSanController.taoQrThanhToanLichCoDinh);
 router.get('/lich-co-dinh/kiem-tra-thanh-toan/:orderCode', datSanController.kiemTraThanhToanLichCoDinh);
 router.post('/lich-co-dinh', datSanController.themLichCoDinh);

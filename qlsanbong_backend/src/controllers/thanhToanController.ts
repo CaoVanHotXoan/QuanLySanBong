@@ -700,6 +700,39 @@ const settlePayOSBooking = async (
     }
 };
 
+export const layCheDoDemoChuyenKhoan = async (_req: AuthRequest, res: Response) => {
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('ma_cau_hinh', sql.VarChar(50), 'DEMO_CHUYEN_KHOAN')
+            .execute('sp_LayGiaTriCauHinh');
+        const enabled = String(result.recordset?.[0]?.gia_tri || '0') === '1';
+        return res.status(200).json({ success: true, demo_chuyen_khoan: enabled });
+    } catch (error: any) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const capNhatCheDoDemoChuyenKhoan = async (req: AuthRequest, res: Response) => {
+    try {
+        const enabled = Boolean(req.body?.enabled);
+        const pool = await poolPromise;
+        await pool.request()
+            .input('ma_cau_hinh', sql.VarChar(50), 'DEMO_CHUYEN_KHOAN')
+            .input('gia_tri', sql.NVarChar(255), enabled ? '1' : '0')
+            .execute('sp_CapNhatCauHinh');
+        return res.status(200).json({
+            success: true,
+            demo_chuyen_khoan: enabled,
+            message: enabled
+                ? 'Đã bật chế độ Demo: bấm "Tôi đã chuyển khoản" sẽ xác nhận thanh toán thành công ngay.'
+                : 'Đã bật chế độ Chuyển khoản thật qua PayOS.'
+        });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+
 export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => {
     try {
         const { orderCode } = req.params;
@@ -717,6 +750,75 @@ export const kiemTraTrangThaiPayOS = async (req: AuthRequest, res: Response) => 
             maDonDat: orderMeta.donDatId,
             forcedKenhThu: orderMeta.kenhThu
         });
+
+        const isManualClick = String(req.query.manual || '') === '1';
+        if (isManualClick) {
+            const cfgRes = await pool.request()
+                .input('ma_cau_hinh', sql.VarChar(50), 'DEMO_CHUYEN_KHOAN')
+                .execute('sp_LayGiaTriCauHinh');
+            const isDemoEnabled = String(cfgRes.recordset?.[0]?.gia_tri || '0') === '1';
+
+            if (isDemoEnabled) {
+                let demoAmount = 0;
+                let demoDesc = `DS${orderMeta.donDatId || ''}`;
+                if (orderMeta.donDatId) {
+                    const donRes = await pool.request()
+                        .input('id', sql.Int, orderMeta.donDatId)
+                        .query('SELECT TOP 1 tong_tien FROM Don_Dat_San WHERE id = @id');
+                    demoAmount = Number(donRes.recordset?.[0]?.tong_tien || 0);
+                }
+
+                const clientToQueryDemo = payOSCtx.client || payOS;
+                let demoPaymentInfo: any = null;
+                if (clientToQueryDemo) {
+                    try {
+                        demoPaymentInfo = await getPayOSLink(clientToQueryDemo, Number(orderCode));
+                    } catch {
+                        demoPaymentInfo = null;
+                    }
+                }
+                if (demoPaymentInfo?.amount) {
+                    demoAmount = Number(demoPaymentInfo.amount);
+                }
+                if (demoPaymentInfo?.description) {
+                    demoDesc = demoPaymentInfo.description;
+                }
+
+                if (orderMeta.donDatId) {
+                    await settlePayOSBooking(pool, req, {
+                        donDatId: orderMeta.donDatId,
+                        orderCode: String(orderCode),
+                        amount: demoAmount,
+                        desc: demoDesc,
+                        coSoId: orderMeta.coSoId || payOSCtx.coSoId,
+                        kenhThu: orderMeta.kenhThu || payOSCtx.kenhThu,
+                        nganHangLabel: payOSCtx.tenNganHang || 'MB Bank'
+                    });
+                } else if (orderCode) {
+                    try {
+                        const pkgRes = await pool.request()
+                            .input('order_code', sql.BigInt, Number(orderCode))
+                            .input('so_tien', sql.Decimal(12, 0), Number(demoAmount || 0))
+                            .execute('dbo.sp_XacNhanThanhToanGoiPayOS');
+                        if (pkgRes.recordset?.[0]?.found) {
+                            const io = req.app.get('io');
+                            if (io) io.emit('payout_updated');
+                        }
+                    } catch (pkgErr: any) {
+                        console.warn('⚠️ Lỗi sp_XacNhanThanhToanGoiPayOS (demo):', pkgErr.message);
+                    }
+                }
+
+                return res.status(200).json({
+                    success: true,
+                    isPaid: true,
+                    status: 'PAID',
+                    demoMode: true,
+                    kenh_thu: payOSCtx.kenhThu,
+                    data: demoPaymentInfo || { orderCode: Number(orderCode), status: 'PAID', amount: demoAmount }
+                });
+            }
+        }
 
         const clientToQuery = payOSCtx.client || payOS;
         if (!clientToQuery) {

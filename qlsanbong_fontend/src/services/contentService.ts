@@ -96,14 +96,31 @@ export const contentService = {
   },
 
   // --- TIN TỨC ---
-  getTinTucList: async (params?: { ma_loai_tin?: number; tu_khoa?: string; limit?: number }) => {
-    return api.get<{ success: boolean; data: TinTucItem[] }>('/tin-tuc', params);
+  getTinTucList: async (params?: { ma_loai_tin?: number; tu_khoa?: string; page?: number; limit?: number }) => {
+    return api.get<{
+      success: boolean;
+      pagination?: { page: number; limit: number; total: number; totalPages: number };
+      data: TinTucItem[];
+    }>('/tin-tuc', params);
   },
   getTinTucAdmin: async () => {
     return api.get<{ success: boolean; data: TinTucItem[] }>('/tin-tuc/admin');
   },
   getTinTucDetail: async (id: number | string) => {
     return api.get<{ success: boolean; data: TinTucItem }>(`/tin-tuc/${id}`);
+  },
+  extractTinTucFromUrl: async (url: string) => {
+    return api.post<{
+      success: boolean;
+      message?: string;
+      data?: {
+        tieu_de: string;
+        tom_tat: string;
+        hinh_anh: string;
+        noi_dung: string;
+        source_url: string;
+      };
+    }>('/tin-tuc/extract-url', { url });
   },
   createTinTuc: async (data: Partial<TinTucItem>) => {
     return api.post<{ success: boolean; message: string; data?: any }>('/tin-tuc', data);
@@ -146,6 +163,9 @@ export const contentService = {
   },
   getBannersAdmin: async () => {
     return api.get<{ success: boolean; data: BannerItem[] }>('/banner/admin');
+  },
+  extractBannerVideoUrl: async (input: string) => {
+    return api.post<{ success: boolean; message?: string; data?: { video_url: string } }>('/banner/extract-video', { input });
   },
   createBanner: async (data: Partial<BannerItem>) => {
     return api.post<{ success: boolean; message: string; data?: any }>('/banner', data);
@@ -199,6 +219,7 @@ export interface VoucherAdminItem {
   giam_toi_da?: number | null;
   don_toi_thieu: number;
   chi_danh_cho_khach_moi: boolean | number;
+  chi_nhap_ma?: boolean | number;
   gio_bat_dau?: string | null;
   gio_ket_thuc?: string | null;
   thu_trong_tuan?: string | null;

@@ -186,10 +186,14 @@ export default function DatSanPage() {
 
   // Trạng thái bộ lọc
   const filterBarRef = useRef<HTMLDivElement>(null);
-  const [openFilterMenu, setOpenFilterMenu] = useState<'TINH' | 'SPORT' | null>(null);
+  const [openFilterMenu, setOpenFilterMenu] = useState<'TINH' | 'PHUONG' | 'SPORT' | null>(null);
   const [tinhSearch, setTinhSearch] = useState<string>('');
+  const [phuongXaSearch, setPhuongXaSearch] = useState<string>('');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [selectedTinh, setSelectedTinh] = useState<string>('ALL');
+  const [selectedPhuongXa, setSelectedPhuongXa] = useState<string>('ALL');
+  const [phuongXaList, setPhuongXaList] = useState<Array<{ phuong_xa: string; ten_phuong_xa: string }>>([]);
+  const [isLoadingPhuongXa, setIsLoadingPhuongXa] = useState<boolean>(false);
   const [selectedSport, setSelectedSport] = useState<string>('ALL');
   const [onlyOnline, setOnlyOnline] = useState<boolean>(false);
 
@@ -280,6 +284,13 @@ export default function DatSanPage() {
     tong_quan: any;
     chi_tiet_ngay: any[];
   }>({ isLoading: false, error: '', tong_quan: null, chi_tiet_ngay: [] });
+  const [monthlySuggestions, setMonthlySuggestions] = useState<Array<{
+    gio_bat_dau: string;
+    gio_ket_thuc: string;
+    thoi_luong_phut: number;
+    so_buoi_hop_le: number;
+  }>>([]);
+  const [isLoadingMonthlySuggestions, setIsLoadingMonthlySuggestions] = useState<boolean>(false);
   const [monthlyQrModal, setMonthlyQrModal] = useState<{
     isOpen: boolean;
     isCreating: boolean;
@@ -500,12 +511,47 @@ export default function DatSanPage() {
       .catch(() => {});
   }, []);
 
+  // Nạp danh sách Phường/Xã theo Tỉnh/TP đã chọn (sp_LayPhuongXaTheoTinh)
+  useEffect(() => {
+    if (selectedTinh === 'ALL') {
+      setPhuongXaList([]);
+      setSelectedPhuongXa('ALL');
+      setPhuongXaSearch('');
+      return;
+    }
+    let active = true;
+    setIsLoadingPhuongXa(true);
+    fetch(`${API_BASE_URL}/co-so/ban-do/phuong-xa?tinh_thanh=${encodeURIComponent(selectedTinh)}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!active) return;
+        const rows = json?.success && Array.isArray(json.data) ? json.data : [];
+        const mapped = rows
+          .map((row: any) => ({
+            phuong_xa: String(row.phuong_xa || row.ten_day_du || row.ten_phuong_xa || '').trim(),
+            ten_phuong_xa: String(row.ten_phuong_xa || row.phuong_xa || '').trim(),
+          }))
+          .filter((w: { phuong_xa: string }) => w.phuong_xa);
+        setPhuongXaList(mapped);
+      })
+      .catch(() => {
+        if (active) setPhuongXaList([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingPhuongXa(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedTinh]);
+
   // Nạp danh sách cơ sở theo bộ lọc & phân trang (10 cơ sở / trang)
   const fetchCoSoList = useCallback(async () => {
     setIsLoadingCoSo(true);
     try {
       const params = new URLSearchParams();
       if (selectedTinh !== 'ALL') params.set('tinh_thanh', selectedTinh);
+      if (selectedTinh !== 'ALL' && selectedPhuongXa !== 'ALL') params.set('quan_huyen', selectedPhuongXa);
       if (selectedSport !== 'ALL') params.set('loai_san_chinh', selectedSport);
       if (onlyOnline) params.set('da_lien_ket', '1');
       if (searchKeyword.trim()) params.set('tu_khoa', searchKeyword.trim());
@@ -525,7 +571,7 @@ export default function DatSanPage() {
     } finally {
       setIsLoadingCoSo(false);
     }
-  }, [selectedTinh, selectedSport, onlyOnline, searchKeyword, coSoPage]);
+  }, [selectedTinh, selectedPhuongXa, selectedSport, onlyOnline, searchKeyword, coSoPage]);
 
   useEffect(() => {
     fetchCoSoList();
@@ -550,6 +596,18 @@ export default function DatSanPage() {
         }));
         setSelectedCoSo(cs);
         setChildCourts(courts);
+        setCart((prev) => {
+          if (prev.length > 0 && prev.some((item) => Number(item.san.ma_co_so) !== Number(cs.id))) {
+            socketRef.current?.emit('unlock_all');
+            setMyLockedSlotIds([]);
+            setAppliedVoucher(null);
+            setVoucherCode('');
+            setVoucherMsg('');
+            setVoucherStatusType('');
+            return [];
+          }
+          return prev;
+        });
 
         // Tải dịch vụ của chủ sân (hoặc chung)
         const dvUrl = cs.ma_chu_san
@@ -872,8 +930,9 @@ export default function DatSanPage() {
 
   const redirectToLoginForBooking = () => {
     showToast('info', 'Vui lòng đăng nhập tài khoản để thực hiện đặt sân!');
+    const returnUrl = router.asPath && router.asPath.startsWith('/') ? router.asPath : '/dat-san';
     setTimeout(() => {
-      router.push(`/?login=true`);
+      router.push(`/?login=true&redirect=${encodeURIComponent(returnUrl)}`);
     }, 650);
   };
 
@@ -898,8 +957,9 @@ export default function DatSanPage() {
     setIsCheckoutOpen(false);
     setMonthlyQrModal({ isOpen: false, isCreating: false, isChecking: false, isPaid: false, data: null, error: '' });
     showToast('error', 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!');
+    const returnUrl = router.asPath && router.asPath.startsWith('/') ? router.asPath : '/dat-san';
     setTimeout(() => {
-      router.push('/?login=true');
+      router.push(`/?login=true&redirect=${encodeURIComponent(returnUrl)}`);
     }, 900);
   };
 
@@ -943,6 +1003,13 @@ export default function DatSanPage() {
       socketRef.current?.emit('unlock_all');
       if (remainingKeys.length > 0) socketRef.current?.emit('lock_slots', remainingKeys);
       setMyLockedSlotIds(remainingKeys);
+      return;
+    }
+
+    const existingCoSoId = cart.length > 0 ? Number(cart[0].san.ma_co_so || 0) : 0;
+    const currentCoSoId = Number(san.ma_co_so || selectedCoSo?.id || 0);
+    if (cart.length > 0 && existingCoSoId > 0 && currentCoSoId > 0 && existingCoSoId !== currentCoSoId) {
+      showToast('error', 'Không thể đặt chung đơn từ 2 cơ sở khác nhau. Vui lòng xóa sân cũ trước khi chọn sân ở cơ sở mới!');
       return;
     }
 
@@ -1086,6 +1153,11 @@ export default function DatSanPage() {
 
   const handleCreatePayOS = async () => {
     if (cart.length === 0) return;
+    const distinctCoSoIds = new Set(cart.map((item) => Number(item.san.ma_co_so || 0)).filter(Boolean));
+    if (distinctCoSoIds.size > 1) {
+      showToast('error', 'Đơn đặt sân chỉ được phép chọn các sân thuộc cùng 1 cơ sở!');
+      return;
+    }
     const token = typeof window !== 'undefined' ? (localStorage.getItem('auth_token') || localStorage.getItem('token') || '') : '';
     if (!currentUser || !token) {
       redirectToLoginForBooking();
@@ -1163,7 +1235,7 @@ export default function DatSanPage() {
     if (!payOSData?.orderCode) return;
     setIsCheckingPayOS(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/trang-thai/${payOSData.orderCode}`);
+      const res = await fetch(`${API_BASE_URL}/thanh-toan/payos/trang-thai/${payOSData.orderCode}?manual=1`);
       const data = await res.json();
       if (data.success && (data.isPaid || data.status === 'PAID')) {
         setCheckoutStep('SUCCESS');
@@ -1240,10 +1312,10 @@ export default function DatSanPage() {
             </Link>
           </div>
 
-          {/* 4 nút: Tìm kiếm | Lọc tỉnh | Lọc môn thể thao | Hiện đặt online trên cùng 1 hàng */}
+          {/* 5 nút: Tìm kiếm | Lọc tỉnh | Lọc phường/xã | Lọc môn thể thao | Hiện đặt online trên cùng 1 hàng */}
           <div ref={filterBarRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
             {/* 1. Tìm kiếm */}
-            <div className={`lg:col-span-4 h-10 flex items-center gap-2 px-3 rounded-xl border ${
+            <div className={`lg:col-span-3 h-10 flex items-center gap-2 px-3 rounded-xl border ${
               isDarkMode ? 'bg-slate-950 border-slate-800 focus-within:border-emerald-500' : 'bg-slate-50 border-slate-300 focus-within:border-emerald-500'
             }`}>
               <Search className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -1280,7 +1352,7 @@ export default function DatSanPage() {
                 t.ten_ngan.toLowerCase().includes(tinhSearch.trim().toLowerCase())
               );
               return (
-                <div className="lg:col-span-3 relative">
+                <div className="lg:col-span-2 relative">
                   <button
                     type="button"
                     onClick={() => setOpenFilterMenu((m) => (m === 'TINH' ? null : 'TINH'))}
@@ -1328,6 +1400,7 @@ export default function DatSanPage() {
                           type="button"
                           onClick={() => {
                             setSelectedTinh('ALL');
+                            setSelectedPhuongXa('ALL');
                             setCoSoPage(1);
                             setOpenFilterMenu(null);
                           }}
@@ -1348,6 +1421,7 @@ export default function DatSanPage() {
                               type="button"
                               onClick={() => {
                                 setSelectedTinh(t.ten_ngan);
+                                setSelectedPhuongXa('ALL');
                                 setCoSoPage(1);
                                 setOpenFilterMenu(null);
                               }}
@@ -1378,6 +1452,123 @@ export default function DatSanPage() {
               );
             })()}
 
+            {/* 2b. Lọc Phường / Xã (chọn sau khi đã chọn Tỉnh/TP) */}
+            {(() => {
+              const filteredWards = phuongXaList.filter(
+                (w) =>
+                  !phuongXaSearch.trim() ||
+                  w.phuong_xa.toLowerCase().includes(phuongXaSearch.trim().toLowerCase()) ||
+                  w.ten_phuong_xa.toLowerCase().includes(phuongXaSearch.trim().toLowerCase())
+              );
+              const isDisabled = selectedTinh === 'ALL';
+              return (
+                <div className="lg:col-span-2 relative">
+                  <button
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => setOpenFilterMenu((m) => (m === 'PHUONG' ? null : 'PHUONG'))}
+                    title={isDisabled ? 'Vui lòng chọn Tỉnh/TP trước' : 'Lọc theo Phường / Xã'}
+                    className={`w-full h-10 px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition-all ${
+                      isDisabled
+                        ? isDarkMode
+                          ? 'bg-slate-950/40 border-slate-800/70 text-slate-500 cursor-not-allowed opacity-60'
+                          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+                        : selectedPhuongXa !== 'ALL'
+                          ? 'border-emerald-500/70 bg-emerald-500/10 text-emerald-500 cursor-pointer'
+                          : isDarkMode
+                            ? 'bg-slate-950 border-slate-800 text-slate-200 hover:border-emerald-500/60 cursor-pointer'
+                            : 'bg-slate-50 border-slate-300 text-slate-800 hover:border-emerald-500/60 cursor-pointer'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span className="truncate">
+                        {isDisabled
+                          ? 'Phường / Xã'
+                          : isLoadingPhuongXa
+                            ? 'Đang tải...'
+                            : selectedPhuongXa !== 'ALL'
+                              ? selectedPhuongXa
+                              : 'Tất cả Phường/Xã'}
+                      </span>
+                    </span>
+                    <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${openFilterMenu === 'PHUONG' ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {openFilterMenu === 'PHUONG' && !isDisabled && (
+                    <div className={`absolute left-0 top-full mt-1.5 w-full sm:w-72 z-50 rounded-2xl border shadow-2xl p-2 ${
+                      isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+                    }`}>
+                      <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border mb-2 ${
+                        isDarkMode ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'
+                      }`}>
+                        <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <input
+                          type="text"
+                          value={phuongXaSearch}
+                          onChange={(e) => setPhuongXaSearch(e.target.value)}
+                          placeholder="Tìm nhanh phường / xã..."
+                          autoFocus
+                          className="w-full bg-transparent text-xs outline-none placeholder:text-slate-400"
+                        />
+                        {phuongXaSearch && (
+                          <button type="button" onClick={() => setPhuongXaSearch('')} className="text-slate-400 hover:text-rose-400 cursor-pointer">
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-64 overflow-y-auto space-y-0.5 pr-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPhuongXa('ALL');
+                            setCoSoPage(1);
+                            setOpenFilterMenu(null);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer transition-colors ${
+                            selectedPhuongXa === 'ALL'
+                              ? 'bg-emerald-600 text-white'
+                              : isDarkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          <span>🏘️ Tất cả Phường / Xã</span>
+                          {selectedPhuongXa === 'ALL' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                        {isLoadingPhuongXa ? (
+                          <div className="py-4 text-center text-xs text-slate-400">Đang tải phường/xã...</div>
+                        ) : filteredWards.length === 0 ? (
+                          <div className="py-4 text-center text-xs text-slate-400">Không tìm thấy phường/xã phù hợp</div>
+                        ) : (
+                          filteredWards.map((w) => {
+                            const isCurrent = selectedPhuongXa === w.phuong_xa;
+                            return (
+                              <button
+                                key={w.phuong_xa}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPhuongXa(w.phuong_xa);
+                                  setCoSoPage(1);
+                                  setOpenFilterMenu(null);
+                                }}
+                                className={`w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                  isCurrent
+                                    ? 'bg-emerald-600 text-white font-bold'
+                                    : isDarkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                <span className="truncate">{w.phuong_xa}</span>
+                                {isCurrent && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* 3. Lọc môn thể thao (Popover gọn đẹp cùng hàng) */}
             {(() => {
               const activeSportObj = loaiSanList.find(
@@ -1397,7 +1588,7 @@ export default function DatSanPage() {
                 return <span className="shrink-0">{rawIcon && !rawIcon.includes('-') ? rawIcon : getSportIcon(name)}</span>;
               };
               return (
-                <div className="lg:col-span-3 relative">
+                <div className="lg:col-span-2 relative">
                   <button
                     type="button"
                     onClick={() => setOpenFilterMenu((m) => (m === 'SPORT' ? null : 'SPORT'))}
@@ -2122,37 +2313,44 @@ export default function DatSanPage() {
                       return Math.round(hr * durationHours);
                     };
 
-                    const runMonthlyCheck = async () => {
+                    const runMonthlyCheck = async (overrideTime?: { gio_bat_dau: string; gio_ket_thuc: string }) => {
                       const f = monthlyForm;
+                      const checkStart = overrideTime?.gio_bat_dau || f.gio_bat_dau;
+                      const checkEnd = overrideTime?.gio_ket_thuc || f.gio_ket_thuc;
                       if (selectedCourts.length === 0) {
                         setMonthlyPreview({ isLoading: false, error: 'Vui lòng chọn ít nhất 1 sân.', tong_quan: null, chi_tiet_ngay: [] });
+                        setMonthlySuggestions([]);
                         return;
                       }
                       if (f.weekdays.length === 0) {
                         setMonthlyPreview({ isLoading: false, error: 'Vui lòng chọn ít nhất 1 thứ trong tuần.', tong_quan: null, chi_tiet_ngay: [] });
+                        setMonthlySuggestions([]);
                         return;
                       }
-                      if (!f.gio_bat_dau) {
+                      if (!checkStart) {
                         setMonthlyPreview({ isLoading: false, error: 'Vui lòng chọn thời gian bắt đầu trước.', tong_quan: null, chi_tiet_ngay: [] });
+                        setMonthlySuggestions([]);
                         return;
                       }
-                      if (!f.gio_ket_thuc || toMinutes(f.gio_ket_thuc) <= toMinutes(f.gio_bat_dau)) {
+                      if (!checkEnd || toMinutes(checkEnd) <= toMinutes(checkStart)) {
                         setMonthlyPreview({ isLoading: false, error: 'Thời gian kết thúc phải lớn hơn thời gian bắt đầu.', tong_quan: null, chi_tiet_ngay: [] });
+                        setMonthlySuggestions([]);
                         return;
                       }
                       setMonthlyPreview((prev) => ({ ...prev, isLoading: true, error: '' }));
                       try {
+                        const durationRatio = Math.max(0.5, (toMinutes(checkEnd) - toMinutes(checkStart)) / 60);
                         const responses = await Promise.all(
                           selectedCourts.map(async (c) => {
-                            const perSession = getCourtSessionPrice(c);
+                            const perSession = Math.round(Number(c.don_gia_gio || c.don_gia_phut * 60 || 0) * durationRatio);
                             const res = await fetch(`${API_BASE_URL}/dat-san/lich-co-dinh/kiem-tra`, {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({
                                 ma_san: Number(c.id),
                                 cac_thu_trong_tuan: f.weekdays.join(','),
-                                gio_bat_dau: f.gio_bat_dau,
-                                gio_ket_thuc: f.gio_ket_thuc,
+                                gio_bat_dau: checkStart,
+                                gio_ket_thuc: checkEnd,
                                 tu_ngay: f.tu_ngay,
                                 den_ngay: f.den_ngay,
                                 don_gia_moi_buoi: perSession
@@ -2187,10 +2385,46 @@ export default function DatSanPage() {
                           isLoading: false,
                           error: '',
                           tong_quan: agg,
-                          chi_tiet_ngay: responses[0]?.details || []
+                          chi_tiet_ngay: responses.flatMap((r) =>
+                            (r.details || []).map((d: any) => ({
+                              ...d,
+                              ma_san: r.court.id,
+                              ten_san: d.ten_san || r.court.ten_san,
+                              gio_bat_dau: d.gio_bat_dau || checkStart,
+                              gio_ket_thuc: d.gio_ket_thuc || checkEnd,
+                            }))
+                          )
                         });
+                        if (agg.so_buoi_bi_trung > 0) {
+                          setIsLoadingMonthlySuggestions(true);
+                          fetch(`${API_BASE_URL}/dat-san/lich-co-dinh/goi-y`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              danh_sach_ma_san: selectedCourts.map((c) => Number(c.id)),
+                              cac_thu_trong_tuan: f.weekdays.join(','),
+                              gio_bat_dau: checkStart,
+                              gio_ket_thuc: checkEnd,
+                              tu_ngay: f.tu_ngay,
+                              den_ngay: f.den_ngay
+                            })
+                          })
+                            .then((r) => r.json())
+                            .then((sugJson) => {
+                              if (sugJson?.success && Array.isArray(sugJson.data)) {
+                                setMonthlySuggestions(sugJson.data);
+                              } else {
+                                setMonthlySuggestions([]);
+                              }
+                            })
+                            .catch(() => setMonthlySuggestions([]))
+                            .finally(() => setIsLoadingMonthlySuggestions(false));
+                        } else {
+                          setMonthlySuggestions([]);
+                        }
                       } catch (err: any) {
                         setMonthlyPreview({ isLoading: false, error: err.message || 'Lỗi kiểm tra lịch', tong_quan: null, chi_tiet_ngay: [] });
+                        setMonthlySuggestions([]);
                       }
                     };
 
@@ -2600,19 +2834,127 @@ export default function DatSanPage() {
                                 <span>Tổng dự kiến: <strong>{tq.tong_so_buoi_du_kien} buổi</strong></span>
                                 <span className="text-emerald-500">Hợp lệ: <strong>{tq.so_buoi_hop_le} buổi</strong></span>
                                 {Number(tq.so_buoi_bi_trung) > 0 && (
-                                  <span className="text-amber-500">Bị trùng: <strong>{tq.so_buoi_bi_trung} buổi</strong></span>
+                                  <span className="text-red-500 font-bold">Bị trùng: <strong>{tq.so_buoi_bi_trung} buổi</strong></span>
                                 )}
                               </div>
-                              {Number(tq.so_buoi_bi_trung) > 0 && (
-                                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-amber-500">
-                                  <input
-                                    type="checkbox"
-                                    checked={monthlyForm.bo_qua_ngay_trung}
-                                    onChange={(e) => setMonthlyForm((p) => ({ ...p, bo_qua_ngay_trung: e.target.checked }))}
-                                  />
-                                  Tự động bỏ qua các buổi bị trùng lịch
-                                </label>
-                              )}
+                              {Number(tq.so_buoi_bi_trung) > 0 && (() => {
+                                const conflictSessions = (monthlyPreview.chi_tiet_ngay || []).filter((d: any) => Boolean(d.bi_trung));
+                                const formatDurationLabel = (mins: number) => {
+                                  if (mins === 60) return '1h';
+                                  if (mins === 90) return '1h30';
+                                  if (mins === 120) return '2h';
+                                  const h = Math.floor(mins / 60);
+                                  const m = mins % 60;
+                                  return m > 0 ? `${h}h${m}` : `${h}h`;
+                                };
+                                return (
+                                  <div className="space-y-2.5">
+                                    {/* Cách 1: Tự động bỏ qua các buổi bị trùng lịch */}
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-red-500">
+                                        <input
+                                          type="checkbox"
+                                          checked={monthlyForm.bo_qua_ngay_trung}
+                                          onChange={(e) => setMonthlyForm((p) => ({ ...p, bo_qua_ngay_trung: e.target.checked }))}
+                                        />
+                                        <span>Cách 1: Tự động bỏ qua {tq.so_buoi_bi_trung} buổi bị trùng lịch (đặt {tq.so_buoi_hop_le} buổi)</span>
+                                      </label>
+                                      {!monthlyForm.bo_qua_ngay_trung && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setMonthlyForm((p) => ({ ...p, bo_qua_ngay_trung: true }))}
+                                          className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-500 text-[11px] font-bold cursor-pointer transition-colors"
+                                        >
+                                          Áp dụng Cách 1
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {conflictSessions.length > 0 && (
+                                      <div className={`rounded-xl border p-2.5 space-y-1.5 max-h-44 overflow-y-auto ${
+                                        isDarkMode ? 'bg-red-950/30 border-red-500/30' : 'bg-red-50 border-red-200'
+                                      }`}>
+                                        <div className="text-[11px] font-black text-red-500 uppercase tracking-wide">
+                                          Chi tiết buổi bị trùng ({conflictSessions.length} buổi):
+                                        </div>
+                                        <div className="space-y-1">
+                                          {conflictSessions.map((d: any, idx: number) => {
+                                            const rawDate = d.ngay_da ? String(d.ngay_da).slice(0, 10) : '';
+                                            const parts = rawDate.split('-');
+                                            const dmy = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : rawDate;
+                                            const timeRange = `${d.gio_bat_dau || monthlyForm.gio_bat_dau} - ${d.gio_ket_thuc || monthlyForm.gio_ket_thuc}`;
+                                            return (
+                                              <div
+                                                key={`${d.ma_san || idx}-${rawDate}-${idx}`}
+                                                className={`text-xs px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
+                                                  isDarkMode
+                                                    ? 'bg-red-950/40 border-red-500/20 text-red-200'
+                                                    : 'bg-white border-red-200 text-red-700'
+                                                }`}
+                                              >
+                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-semibold">
+                                                  <span className="font-black text-red-500">{d.ten_san || 'Sân đã chọn'}</span>
+                                                  <span>• {d.thu_tieng_viet || ''}</span>
+                                                  <span>• Ngày {dmy}</span>
+                                                  <span>• {timeRange}</span>
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {/* Cách 2: Gợi ý khung giờ & thời gian sử dụng không bị trùng */}
+                                    <div className={`rounded-xl border p-2.5 space-y-2 ${
+                                      isDarkMode ? 'bg-indigo-950/30 border-indigo-500/30' : 'bg-indigo-50/80 border-indigo-200'
+                                    }`}>
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-black text-indigo-400 uppercase tracking-wide">
+                                          Cách 2: Gợi ý khung giờ &amp; thời gian sử dụng trống 100%
+                                        </span>
+                                        {isLoadingMonthlySuggestions && (
+                                          <span className="text-[11px] text-indigo-400 font-semibold">Đang tìm khung giờ...</span>
+                                        )}
+                                      </div>
+                                      {!isLoadingMonthlySuggestions && monthlySuggestions.length === 0 ? (
+                                        <p className="text-[11px] text-slate-400">
+                                          Không có khung giờ nào trống hoàn toàn cả tháng cho tất cả sân đã chọn. Bạn có thể dùng Cách 1 để bỏ qua buổi trùng.
+                                        </p>
+                                      ) : (
+                                        <div className="flex flex-wrap gap-1.5">
+                                          {monthlySuggestions.map((sug) => (
+                                            <button
+                                              key={`${sug.gio_bat_dau}-${sug.thoi_luong_phut}`}
+                                              type="button"
+                                              onClick={() => {
+                                                setMonthlyForm((p) => ({
+                                                  ...p,
+                                                  gio_bat_dau: sug.gio_bat_dau,
+                                                  gio_ket_thuc: sug.gio_ket_thuc,
+                                                  bo_qua_ngay_trung: false
+                                                }));
+                                                void runMonthlyCheck({
+                                                  gio_bat_dau: sug.gio_bat_dau,
+                                                  gio_ket_thuc: sug.gio_ket_thuc
+                                                });
+                                              }}
+                                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
+                                                isDarkMode
+                                                  ? 'bg-slate-900 hover:bg-indigo-600 text-indigo-300 hover:text-white border-indigo-500/40'
+                                                  : 'bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border-indigo-300 shadow-xs'
+                                              }`}
+                                              title={`Chọn khung ${sug.gio_bat_dau} - ${sug.gio_ket_thuc} (${formatDurationLabel(sug.thoi_luong_phut)}) — trống đủ ${sug.so_buoi_hop_le} buổi/sân`}
+                                            >
+                                              {sug.gio_bat_dau} - {sug.gio_ket_thuc} ({formatDurationLabel(sug.thoi_luong_phut)})
+                                            </button>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
                               {Array.isArray(tq.per_court) && tq.per_court.length > 1 && (
                                 <div className="flex flex-wrap gap-2 pt-1">
                                   {tq.per_court.map((pc: any) => (
@@ -2627,18 +2969,18 @@ export default function DatSanPage() {
                                   <span className="text-slate-400">Tổng tiền ({selectedCourts.length} sân): </span>
                                   <strong className="text-sm">{totalEst.toLocaleString('vi-VN')} đ</strong>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                                   <button
                                     type="button"
                                     onClick={() => setMonthlyForm((p) => ({ ...p, loai_thanh_toan: 'COC_30' }))}
-                                    className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${monthlyForm.loai_thanh_toan === 'COC_30' ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : 'border-slate-600 text-slate-400'}`}
+                                    className={`w-full sm:w-auto px-3 py-2 sm:py-1 rounded-lg border font-bold text-center cursor-pointer transition-colors ${monthlyForm.loai_thanh_toan === 'COC_30' ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : 'border-slate-600 text-slate-400'}`}
                                   >
                                     Đặt cọc 30% ({Math.round(totalEst * 0.3).toLocaleString('vi-VN')} đ)
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setMonthlyForm((p) => ({ ...p, loai_thanh_toan: 'TOAN_BO' }))}
-                                    className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${monthlyForm.loai_thanh_toan === 'TOAN_BO' ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : 'border-slate-600 text-slate-400'}`}
+                                    className={`w-full sm:w-auto px-3 py-2 sm:py-1 rounded-lg border font-bold text-center cursor-pointer transition-colors ${monthlyForm.loai_thanh_toan === 'TOAN_BO' ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : 'border-slate-600 text-slate-400'}`}
                                   >
                                     Trả 100% ({totalEst.toLocaleString('vi-VN')} đ)
                                   </button>
@@ -3222,8 +3564,9 @@ export default function DatSanPage() {
                 <h4 className={`text-2xl font-black tracking-tight sm:text-3xl ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                   Đặt sân thành công!
                 </h4>
-                <p className={`mx-auto mt-3 max-w-sm text-sm leading-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                  Lịch đặt của bạn đã được xác nhận. Chúc bạn có một trận đấu thật vui!
+                <p className={`mx-auto mt-3 max-w-md text-sm leading-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                  <span className="block">Lịch đặt của bạn đã được xác nhận.</span>
+                  <span className="block">Chúc bạn có một trận đấu thật vui!</span>
                 </p>
                 <div className={`mx-auto mt-6 flex max-w-sm items-center gap-3 rounded-2xl border p-4 text-left ${
                   isDarkMode ? 'border-slate-700 bg-slate-950/50' : 'border-slate-200 bg-white/80'
@@ -3325,7 +3668,7 @@ export default function DatSanPage() {
               const checkMonthlyPaid = async () => {
                 setMonthlyQrModal((p) => ({ ...p, isChecking: true, error: '' }));
                 try {
-                  const res = await fetch(`${API_BASE_URL}/dat-san/lich-co-dinh/kiem-tra-thanh-toan/${d.orderCode}`);
+                  const res = await fetch(`${API_BASE_URL}/dat-san/lich-co-dinh/kiem-tra-thanh-toan/${d.orderCode}?manual=1`);
                   const json = await res.json();
                   if (json?.status === 'PAID') {
                     if (monthlyHoldKeys.length > 0) {

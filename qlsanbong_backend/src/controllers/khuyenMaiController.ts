@@ -148,7 +148,7 @@ export const themVoucher = async (req: AuthRequest, res: Response) => {
     try {
         const {
             ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam,
-            giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi,
+            giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, chi_nhap_ma,
             gio_bat_dau, gio_ket_thuc, thu_trong_tuan,
             so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so
         } = req.body;
@@ -170,6 +170,7 @@ export const themVoucher = async (req: AuthRequest, res: Response) => {
             .input('giam_toi_da', sql.Decimal(10, 2), giam_toi_da ? parseFloat(String(giam_toi_da)) : null)
             .input('don_toi_thieu', sql.Decimal(10, 2), don_toi_thieu ? parseFloat(String(don_toi_thieu)) : 0)
             .input('chi_danh_cho_khach_moi', sql.Bit, chi_danh_cho_khach_moi ? 1 : 0)
+            .input('chi_nhap_ma', sql.Bit, chi_nhap_ma ? 1 : 0)
             .input('gio_bat_dau', sql.VarChar(8), gio_bat_dau || null)
             .input('gio_ket_thuc', sql.VarChar(8), gio_ket_thuc || null)
             .input('thu_trong_tuan', sql.VarChar(50), thu_trong_tuan || null)
@@ -213,7 +214,7 @@ export const suaVoucher = async (req: AuthRequest, res: Response) => {
 
         const {
             ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam,
-            giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi,
+            giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, chi_nhap_ma,
             gio_bat_dau, gio_ket_thuc, thu_trong_tuan,
             so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so
         } = req.body;
@@ -229,6 +230,7 @@ export const suaVoucher = async (req: AuthRequest, res: Response) => {
             .input('giam_toi_da', sql.Decimal(10, 2), giam_toi_da ? parseFloat(String(giam_toi_da)) : null)
             .input('don_toi_thieu', sql.Decimal(10, 2), don_toi_thieu ? parseFloat(String(don_toi_thieu)) : 0)
             .input('chi_danh_cho_khach_moi', sql.Bit, chi_danh_cho_khach_moi ? 1 : 0)
+            .input('chi_nhap_ma', sql.Bit, chi_nhap_ma ? 1 : 0)
             .input('gio_bat_dau', sql.VarChar(8), gio_bat_dau || null)
             .input('gio_ket_thuc', sql.VarChar(8), gio_ket_thuc || null)
             .input('thu_trong_tuan', sql.VarChar(50), thu_trong_tuan || null)

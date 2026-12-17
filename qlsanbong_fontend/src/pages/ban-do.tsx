@@ -965,21 +965,31 @@ export default function SanGanBanPage() {
                       step={1}
                       value={Math.max(0, RADIUS_OPTIONS.indexOf(radiusKm))}
                       onChange={(e) => setRadiusKm(RADIUS_OPTIONS[Number(e.target.value)] ?? 5)}
-                      className="w-full accent-[#1d4ed8] cursor-pointer"
+                      className="w-full accent-[#1d4ed8] cursor-pointer block"
                     />
-                    <div className="flex justify-between text-[10px] font-bold text-slate-400 mt-1">
-                      {RADIUS_OPTIONS.map((km) => (
-                        <button
-                          key={km}
-                          type="button"
-                          onClick={() => setRadiusKm(km)}
-                          className={`cursor-pointer ${
-                            radiusKm === km ? 'text-[#1d4ed8] font-black' : ''
-                          }`}
-                        >
-                          {km === 0 ? '>20km' : km}
-                        </button>
-                      ))}
+                    <div className="relative h-5 mt-1 text-[10px] font-bold text-slate-400 select-none">
+                      {RADIUS_OPTIONS.map((km, idx) => {
+                        const maxIdx = RADIUS_OPTIONS.length - 1;
+                        const ratio = maxIdx > 0 ? idx / maxIdx : 0;
+                        const leftExpr = `calc(${ratio * 100}% + ${8 - ratio * 16}px)`;
+                        const isFirst = idx === 0;
+                        const isLast = idx === maxIdx;
+                        return (
+                          <button
+                            key={km}
+                            type="button"
+                            onClick={() => setRadiusKm(km)}
+                            style={isLast ? { right: 0 } : { left: leftExpr }}
+                            className={`absolute top-0 cursor-pointer whitespace-nowrap transition-colors ${
+                              isFirst ? '-translate-x-1/2' : isLast ? '' : '-translate-x-1/2'
+                            } ${
+                              radiusKm === km ? 'text-[#1d4ed8] font-black' : 'hover:text-slate-600'
+                            }`}
+                          >
+                            {km === 0 ? '>20km' : km}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 

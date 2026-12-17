@@ -18,6 +18,8 @@ import { ensureCloudinaryUrl, deleteFromCloudinary } from '../services/uploadSer
 import { sendContactEmailToAdmin, sendContactReplyEmail } from '../services/emailService';
 import memoryCache from '../services/cacheService';
 import { emitCmsUpdate } from '../services/realtimeService';
+import { extractNewsFromUrl } from '../utils/newsExtractor';
+import { extractMp4FromVideoInput, isPinterestOrIframeInput } from '../utils/videoExtractor';
 
 // =====================================================================
 // 1. NHÓM LOẠI TIN TỨC (DANH MỤC)
@@ -228,6 +230,28 @@ export const layChiTietTinTuc = async (req: Request, res: Response) => {
     } catch (error: any) {
         console.error('Lỗi sp_LayChiTietTinTuc:', error.message);
         return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export const trichXuatTinTucTuUrl = async (req: AuthRequest, res: Response) => {
+    try {
+        const { url } = req.body;
+        if (!url || typeof url !== 'string' || !url.trim()) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đường dẫn bài viết (URL)!' });
+        }
+
+        const extracted = await extractNewsFromUrl(url);
+        return res.status(200).json({
+            success: true,
+            message: 'Đã trích xuất thông tin bài viết thành công!',
+            data: extracted,
+        });
+    } catch (error: any) {
+        console.error('Lỗi trichXuatTinTucTuUrl:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể trích xuất thông tin từ đường dẫn này!',
+        });
     }
 };
 
@@ -596,6 +620,27 @@ export const layDanhSachBannerAdmin = async (req: Request, res: Response) => {
     }
 };
 
+export const trichXuatVideoBanner = async (req: AuthRequest, res: Response) => {
+    try {
+        const { input } = req.body;
+        if (!input || typeof input !== 'string' || !input.trim()) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đường dẫn Pinterest hoặc mã <iframe>!' });
+        }
+        const mp4Url = await extractMp4FromVideoInput(input);
+        return res.status(200).json({
+            success: true,
+            message: 'Đã bóc tách đường dẫn file .mp4 thành công!',
+            data: { video_url: mp4Url },
+        });
+    } catch (error: any) {
+        console.error('Lỗi trichXuatVideoBanner:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể lấy file .mp4 từ đường dẫn/iframe này!',
+        });
+    }
+};
+
 export const themBanner = async (req: AuthRequest, res: Response) => {
     try {
         let { tieu_de, loai_banner, hinh_anh, video_url, lien_ket, link_dieu_huong, thu_tu, trang_thai } = req.body;
@@ -606,6 +651,9 @@ export const themBanner = async (req: AuthRequest, res: Response) => {
         if (normalizedType === 'IMAGE' && hinh_anh) {
             hinh_anh = await ensureCloudinaryUrl(hinh_anh, 'IMAGE');
         } else if (normalizedType === 'VIDEO' && video_url) {
+            if (isPinterestOrIframeInput(video_url)) {
+                video_url = await extractMp4FromVideoInput(video_url);
+            }
             video_url = await ensureCloudinaryUrl(video_url, 'VIDEO');
         }
 
@@ -647,6 +695,9 @@ export const suaBanner = async (req: AuthRequest, res: Response) => {
         if (normalizedType === 'IMAGE' && hinh_anh) {
             hinh_anh = await ensureCloudinaryUrl(hinh_anh, 'IMAGE');
         } else if (normalizedType === 'VIDEO' && video_url) {
+            if (isPinterestOrIframeInput(video_url)) {
+                video_url = await extractMp4FromVideoInput(video_url);
+            }
             video_url = await ensureCloudinaryUrl(video_url, 'VIDEO');
         }
 

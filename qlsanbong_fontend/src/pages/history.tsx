@@ -2378,7 +2378,10 @@ export default function History() {
                     Hệ thống bảo mật thông tin cá nhân. Bạn cần đăng nhập tài khoản để tra cứu chi tiết các ca đặt sân và hóa đơn của chính mình.
                   </p>
                   <button
-                    onClick={() => router.push('/?login=true')}
+                    onClick={() => {
+                      const returnUrl = router.asPath && router.asPath.startsWith('/') ? router.asPath : '/history';
+                      router.push(`/?login=true&redirect=${encodeURIComponent(returnUrl)}`);
+                    }}
                     className="mt-5 px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 text-xs font-bold rounded-xl shadow-lg shadow-emerald-500/20 transition-all cursor-pointer hover:from-emerald-400 hover:to-teal-400"
                   >
                     Đăng nhập ngay
@@ -3375,7 +3378,7 @@ export default function History() {
                     )}
                   </div>
                   <div>
-                    <span className={`block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-semibold'}`}>Ngày thi đấu:</span>
+                    <span className={`block ${isDarkMode ? 'text-slate-400' : 'text-slate-700 font-semibold'}`}>Sân đặt ngày:</span>
                     <span className="font-bold text-emerald-600 dark:text-emerald-500">{formatDateDMY(selectedOrderForDetail.ngay_da)}</span>
                   </div>
                   <div>
@@ -3445,13 +3448,6 @@ export default function History() {
                   </div>
                 )}
 
-                {selectedOrderForDetail.ghi_chu && (
-                  <div className={`pt-2 border-t text-[11px] ${
-                    isDarkMode ? 'border-slate-800/60 text-slate-400' : 'border-slate-200 text-slate-700'
-                  }`}>
-                    <span className={isDarkMode ? 'text-slate-400' : 'text-slate-700 font-bold'}>Ghi chú:</span> {selectedOrderForDetail.ghi_chu}
-                  </div>
-                )}
               </div>
 
               {/* Thông tin khách hàng & đặt sân */}

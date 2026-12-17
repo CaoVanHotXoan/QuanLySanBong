@@ -87,6 +87,48 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
     activeOwnerHasVoucher
   } = ctx;
 
+  const [demoTransferEnabled, setDemoTransferEnabled] = useState<boolean>(false);
+  const [isTogglingDemoTransfer, setIsTogglingDemoTransfer] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (portalMode !== 'ADMIN' || !isAuthorized) return;
+    fetch(`${API_BASE}/thanh-toan/che-do-demo`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success) {
+          setDemoTransferEnabled(Boolean(json.demo_chuyen_khoan));
+        }
+      })
+      .catch(() => {});
+  }, [portalMode, isAuthorized]);
+
+  const handleToggleDemoTransfer = async () => {
+    if (isTogglingDemoTransfer) return;
+    const nextValue = !demoTransferEnabled;
+    setIsTogglingDemoTransfer(true);
+    try {
+      const res = await fetch(`${API_BASE}/thanh-toan/che-do-demo`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ enabled: nextValue }),
+      });
+      const json = await res.json();
+      if (res.ok && json?.success) {
+        setDemoTransferEnabled(Boolean(json.demo_chuyen_khoan));
+        setToastMessage?.({
+          type: 'success',
+          message: json.message || (nextValue ? 'Đã bật chế độ Demo chuyển khoản.' : 'Đã bật chế độ Chuyển khoản thật.'),
+        });
+      } else {
+        setToastMessage?.({ type: 'error', message: json?.message || 'Không thể đổi chế độ chuyển khoản.' });
+      }
+    } catch {
+      setToastMessage?.({ type: 'error', message: 'Lỗi kết nối máy chủ khi đổi chế độ chuyển khoản.' });
+    } finally {
+      setIsTogglingDemoTransfer(false);
+    }
+  };
+
   if (isAuthChecking || !isAuthorized) {
     return <SoccerLoader message={portalMode === 'CHU_SAN' ? 'Đang kiểm tra quyền Chủ sân...' : 'Đang kiểm tra quyền Quản trị viên...'} fullScreen={true} />;
   }
@@ -477,6 +519,41 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                     </button>
                   )}
                 </div>
+              )}
+
+              {/* Nút bật/tắt chế độ Demo chuyển khoản đặt sân (Chỉ hiện cho Admin sàn ở mục OpenAPI) */}
+              {portalMode === 'ADMIN' && activeTab === 'OPENAPI' && (
+              <button
+                type="button"
+                disabled={isTogglingDemoTransfer}
+                onClick={handleToggleDemoTransfer}
+                title={
+                  demoTransferEnabled
+                    ? 'Đang ở chế độ DEMO: bấm "Tôi đã chuyển khoản" trên modal QR sẽ xác nhận thành công ngay. Nhấn để chuyển về Chạy thật.'
+                    : 'Đang ở chế độ Chạy thật (PayOS). Nhấn để bật chế độ Demo chuyển khoản nhanh.'
+                }
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-black shadow-xs transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer disabled:opacity-60 ${
+                  demoTransferEnabled
+                    ? isDarkMode
+                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-300 ring-2 ring-amber-500/25'
+                      : 'bg-amber-50 border-amber-400 text-amber-800 ring-2 ring-amber-400/25'
+                    : isDarkMode
+                      ? 'bg-[#101c3d] border-sky-500/40 text-sky-300 hover:border-sky-400'
+                      : 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100'
+                }`}
+              >
+                <QrCode className="w-3.5 h-3.5 shrink-0" />
+                <span className="whitespace-nowrap">
+                  {demoTransferEnabled ? 'CK Demo: BẬT' : 'CK Thật: BẬT'}
+                </span>
+                <span
+                  className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                    demoTransferEnabled ? 'bg-amber-500 justify-end' : 'bg-emerald-500 justify-start'
+                  }`}
+                >
+                  <span className="w-3 h-3 rounded-full bg-white shadow-xs" />
+                </span>
+              </button>
               )}
 
               {/* Nút OpenAPI (Chỉ hiện cho Admin sàn) */}

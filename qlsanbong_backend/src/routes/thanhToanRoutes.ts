@@ -18,6 +18,8 @@ router.post('/payos/tao-link', verifyToken, thanhToanController.taoThanhToanPayO
 
 // 2. Kiểm tra trạng thái thanh toán từ PayOS (Polling / Xác nhận kết quả)
 router.get('/payos/trang-thai/:orderCode', thanhToanController.kiemTraTrangThaiPayOS);
+router.get('/che-do-demo', thanhToanController.layCheDoDemoChuyenKhoan);
+router.put('/che-do-demo', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), thanhToanController.capNhatCheDoDemoChuyenKhoan);
 
 // 3. Webhook nhận thông báo tự động từ PayOS (giữ route riêng để xử lý giao dịch cũ)
 router.post('/payos/webhook', thanhToanController.xuLyWebhookPayOS);

@@ -182,6 +182,41 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
     activeOwnerLostPkg
   } = ctx;
 
+  const [isExtractingBannerVideo, setIsExtractingBannerVideo] = useState(false);
+
+  const isPinterestOrIframeVideo = (val?: string) => {
+    const t = (val || '').trim();
+    if (!t) return false;
+    if (/<iframe\b/i.test(t)) return true;
+    return /^https?:\/\/([^/]+\.)?(pinterest\.com|pin\.it|pinimg\.com)\b/i.test(t) && !/\.mp4(\?|$)/i.test(t);
+  };
+
+  const handleExtractBannerVideo = async (rawInput: string) => {
+    const trimmed = rawInput.trim();
+    if (!trimmed || isExtractingBannerVideo) return;
+    try {
+      setIsExtractingBannerVideo(true);
+      const res = await contentService.extractBannerVideoUrl(trimmed);
+      if (res?.success && res?.data?.video_url) {
+        const extractedUrl = res.data.video_url;
+        setBannerModal((prev) => ({
+          ...prev,
+          data: { ...prev.data, video_url: extractedUrl }
+        }));
+        setToastMessage({ type: 'success', message: '✅ Đã bóc tách được link video .mp4!' });
+      } else {
+        setToastMessage({ type: 'error', message: res?.message || 'Không thể lấy file .mp4 từ đường dẫn này!' });
+      }
+    } catch (err: any) {
+      setToastMessage({
+        type: 'error',
+        message: err?.response?.data?.message || err?.message || 'Không thể lấy file .mp4 từ link/iframe này!'
+      });
+    } finally {
+      setIsExtractingBannerVideo(false);
+    }
+  };
+
   return (
     <>
       {/* =====================================================================
@@ -3840,16 +3875,34 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
               {/* 2. TẢI FILE VIDEO BANNER HOẶC DÁN LINK URL (CHỈ HIỂN THỊ KHI CHỌN LOẠI VIDEO) */}
               {bannerModal.data.loai_banner === 'VIDEO' && (
                 <div>
-                  <label className="block font-black uppercase mb-1 text-slate-400">File Video Banner (Tải File Video hoặc Nhập URL) *</label>
+                  <label className="block font-black uppercase mb-1 text-slate-400">File Video Banner (Tải File, URL .mp4, Link Pinterest hoặc Mã &lt;iframe&gt;) *</label>
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <input
                       type="text"
                       required
+                      disabled={isExtractingBannerVideo}
                       value={bannerModal.data.video_url || ''}
-                      onChange={(e) => setBannerModal({ ...bannerModal, data: { ...bannerModal.data, video_url: e.target.value } })}
-                      placeholder="https://... hoặc bấm nút Tải File Video (.mp4, .webm, .mov)"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setBannerModal({ ...bannerModal, data: { ...bannerModal.data, video_url: val } });
+                        if (isPinterestOrIframeVideo(val)) {
+                          handleExtractBannerVideo(val);
+                        }
+                      }}
+                      placeholder="https://... (.mp4, link Pinterest, hoặc mã <iframe ...>)"
                       className={`w-full min-w-0 flex-1 px-3 py-2.5 rounded-xl border font-mono text-xs ${isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'}`}
                     />
+                    {isPinterestOrIframeVideo(bannerModal.data.video_url) && (
+                      <button
+                        type="button"
+                        disabled={isExtractingBannerVideo}
+                        onClick={() => handleExtractBannerVideo(bannerModal.data.video_url || '')}
+                        className="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0 shadow-md transition-all disabled:opacity-60"
+                      >
+                        {isExtractingBannerVideo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        <span>{isExtractingBannerVideo ? 'Đang lấy .mp4...' : 'Lấy .mp4'}</span>
+                      </button>
+                    )}
                     <label className="px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0 shadow-md transition-all hover:scale-105">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{isUploadingImage ? 'Đang tải...' : 'Tải File Video'}</span>
@@ -3868,7 +3921,13 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                       />
                     </label>
                   </div>
-                  {bannerModal.data.video_url && (
+                  {isExtractingBannerVideo && (
+                    <div className="mt-2 p-2.5 rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-500 dark:text-sky-300 flex items-center gap-2 text-[11px] font-bold">
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span>Đang tự động bóc tách file video .mp4 từ đường dẫn/iframe...</span>
+                    </div>
+                  )}
+                  {bannerModal.data.video_url && !isExtractingBannerVideo && !isPinterestOrIframeVideo(bannerModal.data.video_url) && (
                     <div className="mt-2 p-2 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50 dark:bg-[#070d1e] flex items-center gap-3">
                       <video src={bannerModal.data.video_url} className="w-24 h-14 object-cover rounded-lg bg-black" muted autoPlay loop />
                       <span className="text-[11px] text-purple-400 font-bold">✓ Video xem trước hợp lệ</span>
@@ -5513,44 +5572,66 @@ export default function DashboardModals({ ctx }: { ctx: DashboardCtx }) {
                     </div>
                   </div>
 
-                  {/* Tùy chọn Bạn Mới & Trạng Thái */}
-                  <div className={`p-2.5 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 mt-2 ${
+                  {/* Tùy chọn Bạn Mới, Chỉ Nhập Mã & Trạng Thái */}
+                  <div className={`p-2.5 rounded-xl border flex flex-col gap-2.5 mt-2 ${
                     isDarkMode ? 'bg-[#070d1e] border-emerald-900/40' : 'bg-white border-slate-200'
                   }`}>
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(voucherModal.data.chi_danh_cho_khach_moi)}
+                          onChange={(e) => setVoucherModal((prev) => ({
+                            ...prev,
+                            data: { ...prev.data, chi_danh_cho_khach_moi: e.target.checked ? 1 : 0 }
+                          }))}
+                          className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <div>
+                          <span className="font-bold text-xs text-amber-500 dark:text-amber-400 flex items-center gap-1">
+                            ⭐ Dành riêng cho Bạn Mới
+                          </span>
+                          <p className="text-[10px] text-slate-400">Chỉ áp dụng cho đơn đầu tiên của tài khoản mới</p>
+                        </div>
+                      </label>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] font-bold text-slate-400">Trạng thái:</span>
+                        <select
+                          value={(voucherModal.data.trang_thai as any) == 1 || (voucherModal.data.trang_thai as any) === true ? 1 : 0}
+                          onChange={(e) => setVoucherModal((prev) => ({
+                            ...prev,
+                            data: { ...prev.data, trang_thai: Number(e.target.value) }
+                          }))}
+                          className={`px-3 py-1.5 rounded-xl border font-bold text-xs ${
+                            isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
+                          }`}
+                        >
+                          <option value={1}>Bật Kích Hoạt</option>
+                          <option value={0}>Tạm Ẩn / Tắt</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <label className={`flex items-center gap-2 cursor-pointer select-none pt-2 border-t ${
+                      isDarkMode ? 'border-emerald-900/30' : 'border-slate-100'
+                    }`}>
                       <input
                         type="checkbox"
-                        checked={Boolean(voucherModal.data.chi_danh_cho_khach_moi)}
+                        checked={Boolean(voucherModal.data.chi_nhap_ma)}
                         onChange={(e) => setVoucherModal((prev) => ({
                           ...prev,
-                          data: { ...prev.data, chi_danh_cho_khach_moi: e.target.checked ? 1 : 0 }
+                          data: { ...prev.data, chi_nhap_ma: e.target.checked ? 1 : 0 }
                         }))}
-                        className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
                       />
                       <div>
-                        <span className="font-bold text-xs text-amber-500 dark:text-amber-400 flex items-center gap-1">
-                          ⭐ Dành riêng cho Bạn Mới
+                        <span className="font-bold text-xs text-sky-600 dark:text-sky-400 flex items-center gap-1">
+                          🔒 Chỉ áp dụng khi nhập mã
                         </span>
-                        <p className="text-[10px] text-slate-400">Chỉ áp dụng cho đơn đầu tiên của tài khoản mới</p>
+                        <p className="text-[10px] text-slate-400">Ẩn khỏi danh sách gợi ý ở modal thanh toán, khách phải nhập đúng mã code mới dùng được</p>
                       </div>
                     </label>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[11px] font-bold text-slate-400">Trạng thái:</span>
-                      <select
-                        value={(voucherModal.data.trang_thai as any) == 1 || (voucherModal.data.trang_thai as any) === true ? 1 : 0}
-                        onChange={(e) => setVoucherModal((prev) => ({
-                          ...prev,
-                          data: { ...prev.data, trang_thai: Number(e.target.value) }
-                        }))}
-                        className={`px-3 py-1.5 rounded-xl border font-bold text-xs ${
-                          isDarkMode ? 'bg-[#070d1e] border-emerald-800/40 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
-                        }`}
-                      >
-                        <option value={1}>Bật Kích Hoạt</option>
-                        <option value={0}>Tạm Ẩn / Tắt</option>
-                      </select>
-                    </div>
                   </div>
                 </div>
               </div>
