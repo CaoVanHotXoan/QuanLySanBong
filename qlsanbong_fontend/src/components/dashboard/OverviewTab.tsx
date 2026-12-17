@@ -94,9 +94,52 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                   </div>
                 )}
 
+                {/* THANH TÁC VỤ NHANH CHO CHỦ SÂN TRÊN ĐIỆN THOẠI (< 1024px) */}
+                {portalMode === 'CHU_SAN' && (
+                  <div className="lg:hidden grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <a
+                      href="/management-system"
+                      className="flex items-center gap-2 p-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black text-xs shadow-md active:scale-95 transition-transform"
+                    >
+                      <ShoppingCart className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Mở quầy POS</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('DON_DAT_THANH_TOAN')}
+                      className={`flex items-center gap-2 p-3 rounded-2xl border font-bold text-xs cursor-pointer active:scale-95 transition-transform ${
+                        isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 text-slate-800 shadow-sm'
+                      }`}
+                    >
+                      <Receipt className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span className="truncate">Đơn đặt sân</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('QUAN_LY_KHUNG_GIO')}
+                      className={`flex items-center gap-2 p-3 rounded-2xl border font-bold text-xs cursor-pointer active:scale-95 transition-transform ${
+                        isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 text-slate-800 shadow-sm'
+                      }`}
+                    >
+                      <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span className="truncate">Khóa khung giờ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('DOI_SOAT_RUT_TIEN')}
+                      className={`flex items-center gap-2 p-3 rounded-2xl border font-bold text-xs cursor-pointer active:scale-95 transition-transform ${
+                        isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 text-slate-800 shadow-sm'
+                      }`}
+                    >
+                      <Wallet className="w-4 h-4 text-sky-500 shrink-0" />
+                      <span className="truncate">Ví rút tiền</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* 1. THẺ CHỈ SỐ TỔNG QUAN */}
-                <div className={`grid grid-cols-1 md:grid-cols-2 ${portalMode === 'ADMIN' ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-4 w-full mb-6`}>
-                  <div className={`w-full p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
+                <div className={`grid ${portalMode === 'ADMIN' ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4' : 'grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-4'} w-full mb-6`}>
+                  <div className={`${portalMode === 'CHU_SAN' ? 'col-span-2 sm:col-span-1' : ''} w-full p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                         {portalMode === 'ADMIN' ? 'TỔNG PHÍ SÀN ĐÃ GHI NHẬN' : 'DOANH THU HÔM NAY'}
@@ -110,22 +153,22 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                     </h3>
                   </div>
 
-                  <div className={`w-full p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">LƯỢT ĐẶT SÂN</span>
-                      <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300">
-                        <Flame className="w-5 h-5 stroke-[2.5]" />
+                  <div className={`w-full p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">LƯỢT ĐẶT SÂN</span>
+                      <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300 shrink-0">
+                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                       </div>
                     </div>
-                    <h3 className="text-2xl xl:text-3xl font-black text-[#0f172a] dark:text-white tracking-tight mt-3">
-                      {kpiStats.totalOrders} <span className="text-base font-bold">Đơn</span>
+                    <h3 className="text-xl sm:text-2xl xl:text-3xl font-black text-[#0f172a] dark:text-white tracking-tight mt-2 sm:mt-3">
+                      {kpiStats.totalOrders} <span className="text-sm sm:text-base font-bold">Đơn</span>
                     </h3>
-                    <div className="mt-2 text-xs font-bold text-[#1e293b] dark:text-slate-300">
+                    <div className="mt-2 text-[11px] sm:text-xs font-bold text-[#1e293b] dark:text-slate-300">
                       <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded mr-1">Đã cọc: {bookingList.filter(b => (b.tien_coc_da_tra || 0) > 0).length}</span> đang hoạt động
                     </div>
                   </div>
 
-                  <div className={`w-full p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
+                  <div className={`w-full p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                     {portalMode === 'ADMIN' ? (
                       <>
                         <div className="flex items-center justify-between">

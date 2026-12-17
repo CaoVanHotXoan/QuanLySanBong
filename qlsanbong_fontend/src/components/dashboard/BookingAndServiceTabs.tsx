@@ -801,6 +801,61 @@ export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
                 ================================================================= */}
             {activeTab === 'DON_DAT_THANH_TOAN' && (() => {
               const pagedData = getPaginatedData(filteredBookingList, 'DON_DAT_THANH_TOAN', 10);
+              const openEditBooking = (b: any) => {
+                const currentServices = (b.dich_vu_da_dung && b.dich_vu_da_dung.length > 0)
+                  ? b.dich_vu_da_dung
+                  : (b.chi_tiet_dich_vu && b.chi_tiet_dich_vu.length > 0 ? b.chi_tiet_dich_vu : []);
+
+                const rawSt = (b.trang_thai || '').toUpperCase();
+                const isUnpaid = rawSt === 'CHO_THANH_TOAN' || rawSt === 'CHUA_THANH_TOAN' || rawSt === 'CHO_XAC_NHAN' || rawSt.includes('CHO_THANH_TOAN') || rawSt.includes('CHUA_THANH_TOAN') || rawSt.includes('CHƯA') || rawSt.includes('CHỜ');
+                const isPaid = !isUnpaid && (rawSt === 'DA_THANH_TOAN' || rawSt === 'HOAN_THANH' || rawSt === 'DA_CHOT');
+                const isDeposit = !isUnpaid && !isPaid && (rawSt === 'DA_COC' || rawSt.includes('COC'));
+
+                const stChuan = isPaid ? 'DA_THANH_TOAN' : (isDeposit ? 'DA_COC' : 'CHO_THANH_TOAN');
+                const loaiTT = isPaid ? 'TRA_HET' : (isDeposit ? 'DAT_COC' : '');
+                const soTien = isPaid ? (b.tong_tien || b.tien_san || 0) : (isDeposit ? (b.so_tien_da_tra || Math.round(Number(b.tong_tien || b.tien_san || 0) * 0.3)) : 0);
+
+                setBookingModal({
+                  isOpen: true,
+                  mode: 'EDIT',
+                  data: {
+                    id: b.id,
+                    ma_san: b.ma_san,
+                    danh_sach_ma_san: [Number(b.ma_san)],
+                    che_do_gio: 'CHUNG',
+                    chi_tiet_san: [{
+                      ma_san: Number(b.ma_san),
+                      ngay_da: b.ngay_da ? String(b.ngay_da).split('T')[0] : '',
+                      gio_bat_dau: (b.gio_bat_dau || '17:00').substring(0, 5),
+                      gio_ket_thuc: (b.gio_ket_thuc || '18:30').substring(0, 5),
+                      tien_san: Number(b.tien_san || 0)
+                    }],
+                    ma_nguoi_dung: b.ma_nguoi_dung,
+                    ngay_da: b.ngay_da,
+                    gio_bat_dau: b.gio_bat_dau,
+                    gio_ket_thuc: b.gio_ket_thuc,
+                    tien_san: b.tien_san,
+                    tong_tien: b.tong_tien,
+                    trang_thai: stChuan,
+                    ghi_chu: b.ghi_chu,
+                    phuong_thuc: b.phuong_thuc || 'TIEN_MAT',
+                    loai_thanh_toan: loaiTT,
+                    so_tien: soTien,
+                    thu_ho_web: paymentList.some((payment) =>
+                      Number(payment.ma_don_dat) === Number(b.id) && payment.kenh_thu === 'SAN_THU_HO'
+                    ),
+                    dich_vu_list: currentServices.map((s: any) => ({
+                      ma_dich_vu: s.ma_dich_vu,
+                      ten_dich_vu: s.ten_dich_vu,
+                      so_luong: s.so_luong,
+                      don_gia: s.gia_luc_ban || s.don_gia || 0,
+                      don_vi_tinh: s.don_vi_tinh || 'Chai'
+                    })),
+                    ma_voucher: b.ma_voucher || '',
+                    tien_giam_gia: Number(b.tien_giam_gia || 0)
+                  }
+                });
+              };
               return (
               <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                 <div className={`p-4 md:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 border-b ${isDarkMode ? 'border-emerald-900/40 bg-[#101c3d]' : 'border-slate-200 bg-slate-50'}`}>
@@ -994,7 +1049,105 @@ export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
                     </button>
                   </div>
                 </div>
-                <div className="overflow-x-auto custom-scrollbar">
+                {/* MOBILE CARD LIST CHO CHỦ SÂN (< 768px) */}
+                {portalMode === 'CHU_SAN' && (
+                  <div className="md:hidden p-3 space-y-3">
+                    {filteredBookingList.length === 0 ? (
+                      <div className="p-6 text-center text-slate-400 italic text-xs font-medium">
+                        🔍 Không tìm thấy đơn đặt sân hoặc giao dịch nào phù hợp với bộ lọc đã chọn.
+                      </div>
+                    ) : (
+                      pagedData.items.map((b) => {
+                        const servicesUsed = (b.dich_vu_da_dung && b.dich_vu_da_dung.length > 0)
+                          ? b.dich_vu_da_dung
+                          : (b.chi_tiet_dich_vu && b.chi_tiet_dich_vu.length > 0 ? b.chi_tiet_dich_vu : []);
+                        const soTienDaTra = Number(b.so_tien_da_tra || b.tien_coc_da_tra || 0);
+                        const tongTien = Number(b.tong_tien || b.tien_san || 0);
+                        const raw = String(b.trang_thai || '').toUpperCase();
+                        const isCancelled = raw === 'DA_HUY' || raw.includes('HUY') || raw.includes('HỦY');
+                        const isChoXacNhan = !isCancelled && (raw === 'CHO_XAC_NHAN' || raw.includes('XAC_NHAN') || (b.ghi_chu && b.ghi_chu.includes('CẢNH BÁO')));
+                        const isFullyPaid = !isCancelled && !isChoXacNhan && ((tongTien > 0 && soTienDaTra >= tongTien) || raw === 'DA_THANH_TOAN' || raw === 'HOAN_THANH' || raw.includes('DA_THANH_TOAN') || raw.includes('ĐÃ THANH TOÁN'));
+                        const isDeposit = !isCancelled && !isChoXacNhan && !isFullyPaid && ((soTienDaTra > 0 && soTienDaTra < tongTien) || raw === 'DA_COC' || raw.includes('COC') || raw.includes('CỌC'));
+
+                        return (
+                          <div
+                            key={`m-booking-${b.id}`}
+                            className={`rounded-2xl border p-3.5 space-y-2.5 shadow-sm ${
+                              isDarkMode ? 'bg-[#070d1e] border-emerald-900/50 text-white' : 'bg-slate-50/70 border-slate-200 text-slate-900'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-black text-sm truncate">{b.ten_khach_hang || 'Khách Hàng'}</div>
+                                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{b.so_dien_thoai || '—'}</div>
+                              </div>
+                              {isCancelled ? (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0">Đã hủy</span>
+                              ) : isChoXacNhan ? (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">Chờ xác nhận</span>
+                              ) : isFullyPaid ? (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">Đã thanh toán</span>
+                              ) : isDeposit ? (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-500/30 shrink-0">Đã cọc</span>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">Chưa thanh toán</span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-slate-200 dark:border-emerald-900/30">
+                              <div className="space-y-1">
+                                <div className="font-bold text-emerald-600 dark:text-emerald-400">⚽ {b.ten_san}</div>
+                                <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                                  📅 {formatVNDate(b.ngay_da)} • ⏰ {b.gio_bat_dau} - {b.gio_ket_thuc}
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="font-black text-sm text-emerald-600 dark:text-emerald-400 font-mono">
+                                  {tongTien.toLocaleString('vi-VN')} đ
+                                </div>
+                                <div className="text-[10px] font-bold text-slate-500">
+                                  {b.phuong_thuc === 'CHUYEN_KHOAN' ? 'Chuyển khoản' : 'Tiền mặt'}
+                                </div>
+                              </div>
+                            </div>
+
+                            {servicesUsed.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {servicesUsed.map((dv: any, sIdx: number) => (
+                                  <span
+                                    key={sIdx}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50"
+                                  >
+                                    🥤 {dv.ten_dich_vu} x{dv.so_luong}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-200 dark:border-emerald-900/30">
+                              <button
+                                type="button"
+                                onClick={() => openEditBooking(b)}
+                                className="flex-1 py-2 px-3 rounded-xl bg-slate-200/80 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" /> Sửa / Chi tiết
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDonDatThanhToan(b.id)}
+                                className="py-2 px-3 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-bold text-xs inline-flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" /> Xóa
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                <div className={`${portalMode === 'CHU_SAN' ? 'hidden md:block ' : ''}overflow-x-auto custom-scrollbar`}>
                   <table className="w-full text-left text-[10px] md:text-xs lg:text-sm min-w-[1050px] border-collapse">
                     <thead>
                       <tr className={`border-b font-black uppercase text-[10px] md:text-xs tracking-wider ${isDarkMode ? 'bg-[#070d1e] text-emerald-300' : 'bg-slate-100 text-[#0f172a]'}`}>
@@ -1152,61 +1305,7 @@ export default function BookingAndServiceTabs({ ctx }: { ctx: DashboardCtx }) {
                               </td>
                               <td className="p-4 text-right space-x-2 whitespace-nowrap">
                                 <button
-                                  onClick={() => {
-                                    const currentServices = (b.dich_vu_da_dung && b.dich_vu_da_dung.length > 0)
-                                      ? b.dich_vu_da_dung
-                                      : (b.chi_tiet_dich_vu && b.chi_tiet_dich_vu.length > 0 ? b.chi_tiet_dich_vu : []);
-
-                                    const rawSt = (b.trang_thai || '').toUpperCase();
-                                    const isUnpaid = rawSt === 'CHO_THANH_TOAN' || rawSt === 'CHUA_THANH_TOAN' || rawSt === 'CHO_XAC_NHAN' || rawSt.includes('CHO_THANH_TOAN') || rawSt.includes('CHUA_THANH_TOAN') || rawSt.includes('CHƯA') || rawSt.includes('CHỜ');
-                                    const isPaid = !isUnpaid && (rawSt === 'DA_THANH_TOAN' || rawSt === 'HOAN_THANH' || rawSt === 'DA_CHOT');
-                                    const isDeposit = !isUnpaid && !isPaid && (rawSt === 'DA_COC' || rawSt.includes('COC'));
-
-                                    const stChuan = isPaid ? 'DA_THANH_TOAN' : (isDeposit ? 'DA_COC' : 'CHO_THANH_TOAN');
-                                    const loaiTT = isPaid ? 'TRA_HET' : (isDeposit ? 'DAT_COC' : '');
-                                    const soTien = isPaid ? (b.tong_tien || b.tien_san || 0) : (isDeposit ? (b.so_tien_da_tra || Math.round(Number(b.tong_tien || b.tien_san || 0) * 0.3)) : 0);
-
-                                    setBookingModal({
-                                      isOpen: true,
-                                      mode: 'EDIT',
-                                      data: {
-                                        id: b.id,
-                                        ma_san: b.ma_san,
-                                        danh_sach_ma_san: [Number(b.ma_san)],
-                                        che_do_gio: 'CHUNG',
-                                        chi_tiet_san: [{
-                                          ma_san: Number(b.ma_san),
-                                          ngay_da: b.ngay_da ? String(b.ngay_da).split('T')[0] : '',
-                                          gio_bat_dau: (b.gio_bat_dau || '17:00').substring(0, 5),
-                                          gio_ket_thuc: (b.gio_ket_thuc || '18:30').substring(0, 5),
-                                          tien_san: Number(b.tien_san || 0)
-                                        }],
-                                        ma_nguoi_dung: b.ma_nguoi_dung,
-                                        ngay_da: b.ngay_da,
-                                        gio_bat_dau: b.gio_bat_dau,
-                                        gio_ket_thuc: b.gio_ket_thuc,
-                                        tien_san: b.tien_san,
-                                        tong_tien: b.tong_tien,
-                                        trang_thai: stChuan,
-                                        ghi_chu: b.ghi_chu,
-                                        phuong_thuc: b.phuong_thuc || 'TIEN_MAT',
-                                        loai_thanh_toan: loaiTT,
-                                        so_tien: soTien,
-                                        thu_ho_web: paymentList.some((payment) =>
-                                          Number(payment.ma_don_dat) === Number(b.id) && payment.kenh_thu === 'SAN_THU_HO'
-                                        ),
-                                        dich_vu_list: currentServices.map((s: any) => ({
-                                          ma_dich_vu: s.ma_dich_vu,
-                                          ten_dich_vu: s.ten_dich_vu,
-                                          so_luong: s.so_luong,
-                                          don_gia: s.gia_luc_ban || s.don_gia || 0,
-                                          don_vi_tinh: s.don_vi_tinh || 'Chai'
-                                        })),
-                                        ma_voucher: b.ma_voucher || '',
-                                        tien_giam_gia: Number(b.tien_giam_gia || 0)
-                                      }
-                                    });
-                                  }}
+                                  onClick={() => openEditBooking(b)}
                                   className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 cursor-pointer font-bold inline-flex items-center gap-1"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" /> Sửa

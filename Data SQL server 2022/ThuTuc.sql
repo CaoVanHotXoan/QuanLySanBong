@@ -844,7 +844,8 @@ BEGIN
                 ;THROW 50009, N'Sân bóng không tồn tại.', 1;
             END;
 
-            -- Xóa các đơn đặt sân liên quan trước
+            -- Xóa thông báo và các đơn đặt sân liên quan trước
+            DELETE FROM Thong_Bao WHERE ma_don_dat IN (SELECT id FROM Don_Dat_San WHERE ma_san = @id);
             DELETE FROM Don_Dat_San WHERE ma_san = @id;
 
             -- Gỡ liên kết lịch cố định nếu còn đơn ở sân khác trỏ tới
@@ -3335,7 +3336,10 @@ BEGIN
                    OR ma_san_moi IN (SELECT id FROM San_Bong WHERE ma_loai_san = @id);
             END;
 
-            -- 1. Xóa các đơn đặt sân liên quan đến các sân thuộc loại sân này
+            -- 1. Xóa thông báo và các đơn đặt sân liên quan đến các sân thuộc loại sân này
+            DELETE FROM Thong_Bao 
+            WHERE ma_don_dat IN (SELECT id FROM Don_Dat_San WHERE ma_san IN (SELECT id FROM San_Bong WHERE ma_loai_san = @id));
+
             DELETE FROM Don_Dat_San 
             WHERE ma_san IN (SELECT id FROM San_Bong WHERE ma_loai_san = @id);
 
@@ -3405,6 +3409,9 @@ BEGIN
                 WHERE ma_san_cu IN (SELECT id FROM @SanDuBiTable)
                    OR ma_san_moi IN (SELECT id FROM @SanDuBiTable);
             END;
+
+            DELETE FROM Thong_Bao 
+            WHERE ma_don_dat IN (SELECT id FROM Don_Dat_San WHERE ma_san IN (SELECT id FROM @SanDuBiTable));
 
             DELETE FROM Don_Dat_San 
             WHERE ma_san IN (SELECT id FROM @SanDuBiTable);
@@ -4281,6 +4288,7 @@ BEGIN
             ;THROW 50056, N'Đơn đặt sân không tồn tại.', 1;
         END;
 
+        DELETE FROM Thong_Bao WHERE ma_don_dat = @id;
         DELETE FROM Chi_Tiet_Dich_Vu WHERE ma_don_dat = @id;
         DELETE FROM Thanh_Toan WHERE ma_don_dat = @id;
         DELETE FROM Lich_Su_Hoan_Tien WHERE ma_don_dat = @id;
@@ -4971,6 +4979,15 @@ IF @ma_don_dat IS NOT NULL
                     AND (ghi_chu IS NULL OR ghi_chu NOT LIKE N'%CẢNH BÁO%')
               );
 
+            DELETE FROM Thong_Bao 
+            WHERE ma_don_dat = @ma_don_dat 
+              AND EXISTS (
+                  SELECT 1 FROM Don_Dat_San 
+                  WHERE id = @ma_don_dat 
+                    AND trang_thai IN ('CHO_THANH_TOAN', 'CHUA_THANH_TOAN') 
+                    AND (ghi_chu IS NULL OR ghi_chu NOT LIKE N'%CẢNH BÁO%')
+              );
+
             DELETE FROM Don_Dat_San 
             WHERE id = @ma_don_dat 
               AND trang_thai IN ('CHO_THANH_TOAN', 'CHUA_THANH_TOAN') 
@@ -4989,6 +5006,7 @@ IF @ma_don_dat IS NOT NULL
             DELETE FROM Chi_Tiet_Dich_Vu WHERE ma_don_dat IN (SELECT id FROM @tam_ids);
             DELETE FROM Thanh_Toan WHERE ma_don_dat IN (SELECT id FROM @tam_ids) AND trang_thai_gd NOT IN ('THANH_CONG', 'CHO_XU_LY');
             DELETE FROM Lich_Su_Hoan_Tien WHERE ma_don_dat IN (SELECT id FROM @tam_ids);
+            DELETE FROM Thong_Bao WHERE ma_don_dat IN (SELECT id FROM @tam_ids);
             DELETE FROM Don_Dat_San WHERE id IN (SELECT id FROM @tam_ids);
         END
 
@@ -5005,6 +5023,7 @@ IF @ma_don_dat IS NOT NULL
         DELETE FROM Chi_Tiet_Dich_Vu WHERE ma_don_dat IN (SELECT id FROM @expired_ids);
         DELETE FROM Thanh_Toan WHERE ma_don_dat IN (SELECT id FROM @expired_ids) AND trang_thai_gd NOT IN ('THANH_CONG', 'CHO_XU_LY');
         DELETE FROM Lich_Su_Hoan_Tien WHERE ma_don_dat IN (SELECT id FROM @expired_ids);
+        DELETE FROM Thong_Bao WHERE ma_don_dat IN (SELECT id FROM @expired_ids);
         DELETE FROM Don_Dat_San WHERE id IN (SELECT id FROM @expired_ids);
 
         -- Đồng thời dọn dẹp các bản ghi rác PayOS tạm bị gắn trạng thái DA_HUY trước đây do reload/hủy modal
@@ -5019,6 +5038,7 @@ IF @ma_don_dat IS NOT NULL
 
         DELETE FROM Chi_Tiet_Dich_Vu WHERE ma_don_dat IN (SELECT id FROM @legacy_huy_ids);
         DELETE FROM Thanh_Toan WHERE ma_don_dat IN (SELECT id FROM @legacy_huy_ids);
+        DELETE FROM Thong_Bao WHERE ma_don_dat IN (SELECT id FROM @legacy_huy_ids);
         DELETE FROM Don_Dat_San WHERE id IN (SELECT id FROM @legacy_huy_ids);
         COMMIT TRANSACTION;
     END TRY
@@ -7261,7 +7281,10 @@ BEGIN
         INNER JOIN Don_Dat_San dds ON ctdv.ma_don_dat = dds.id
         WHERE dds.ma_lich_co_dinh = @id;
 
-        -- 2. Xóa các đơn đặt sân thuộc hợp đồng lịch cố định này
+        -- 2. Xóa thông báo và các đơn đặt sân thuộc hợp đồng lịch cố định này
+        DELETE FROM Thong_Bao
+        WHERE ma_don_dat IN (SELECT id FROM Don_Dat_San WHERE ma_lich_co_dinh = @id);
+
         DELETE FROM Don_Dat_San
         WHERE ma_lich_co_dinh = @id;
 

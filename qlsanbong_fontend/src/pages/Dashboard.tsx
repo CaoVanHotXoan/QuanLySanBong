@@ -90,6 +90,18 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
   const [demoTransferEnabled, setDemoTransferEnabled] = useState<boolean>(false);
   const [isTogglingDemoTransfer, setIsTogglingDemoTransfer] = useState<boolean>(false);
 
+  const shiftSelectedDate = (deltaDays: number) => {
+    const base = selectedDate ? new Date(`${selectedDate}T00:00:00`) : new Date();
+    base.setDate(base.getDate() + deltaDays);
+    const y = base.getFullYear();
+    const m = String(base.getMonth() + 1).padStart(2, '0');
+    const d = String(base.getDate()).padStart(2, '0');
+    const nextIso = `${y}-${m}-${d}`;
+    setSelectedDate(nextIso);
+    const calcs = recalculateBookingPrice(bookingForm.ma_san, nextIso, bookingForm.gio_bat_dau, bookingForm.gio_ket_thuc);
+    setBookingForm({ ...bookingForm, ngay_da: nextIso, ...calcs });
+  };
+
   useEffect(() => {
     if (portalMode !== 'ADMIN' || !isAuthorized) return;
     fetch(`${API_BASE}/thanh-toan/che-do-demo`)
@@ -577,7 +589,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               )}
 
               {/* Ô chọn & hiển thị ngày theo định dạng DD/MM/YYYY chuẩn Việt Nam */}
-              <div className={`relative flex items-center gap-2 px-3 py-1.5 sm:px-3.5 rounded-xl border text-xs font-black shadow-sm transition-all hover:border-emerald-500 cursor-pointer ${isDarkMode ? 'bg-[#101c3d] border-emerald-800/60 text-emerald-200' : 'bg-white border-slate-300 text-[#0f172a]'
+              <div className={`${portalMode === 'CHU_SAN' ? 'hidden md:flex' : 'flex'} relative items-center gap-2 px-3 py-1.5 sm:px-3.5 rounded-xl border text-xs font-black shadow-sm transition-all hover:border-emerald-500 cursor-pointer ${isDarkMode ? 'bg-[#101c3d] border-emerald-800/60 text-emerald-200' : 'bg-white border-slate-300 text-[#0f172a]'
                 }`}>
                 <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span className="font-black tracking-wide font-mono text-xs whitespace-nowrap">
@@ -631,6 +643,97 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
               </button>
             </div>
           </header>
+
+          {/* THANH TIỆN ÍCH GỌN TRÊN MOBILE CHO CHỦ SÂN (< 768px) */}
+          {portalMode === 'CHU_SAN' && (
+            <div className={`md:hidden px-3 py-2 border-b flex items-center justify-between gap-2 ${
+              isDarkMode ? 'bg-[#0b132b]/95 border-emerald-900/50 text-white' : 'bg-white/95 border-slate-200 text-slate-900'
+            }`}>
+              {ownerCoSoList.length > 0 ? (
+                <select
+                  aria-label="Chọn cơ sở"
+                  value={selectedOwnerCoSoId ?? ''}
+                  onChange={(e) => {
+                    const newId = Number(e.target.value);
+                    setSelectedOwnerCoSoId(newId);
+                    loadAllDataFromBackend(true, newId);
+                  }}
+                  className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-black outline-none truncate ${
+                    isDarkMode
+                      ? 'bg-[#101c3d] border-amber-500/40 text-amber-300'
+                      : 'bg-amber-50 border-amber-300 text-amber-900'
+                  }`}
+                >
+                  {ownerCoSoList.map((cs) => (
+                    <option key={cs.id} value={cs.id}>
+                      📍 {cs.ten_co_so}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-[11px] font-bold text-slate-400 truncate">Chưa có cơ sở</span>
+              )}
+
+              {/* Bộ chọn ngày 1 chạm trên mobile */}
+              <div className={`flex items-center rounded-xl border shrink-0 ${
+                isDarkMode ? 'bg-[#101c3d] border-emerald-800/60 text-emerald-200' : 'bg-slate-50 border-slate-300 text-slate-900'
+              }`}>
+                <button
+                  type="button"
+                  onClick={() => shiftSelectedDate(-1)}
+                  className="p-1.5 hover:text-emerald-500 cursor-pointer"
+                  aria-label="Ngày trước"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <div className="relative px-1.5 py-1 text-[11px] font-mono font-black flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-emerald-500 shrink-0" />
+                  <span>
+                    {selectedDate && selectedDate.split('-').length === 3
+                      ? `${selectedDate.split('-')[2]}/${selectedDate.split('-')[1]}`
+                      : 'Ngày'}
+                  </span>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => {
+                      if (!e.target.value) return;
+                      setSelectedDate(e.target.value);
+                      const calcs = recalculateBookingPrice(bookingForm.ma_san, e.target.value, bookingForm.gio_bat_dau, bookingForm.gio_ket_thuc);
+                      setBookingForm({ ...bookingForm, ngay_da: e.target.value, ...calcs });
+                    }}
+                    className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => shiftSelectedDate(1)}
+                  className="p-1.5 hover:text-emerald-500 cursor-pointer"
+                  aria-label="Ngày sau"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {activeOwnerCoSo && (
+                <button
+                  type="button"
+                  onClick={() => openOwnerPackageModal()}
+                  className={`px-2 py-1.5 rounded-xl border text-[10px] font-black flex items-center gap-1 shrink-0 cursor-pointer ${
+                    activeOwnerPkgExpired
+                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                      : isDarkMode
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                        : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                  }`}
+                  title="Xem / gia hạn gói phần mềm"
+                >
+                  <Crown className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span>{activeOwnerPkgExpired ? 'Gia hạn' : (activeOwnerCoSo.ten_goi || 'Gói').split(' ')[0]}</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {portalMode === 'CHU_SAN' && isReportModalOpen && (
             <div
@@ -747,7 +850,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
           )}
 
           {/* BODY HIỂN THỊ NỘI DUNG TỪNG TAB */}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 space-y-4 md:space-y-6 w-full max-w-full min-w-0">
+          <div className={`flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 space-y-4 md:space-y-6 w-full max-w-full min-w-0 ${portalMode === 'CHU_SAN' ? 'pb-24 lg:pb-6' : ''}`}>
 
             <AdminOwnerPackageTabs ctx={ctx} />
             <OwnerPortalTabs ctx={ctx} />
@@ -773,6 +876,67 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
       </div>
 
       <DashboardModals ctx={ctx} />
+
+      {/* THANH ĐIỀU HƯỚNG DƯỚI CÙNG CHO CHỦ SÂN TRÊN ĐIỆN THOẠI (< 1024px) */}
+      {portalMode === 'CHU_SAN' && (
+        <nav
+          aria-label="Điều hướng nhanh Chủ Sân"
+          className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t backdrop-blur-xl px-2 flex items-center justify-around shadow-2xl ${
+            isDarkMode ? 'bg-[#0b132b]/95 border-emerald-900/50 text-slate-300' : 'bg-white/95 border-slate-200 text-slate-700'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab('OVERVIEW')}
+            className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold cursor-pointer transition-colors ${
+              activeTab === 'OVERVIEW' ? 'text-emerald-500 font-black' : ''
+            }`}
+          >
+            <LayoutDashboard className="w-5 h-5" />
+            <span>Tổng quan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('DON_DAT_THANH_TOAN')}
+            className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold cursor-pointer transition-colors ${
+              activeTab === 'DON_DAT_THANH_TOAN' ? 'text-emerald-500 font-black' : ''
+            }`}
+          >
+            <Receipt className="w-5 h-5" />
+            <span>Đơn đặt</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => router.push('/management-system')}
+            className="-mt-5 flex flex-col items-center justify-center gap-0.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black text-[10px] shadow-lg shadow-emerald-500/30 border-2 border-white dark:border-[#0b132b] cursor-pointer active:scale-95 transition-transform"
+          >
+            <ShoppingCart className="w-5 h-5" />
+            <span>Mở POS</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('SAN_BONG')}
+            className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold cursor-pointer transition-colors ${
+              activeTab === 'SAN_BONG' ? 'text-emerald-500 font-black' : ''
+            }`}
+          >
+            <Layers className="w-5 h-5" />
+            <span>Sân bóng</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold cursor-pointer hover:text-emerald-500 transition-colors"
+          >
+            <Menu className="w-5 h-5" />
+            <span>Menu</span>
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

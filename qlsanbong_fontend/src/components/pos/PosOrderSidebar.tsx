@@ -180,6 +180,8 @@ export default function PosOrderSidebar({ ctx }: { ctx: PosCtx }) {
     handlePayOrder
   } = ctx;
 
+  const [isMobileOrderOpen, setIsMobileOrderOpen] = useState(false);
+
   return (
     <>
 
@@ -188,8 +190,12 @@ export default function PosOrderSidebar({ ctx }: { ctx: PosCtx }) {
             <>
               {!isOrderSidebarCollapsed ? (
                 <aside
-                  style={{ width: `${orderSidebarWidth}px` }}
-                  className={`h-full border-l flex flex-col justify-between p-2.5 sm:p-3 select-none shadow-2xl z-30 shrink-0 relative transition-[width] duration-75 overflow-hidden ${isDarkMode ? 'bg-[#0f172a] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-xl'
+                  style={{ ['--order-sidebar-w' as any]: `${orderSidebarWidth}px` }}
+                  className={`border-l flex-col justify-between p-2.5 sm:p-3 select-none shadow-2xl shrink-0 transition-[width] duration-75 overflow-hidden ${
+                    isMobileOrderOpen
+                      ? 'fixed inset-0 z-50 flex w-full h-[100dvh]'
+                      : 'hidden md:flex md:w-[var(--order-sidebar-w)] h-full relative z-30'
+                  } ${isDarkMode ? 'bg-[#0f172a] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-xl'
                     }`}
                 >
                   {/* THANH KÉO CO GIÃN CHIỀU RỘNG (RESIZE HANDLE) */}
@@ -198,7 +204,7 @@ export default function PosOrderSidebar({ ctx }: { ctx: PosCtx }) {
                       e.preventDefault();
                       setIsResizingSidebar(true);
                     }}
-                    className="absolute top-0 -left-1.5 bottom-0 w-3 cursor-col-resize z-40 hover:bg-emerald-500/40 active:bg-emerald-500/60 transition-colors group flex items-center justify-center select-none"
+                    className="hidden md:flex absolute top-0 -left-1.5 bottom-0 w-3 cursor-col-resize z-40 hover:bg-emerald-500/40 active:bg-emerald-500/60 transition-colors group items-center justify-center select-none"
                     title="Kéo chuột sang trái để mở rộng, kéo sang phải để thu nhỏ cột Order"
                   >
                     <div className="w-1 h-12 rounded-full bg-slate-600/80 group-hover:bg-emerald-400 group-active:bg-emerald-300 transition-colors shadow-sm" />
@@ -232,16 +238,27 @@ export default function PosOrderSidebar({ ctx }: { ctx: PosCtx }) {
                       </div>
                     </div>
 
-                    {(selectedPitches.length > 0 || selectedServices.length > 0 || customerName) && (
-                      <button
-                        type="button"
-                        onClick={handleClearOrder}
-                        className={`text-[11px] px-2 py-1 rounded-lg font-bold flex items-center gap-1 transition-colors cursor-pointer border ${isDarkMode ? 'text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/20' : 'text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200'}`}
-                        title="Xóa toàn bộ thông tin đơn hiện tại"
-                      >
-                        <Trash2 className="w-3 h-3" /> Xóa hết
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {(selectedPitches.length > 0 || selectedServices.length > 0 || customerName) && (
+                        <button
+                          type="button"
+                          onClick={handleClearOrder}
+                          className={`text-[11px] px-2 py-1 rounded-lg font-bold flex items-center gap-1 transition-colors cursor-pointer border ${isDarkMode ? 'text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/20' : 'text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200'}`}
+                        >
+                          <Trash2 className="w-3 h-3" /> Xóa hết
+                        </button>
+                      )}
+                      {isMobileOrderOpen && (
+                        <button
+                          type="button"
+                          onClick={() => setIsMobileOrderOpen(false)}
+                          className={`md:hidden p-1.5 rounded-xl border transition-colors cursor-pointer ${isDarkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'}`}
+                          aria-label="Đóng bảng Order"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* 2. Scrollable Body: Danh sách sân + Dịch vụ + Form khách + Phương thức thanh toán */}
@@ -726,7 +743,7 @@ export default function PosOrderSidebar({ ctx }: { ctx: PosCtx }) {
                     setIsOrderSidebarCollapsed(false);
                     if (orderSidebarWidth < 280) setOrderSidebarWidth(370);
                   }}
-                  className="fixed right-0 top-1/2 -translate-y-1/2 z-40 py-4 px-2.5 rounded-l-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-2xl flex flex-col items-center gap-2.5 transition-all cursor-pointer border-y border-l border-emerald-400/50 animate-in slide-in-from-right duration-200 group"
+                  className="hidden md:flex fixed right-0 top-1/2 -translate-y-1/2 z-40 py-4 px-2.5 rounded-l-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-2xl flex-col items-center gap-2.5 transition-all cursor-pointer border-y border-l border-emerald-400/50 animate-in slide-in-from-right duration-200 group"
                   title="Nhấn để mở rộng lại Cột Thông tin Order"
                 >
                   <ChevronLeft className="w-5 h-5 animate-pulse group-hover:-translate-x-0.5 transition-transform" />
@@ -735,6 +752,37 @@ export default function PosOrderSidebar({ ctx }: { ctx: PosCtx }) {
                   </span>
                   <ShoppingBag className="w-4 h-4 text-emerald-200" />
                 </button>
+              )}
+
+              {/* THANH ORDER NỔI TRÊN ĐIỆN THOẠI (< 768px) */}
+              {!isMobileOrderOpen && (
+                <div
+                  className={`md:hidden fixed bottom-16 left-0 right-0 z-30 border-t px-3 py-2 flex items-center justify-between gap-2 shadow-2xl backdrop-blur-xl ${
+                    isDarkMode ? 'bg-[#0f172a]/95 border-slate-800 text-white' : 'bg-white/95 border-slate-200 text-slate-900'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold flex items-center gap-1.5 truncate">
+                      <ShoppingBag className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>
+                        {selectedPitches.length} sân • {selectedServices.reduce((s, sv) => s + (sv.so_luong || 1), 0)} dịch vụ
+                      </span>
+                    </div>
+                    <div className="text-xs font-black text-emerald-500 font-mono">
+                      Tổng: {amountDueToPay.toLocaleString('vi-VN')}đ
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isOrderSidebarCollapsed) setIsOrderSidebarCollapsed(false);
+                      setIsMobileOrderOpen(true);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md shrink-0 cursor-pointer"
+                  >
+                    Mở Order / Thanh toán
+                  </button>
+                </div>
               )}
             </>
           )}

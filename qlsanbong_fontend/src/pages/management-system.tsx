@@ -324,37 +324,12 @@ export default function ManagementSystem() {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
 
-      {/* ==================== KHỐI CẢNH BÁO MOBILE (< 768px) ==================== */}
-      <div className="flex md:hidden min-h-screen w-full flex-col items-center justify-center bg-slate-950 px-6 py-12 text-center text-white select-none">
-        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-amber-500/10 text-amber-400 border border-amber-500/20 mb-6 shadow-2xl shadow-amber-500/10 animate-bounce">
-          <Smartphone className="w-10 h-10" />
-        </div>
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-bold uppercase tracking-wider mb-3">
-          <AlertTriangle className="w-3.5 h-3.5" />
-          Màn hình không hỗ trợ
-        </div>
-        <h2 className="text-xl font-black tracking-tight text-white mb-2">
-          Màn hình quá nhỏ
-        </h2>
-        <p className="max-w-xs text-xs text-slate-400 leading-relaxed">
-          Vui lòng sử dụng thiết bị <strong>Tablet (iPad)</strong> hoặc <strong>PC / Laptop</strong> để truy cập <strong>Hệ thống Quản lý (POS)</strong> nhằm đảm bảo trải nghiệm tốt nhất.
-        </p>
-        <button
-          type="button"
-          onClick={() => router.push('/')}
-          className="mt-6 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
-        >
-          <Home className="w-4 h-4" />
-          <span>Về Trang Chủ</span>
-        </button>
-      </div>
-
-      {/* ==================== KHỐI POS CHÍNH (CHỈ HIỆN TRÊN TABLET & PC: md:flex) ==================== */}
-      <div className={`hidden md:flex w-full h-screen flex-col overflow-hidden transition-colors duration-300 ${isDarkMode ? 'dark bg-[#0a0f18] text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+      {/* ==================== KHỐI POS CHÍNH (HỖ TRỢ MOBILE, TABLET & PC) ==================== */}
+      <div className={`flex w-full h-[100dvh] flex-col overflow-hidden transition-colors duration-300 ${isDarkMode ? 'dark bg-[#0a0f18] text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
 
         {/* ==================== 1. HEADER CŨ TOÀN DIỆN ==================== */}
         <header className={`sticky top-0 z-40 w-full border-b backdrop-blur-xl transition-colors shrink-0 ${isDarkMode ? 'bg-[#0f172a]/95 border-slate-800 text-white' : 'bg-white/95 border-slate-200 text-slate-900'}`}>
-          <div className="w-full px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="w-full px-3 sm:px-6 min-h-14 md:h-16 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4">
 
             {/* Cột trái: Logo & Dark/Light mode */}
             <div className="flex items-center gap-3">
@@ -396,7 +371,7 @@ export default function ManagementSystem() {
             </div>
 
             {/* Cụm giữa: Thanh tìm kiếm Tên khách hàng hoặc Số điện thoại (Thay thế điều hướng ngày) */}
-            <div ref={customerSearchRef} className="relative flex-1 max-w-lg mx-2 sm:mx-6">
+            <div ref={customerSearchRef} className="relative order-last md:order-none w-full md:w-auto md:flex-1 md:max-w-lg mx-0 md:mx-6">
               <div className={`relative flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-2xl border transition-all duration-200 shadow-sm ${isDarkMode
                 ? 'bg-slate-900/90 border-slate-700/80 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20'
                 : 'bg-white border-slate-200 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20'
@@ -737,7 +712,7 @@ export default function ManagementSystem() {
         <div className="flex-1 flex overflow-hidden">
 
           {/* ----------------- CỘT TRÁI (CO GIÃN TỰ ĐỘNG THEO CỘT ORDER BÊN PHẢI) ----------------- */}
-          <main className="flex-1 min-w-0 h-full overflow-y-auto p-3 md:p-4 lg:p-6 pb-6 space-y-4 md:space-y-6 transition-all duration-300">
+          <main className="flex-1 min-w-0 h-full overflow-y-auto p-2.5 sm:p-3 md:p-4 lg:p-6 pb-20 md:pb-6 space-y-4 md:space-y-6 transition-all duration-300">
 
             <PosOperationTabs ctx={ctx} activePosCoSo={activePosCoSo} isDiscountLockedByPkg={isDiscountLockedByPkg} />
             <PosHomeScheduleTab ctx={ctx} />
@@ -755,7 +730,7 @@ export default function ManagementSystem() {
           className={`h-16 shrink-0 w-full border-t backdrop-blur-2xl transition-colors z-40 ${isDarkMode ? 'bg-[#0f172a]/95 border-slate-800' : 'bg-white/95 border-slate-200'
             }`}
         >
-          <div className="max-w-4xl mx-auto flex items-center justify-around px-4 h-full">
+          <div className="max-w-4xl mx-auto flex items-center justify-around px-1 sm:px-4 h-full">
 
             {/* 1. Sân đang đá */}
             <button
