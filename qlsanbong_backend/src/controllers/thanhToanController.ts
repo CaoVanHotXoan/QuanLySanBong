@@ -1779,3 +1779,87 @@ export const xuLyYeuCauRutTien = async (req: AuthRequest, res: Response) => {
         return res.status(400).json({ success: false, message: error.message || 'Lỗi khi xử lý yêu cầu rút tiền' });
     }
 };
+
+/**
+ * Admin sửa thông tin yêu cầu rút tiền
+ * PUT /api/thanh-toan/rut-tien/:id/sua
+ */
+export const suaYeuCauRutTienAdmin = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!isAdminUser(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin Sàn mới có quyền sửa yêu cầu rút tiền!' });
+        }
+        const id = parseInt(String(req.params.id), 10);
+        const {
+            ten_ngan_hang,
+            so_tai_khoan,
+            ten_chu_tai_khoan,
+            trang_thai,
+            ma_giao_dich_chi,
+            ghi_chu_admin
+        } = req.body || {};
+
+        if (!id || !ten_ngan_hang || !so_tai_khoan || !ten_chu_tai_khoan || !['CHO_DUYET', 'DA_CHUYEN_KHOAN', 'TU_CHOI'].includes(trang_thai)) {
+            return res.status(400).json({ success: false, message: 'Vui lòng cung cấp đầy đủ thông tin ngân hàng và trạng thái hợp lệ!' });
+        }
+
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('id', sql.Int, id)
+            .input('ten_ngan_hang', sql.NVarChar(100), String(ten_ngan_hang).trim())
+            .input('so_tai_khoan', sql.VarChar(50), String(so_tai_khoan).trim())
+            .input('ten_chu_tai_khoan', sql.NVarChar(100), String(ten_chu_tai_khoan).trim())
+            .input('trang_thai', sql.VarChar(30), trang_thai)
+            .input('ma_giao_dich_chi', sql.VarChar(100), ma_giao_dich_chi ? String(ma_giao_dich_chi).trim() : null)
+            .input('ghi_chu_admin', sql.NVarChar(255), ghi_chu_admin ? String(ghi_chu_admin).trim() : null)
+            .execute('dbo.sp_SuaYeuCauRutTienAdmin');
+
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('payout_updated');
+            io.emit('booking_updated');
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Đã cập nhật thông tin yêu cầu rút tiền!',
+            data: result.recordset?.[0]
+        });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message || 'Lỗi khi sửa yêu cầu rút tiền' });
+    }
+};
+
+/**
+ * Admin xóa yêu cầu rút tiền
+ * DELETE /api/thanh-toan/rut-tien/:id
+ */
+export const xoaYeuCauRutTienAdmin = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!isAdminUser(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin Sàn mới có quyền xóa yêu cầu rút tiền!' });
+        }
+        const id = parseInt(String(req.params.id), 10);
+        if (!id || isNaN(id)) {
+            return res.status(400).json({ success: false, message: 'ID yêu cầu rút tiền không hợp lệ!' });
+        }
+
+        const pool = await poolPromise;
+        await pool.request()
+            .input('id', sql.Int, id)
+            .execute('dbo.sp_XoaYeuCauRutTienAdmin');
+
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('payout_updated');
+            io.emit('booking_updated');
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Đã xóa yêu cầu rút tiền thành công!'
+        });
+    } catch (error: any) {
+        return res.status(400).json({ success: false, message: error.message || 'Lỗi khi xóa yêu cầu rút tiền' });
+    }
+};

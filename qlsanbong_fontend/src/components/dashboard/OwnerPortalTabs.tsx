@@ -21,6 +21,7 @@ import SoccerLoader from '../SoccerLoader';
 import { AuthUser } from '../../pages/Login/login';
 import { contentService, BannerItem, LienHePayload, LoaiTinTuc, TinTucItem, AboutUsData, VoucherAdminItem } from '../../services/contentService';
 import SwaggerApiDocs from '../SwaggerApiDocs';
+import AdminActionMenu from './AdminActionMenu';
 import SoccerBallIcon from './SoccerBallIcon';
 import TablePagination from './TablePagination';
 import OwnerTimeSlotManager from './OwnerTimeSlotManager';
@@ -69,8 +70,97 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
     handleAdminUpdateFeePercent,
     activeOwnerCoSo,
     activeOwnerLostPkg,
-    activeOwnerPkgExpired
+    activeOwnerPkgExpired,
+    setToastMessage
   } = ctx;
+
+  const [payoutStatusFilter, setPayoutStatusFilter] = useState<'ALL' | 'CHO_DUYET' | 'DA_CHUYEN_KHOAN' | 'TU_CHOI'>('ALL');
+  const [editPayoutModal, setEditPayoutModal] = useState<{
+    isOpen: boolean;
+    id: number | null;
+    ten_ngan_hang: string;
+    so_tai_khoan: string;
+    ten_chu_tai_khoan: string;
+    trang_thai: 'CHO_DUYET' | 'DA_CHUYEN_KHOAN' | 'TU_CHOI';
+    ma_giao_dich_chi: string;
+    ghi_chu_admin: string;
+    isSubmitting: boolean;
+  }>({
+    isOpen: false,
+    id: null,
+    ten_ngan_hang: '',
+    so_tai_khoan: '',
+    ten_chu_tai_khoan: '',
+    trang_thai: 'CHO_DUYET',
+    ma_giao_dich_chi: '',
+    ghi_chu_admin: '',
+    isSubmitting: false
+  });
+  const [deletePayoutModal, setDeletePayoutModal] = useState<{
+    isOpen: boolean;
+    item: any | null;
+    isSubmitting: boolean;
+  }>({ isOpen: false, item: null, isSubmitting: false });
+
+  const filteredPayoutRequests = payoutStatusFilter === 'ALL'
+    ? payoutOverview.requests
+    : payoutOverview.requests.filter((r) => r.trang_thai === payoutStatusFilter);
+
+  const handleSaveEditPayout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editPayoutModal.id || editPayoutModal.isSubmitting) return;
+    setEditPayoutModal((p) => ({ ...p, isSubmitting: true }));
+    try {
+      const res = await fetch(`${API_BASE}/thanh-toan/rut-tien/${editPayoutModal.id}/sua`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ten_ngan_hang: editPayoutModal.ten_ngan_hang,
+          so_tai_khoan: editPayoutModal.so_tai_khoan,
+          ten_chu_tai_khoan: editPayoutModal.ten_chu_tai_khoan,
+          trang_thai: editPayoutModal.trang_thai,
+          ma_giao_dich_chi: editPayoutModal.ma_giao_dich_chi,
+          ghi_chu_admin: editPayoutModal.ghi_chu_admin
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setToastMessage({ type: 'error', message: json?.message || 'Không thể sửa yêu cầu rút tiền!' });
+        return;
+      }
+      setToastMessage({ type: 'success', message: '✅ Đã cập nhật yêu cầu rút tiền!' });
+      setEditPayoutModal((p) => ({ ...p, isOpen: false, isSubmitting: false }));
+      await loadPaymentAndPayoutData();
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err?.message || 'Lỗi kết nối máy chủ!' });
+    } finally {
+      setEditPayoutModal((p) => ({ ...p, isSubmitting: false }));
+    }
+  };
+
+  const handleConfirmDeletePayout = async () => {
+    const item = deletePayoutModal.item;
+    if (!item?.id || deletePayoutModal.isSubmitting) return;
+    setDeletePayoutModal((p) => ({ ...p, isSubmitting: true }));
+    try {
+      const res = await fetch(`${API_BASE}/thanh-toan/rut-tien/${item.id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setToastMessage({ type: 'error', message: json?.message || 'Không thể xóa yêu cầu rút tiền!' });
+        return;
+      }
+      setToastMessage({ type: 'success', message: '🗑️ Đã xóa yêu cầu rút tiền!' });
+      setDeletePayoutModal({ isOpen: false, item: null, isSubmitting: false });
+      await loadPaymentAndPayoutData();
+    } catch (err: any) {
+      setToastMessage({ type: 'error', message: err?.message || 'Lỗi kết nối máy chủ!' });
+    } finally {
+      setDeletePayoutModal((p) => ({ ...p, isSubmitting: false }));
+    }
+  };
 
   return (
     <>
@@ -594,20 +684,46 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
 
                 {/* BẢNG YÊU CẦU RÚT TIỀN / CHI TRẢ (CHUNG CHO CẢ CHỦ SÂN & ADMIN) */}
                 <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
-                  <div className="p-4 border-b border-slate-800/40 flex items-center justify-between gap-2">
+                  <div className="p-4 border-b border-slate-800/40 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-sm font-black">
                         {portalMode === 'ADMIN' ? 'Danh Sách Yêu Cầu Rút Tiền & Chi Trả Chủ Sân' : 'Lịch Sử Yêu Cầu Rút Tiền Về Ngân Hàng'}
                       </h3>
                       <p className="text-xs text-slate-400">Theo dõi toàn bộ lệnh đối soát và chuyển khoản chi trả từ Sàn về tài khoản Chủ sân</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => loadPaymentAndPayoutData()}
-                      className="px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" /> Làm mới
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold ${
+                        isDarkMode ? 'bg-[#070d1e] border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      }`}>
+                        <Filter className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <select
+                          aria-label="Lọc theo trạng thái rút tiền"
+                          value={payoutStatusFilter}
+                          onChange={(e) => setPayoutStatusFilter(e.target.value as any)}
+                          className="bg-transparent outline-none cursor-pointer font-bold text-xs"
+                        >
+                          <option value="ALL" className={isDarkMode ? 'bg-[#0b132b] text-white' : 'bg-white text-slate-900'}>
+                            Tất cả trạng thái ({payoutOverview.requests.length})
+                          </option>
+                          <option value="CHO_DUYET" className={isDarkMode ? 'bg-[#0b132b] text-white' : 'bg-white text-slate-900'}>
+                            ⏳ Chờ Chi Trả
+                          </option>
+                          <option value="DA_CHUYEN_KHOAN" className={isDarkMode ? 'bg-[#0b132b] text-white' : 'bg-white text-slate-900'}>
+                            ✅ Đã Chuyển Khoản
+                          </option>
+                          <option value="TU_CHOI" className={isDarkMode ? 'bg-[#0b132b] text-white' : 'bg-white text-slate-900'}>
+                            ❌ Từ Chối
+                          </option>
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => loadPaymentAndPayoutData()}
+                        className="px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" /> Làm mới
+                      </button>
+                    </div>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
@@ -622,7 +738,7 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/30">
-                        {payoutOverview.requests.map((yc) => (
+                        {filteredPayoutRequests.map((yc) => (
                           <tr key={yc.id} className="hover:bg-emerald-500/5">
                             <td className="p-3">
                               <div className="font-black">#YCRT-{yc.id}</div>
@@ -658,22 +774,46 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                             </td>
                             {portalMode === 'ADMIN' && (
                               <td className="p-3 text-right">
-                                {yc.trang_thai === 'CHO_DUYET' ? (
+                                <AdminActionMenu isDarkMode={isDarkMode} label={`Thao tác yêu cầu #${yc.id}`}>
+                                  {yc.trang_thai === 'CHO_DUYET' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPayoutProcessModal({ isOpen: true, item: yc, ma_giao_dich_chi: '', ghi_chu_admin: '' })}
+                                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <QrCode className="w-3.5 h-3.5" /> Quét QR & Chi Trả
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
-                                    onClick={() => setPayoutProcessModal({ isOpen: true, item: yc, ma_giao_dich_chi: '', ghi_chu_admin: '' })}
-                                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                    onClick={() => setEditPayoutModal({
+                                      isOpen: true,
+                                      id: yc.id,
+                                      ten_ngan_hang: yc.ten_ngan_hang || '',
+                                      so_tai_khoan: yc.so_tai_khoan || '',
+                                      ten_chu_tai_khoan: yc.ten_chu_tai_khoan || '',
+                                      trang_thai: (yc.trang_thai as any) || 'CHO_DUYET',
+                                      ma_giao_dich_chi: yc.ma_giao_dich_chi || '',
+                                      ghi_chu_admin: yc.ghi_chu_admin || '',
+                                      isSubmitting: false
+                                    })}
+                                    className="bg-slate-600 hover:bg-slate-500 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
                                   >
-                                    <QrCode className="w-3.5 h-3.5" /> Quét QR & Chi Trả
+                                    <Edit2 className="w-3.5 h-3.5" /> Sửa
                                   </button>
-                                ) : (
-                                  <span className="text-[11px] text-slate-400">{yc.ngay_xu_ly ? new Date(yc.ngay_xu_ly).toLocaleDateString('vi-VN') : 'Đã xử lý'}</span>
-                                )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletePayoutModal({ isOpen: true, item: yc, isSubmitting: false })}
+                                    className="bg-rose-600 hover:bg-rose-500 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" /> Xóa
+                                  </button>
+                                </AdminActionMenu>
                               </td>
                             )}
                           </tr>
                         ))}
-                        {payoutOverview.requests.length === 0 && (
+                        {filteredPayoutRequests.length === 0 && (
                           <tr><td colSpan={portalMode === 'ADMIN' ? 6 : 5} className="p-8 text-center text-slate-400">Chưa có yêu cầu rút tiền nào.</td></tr>
                         )}
                       </tbody>
@@ -743,6 +883,158 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                           ))}
                         </tbody>
                       </table>
+                    </div>
+                  </div>
+                )}
+                {/* MODAL SỬA YÊU CẦU RÚT TIỀN */}
+                {editPayoutModal.isOpen && (
+                  <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+                    <form
+                      onSubmit={handleSaveEditPayout}
+                      className={`w-full max-w-md rounded-2xl border p-5 shadow-2xl space-y-3.5 text-xs ${isDarkMode ? 'bg-[#0b132b] border-emerald-800/50 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                    >
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+                        <h3 className="text-sm font-black">✏️ Sửa Yêu Cầu Rút Tiền #YCRT-{editPayoutModal.id}</h3>
+                        <button
+                          type="button"
+                          disabled={editPayoutModal.isSubmitting}
+                          onClick={() => setEditPayoutModal((p) => ({ ...p, isOpen: false }))}
+                          className="p-1 rounded-lg hover:bg-slate-700/40 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1">Ngân hàng *</label>
+                        <input
+                          type="text"
+                          required
+                          value={editPayoutModal.ten_ngan_hang}
+                          onChange={(e) => setEditPayoutModal((p) => ({ ...p, ten_ngan_hang: e.target.value }))}
+                          className={`w-full px-3 py-2 rounded-xl border ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-bold mb-1">Số tài khoản *</label>
+                          <input
+                            type="text"
+                            required
+                            value={editPayoutModal.so_tai_khoan}
+                            onChange={(e) => setEditPayoutModal((p) => ({ ...p, so_tai_khoan: e.target.value }))}
+                            className={`w-full px-3 py-2 rounded-xl border font-mono ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold mb-1">Chủ tài khoản *</label>
+                          <input
+                            type="text"
+                            required
+                            value={editPayoutModal.ten_chu_tai_khoan}
+                            onChange={(e) => setEditPayoutModal((p) => ({ ...p, ten_chu_tai_khoan: e.target.value.toUpperCase() }))}
+                            className={`w-full px-3 py-2 rounded-xl border uppercase ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-bold mb-1">Trạng thái *</label>
+                          <select
+                            value={editPayoutModal.trang_thai}
+                            onChange={(e) => setEditPayoutModal((p) => ({ ...p, trang_thai: e.target.value as any }))}
+                            className={`w-full px-3 py-2 rounded-xl border font-bold ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                          >
+                            <option value="CHO_DUYET">Chờ Chi Trả</option>
+                            <option value="DA_CHUYEN_KHOAN">Đã Chuyển Khoản</option>
+                            <option value="TU_CHOI">Từ Chối</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-bold mb-1">Mã giao dịch chi</label>
+                          <input
+                            type="text"
+                            value={editPayoutModal.ma_giao_dich_chi}
+                            onChange={(e) => setEditPayoutModal((p) => ({ ...p, ma_giao_dich_chi: e.target.value }))}
+                            placeholder="VD: FT26..."
+                            className={`w-full px-3 py-2 rounded-xl border font-mono ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1">Ghi chú Admin</label>
+                        <input
+                          type="text"
+                          value={editPayoutModal.ghi_chu_admin}
+                          onChange={(e) => setEditPayoutModal((p) => ({ ...p, ghi_chu_admin: e.target.value }))}
+                          className={`w-full px-3 py-2 rounded-xl border ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'}`}
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2 pt-2">
+                        <button
+                          type="button"
+                          disabled={editPayoutModal.isSubmitting}
+                          onClick={() => setEditPayoutModal((p) => ({ ...p, isOpen: false }))}
+                          className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-bold cursor-pointer"
+                        >
+                          Hủy
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={editPayoutModal.isSubmitting}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer disabled:opacity-50"
+                        >
+                          {editPayoutModal.isSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* MODAL XÁC NHẬN XÓA YÊU CẦU RÚT TIỀN */}
+                {deletePayoutModal.isOpen && deletePayoutModal.item && (
+                  <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className={`w-full max-w-md rounded-2xl border p-5 shadow-2xl space-y-4 text-xs ${isDarkMode ? 'bg-[#0b132b] border-rose-500/30 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center justify-center shrink-0">
+                            <Trash2 className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-black text-rose-500">Xác nhận xóa yêu cầu rút tiền</h3>
+                            <p className="text-[11px] text-slate-400">Mã #YCRT-{deletePayoutModal.item.id}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={deletePayoutModal.isSubmitting}
+                          onClick={() => setDeletePayoutModal({ isOpen: false, item: null, isSubmitting: false })}
+                          className="p-1.5 rounded-lg hover:bg-slate-700/40 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <p className={`leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                        Bạn có chắc chắn muốn xóa yêu cầu rút tiền <strong>#YCRT-{deletePayoutModal.item.id}</strong> ({Number(deletePayoutModal.item.so_tien_rut || 0).toLocaleString('vi-VN')} đ) của{' '}
+                        <strong>{deletePayoutModal.item.ten_chu_san || `Chủ sân #${deletePayoutModal.item.ma_chu_san}`}</strong> không?
+                      </p>
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={deletePayoutModal.isSubmitting}
+                          onClick={() => setDeletePayoutModal({ isOpen: false, item: null, isSubmitting: false })}
+                          className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-bold cursor-pointer"
+                        >
+                          Hủy
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletePayoutModal.isSubmitting}
+                          onClick={handleConfirmDeletePayout}
+                          className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black cursor-pointer disabled:opacity-50"
+                        >
+                          {deletePayoutModal.isSubmitting ? 'Đang xóa...' : 'Xác nhận xóa'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}

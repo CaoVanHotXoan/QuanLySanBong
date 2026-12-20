@@ -52,6 +52,8 @@ const router = express_1.default.Router();
 router.post('/payos/tao-link', authMiddleware_1.verifyToken, thanhToanController.taoThanhToanPayOS);
 // 2. Kiểm tra trạng thái thanh toán từ PayOS (Polling / Xác nhận kết quả)
 router.get('/payos/trang-thai/:orderCode', thanhToanController.kiemTraTrangThaiPayOS);
+router.get('/che-do-demo', thanhToanController.layCheDoDemoChuyenKhoan);
+router.put('/che-do-demo', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), thanhToanController.capNhatCheDoDemoChuyenKhoan);
 // 3. Webhook nhận thông báo tự động từ PayOS (giữ route riêng để xử lý giao dịch cũ)
 router.post('/payos/webhook', thanhToanController.xuLyWebhookPayOS);
 router.post('/payos/webhook/:coSoId', thanhToanController.xuLyWebhookPayOS);
@@ -62,6 +64,8 @@ router.put('/cau-hinh-co-so/:coSoId', authMiddleware_1.verifyToken, thanhToanCon
 router.get('/doi-soat', authMiddleware_1.verifyToken, thanhToanController.layTongQuanDoiSoat);
 router.post('/rut-tien', authMiddleware_1.verifyToken, thanhToanController.taoYeuCauRutTien);
 router.put('/rut-tien/:id', authMiddleware_1.verifyToken, thanhToanController.xuLyYeuCauRutTien);
+router.put('/rut-tien/:id/sua', authMiddleware_1.verifyToken, thanhToanController.suaYeuCauRutTienAdmin);
+router.delete('/rut-tien/:id', authMiddleware_1.verifyToken, thanhToanController.xoaYeuCauRutTienAdmin);
 // 4. Xác nhận Webhook URL với hệ thống PayOS
 router.post('/payos/confirm-webhook', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), thanhToanController.xacNhanWebhookUrl);
 // 5. Hủy đơn đặt sân tạm thời khi đóng modal

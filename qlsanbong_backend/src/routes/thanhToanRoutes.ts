@@ -32,6 +32,8 @@ router.put('/cau-hinh-co-so/:coSoId', verifyToken, thanhToanController.capNhatCa
 router.get('/doi-soat', verifyToken, thanhToanController.layTongQuanDoiSoat);
 router.post('/rut-tien', verifyToken, thanhToanController.taoYeuCauRutTien);
 router.put('/rut-tien/:id', verifyToken, thanhToanController.xuLyYeuCauRutTien);
+router.put('/rut-tien/:id/sua', verifyToken, thanhToanController.suaYeuCauRutTienAdmin);
+router.delete('/rut-tien/:id', verifyToken, thanhToanController.xoaYeuCauRutTienAdmin);
 
 // 4. Xác nhận Webhook URL với hệ thống PayOS
 router.post('/payos/confirm-webhook', verifyToken, authorizeRoles('ADMIN', 'QUAN_TRI_VIEN'), thanhToanController.xacNhanWebhookUrl);

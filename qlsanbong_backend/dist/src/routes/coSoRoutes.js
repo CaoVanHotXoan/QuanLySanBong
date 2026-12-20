@@ -53,8 +53,10 @@ router.get('/tinh-thanh', coSoController.layDanhSachTinhThanh);
 router.get('/gan-nhat', coSoController.timKiemSanTheoGPS);
 // Nhóm 2 - Cách 2: Yêu cầu đặt hộ (sân chưa liên kết)
 router.get('/yeu-cau-dat-ho', coSoController.layDanhSachYeuCauDatHo);
+router.get('/yeu-cau-dat-ho/cua-toi', authMiddleware_1.verifyToken, coSoController.layYeuCauDatHoCuaToi);
 router.post('/yeu-cau-dat-ho', coSoController.guiYeuCauDatHo);
 router.put('/yeu-cau-dat-ho/:id', coSoController.capNhatYeuCauDatHo);
+router.delete('/yeu-cau-dat-ho/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.xoaYeuCauDatHo);
 // Nhóm 2 - Cách 3: Yêu cầu xác nhận quyền Chủ sân ("Bạn là chủ sân này?")
 router.get('/yeu-cau-chu-san', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.layDanhSachYeuCauChuSan);
 router.post('/yeu-cau-chu-san', authMiddleware_1.verifyToken, coSoController.guiYeuCauChuSan);
@@ -105,6 +107,8 @@ router.post('/:id/goi-dich-vu/gia-han-vi', authMiddleware_1.verifyToken, coSoCon
 router.post('/:id/goi-dich-vu/tao-qr', authMiddleware_1.verifyToken, coSoController.taoQRThanhToanGoi);
 router.put('/:id/goi-dich-vu/tu-dong-gia-han', authMiddleware_1.verifyToken, coSoController.capNhatTuDongGiaHan);
 router.put('/:id/lich-co-dinh', authMiddleware_1.verifyToken, coSoController.capNhatChoPhepLichCoDinh);
+router.put('/:id/chinh-sach-huy-doi', authMiddleware_1.verifyToken, coSoController.capNhatChinhSachHuyDoiCoSo);
+router.put('/:id/trang-thai-hien-thi', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN', 'QUANTRIVIEN', 'QUAN_TRI'), coSoController.capNhatTrangThaiHienThiCoSo);
 router.put('/:id/goi-dich-vu', coSoController.capNhatGoiDichVuCoSo);
 router.put('/:id/toa-do', coSoController.capNhatToaDoCoSo);
 router.put('/:id', coSoController.suaCoSo);

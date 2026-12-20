@@ -36,6 +36,11 @@ export default function LienHePage() {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [isFaqSearchOpen, setIsFaqSearchOpen] = useState<boolean>(false);
   const [faqSearchQuery, setFaqSearchQuery] = useState<string>('');
+  const [successModal, setSuccessModal] = useState<{ isOpen: boolean; title: string; message: string }>({
+    isOpen: false,
+    title: '',
+    message: ''
+  });
 
   const defaultFaqItems = [
     {
@@ -263,14 +268,18 @@ export default function LienHePage() {
     setIsSubmitting(true);
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const token = typeof window !== 'undefined' ? (localStorage.getItem('auth_token') || localStorage.getItem('token')) : null;
+      const conciergeHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) conciergeHeaders['Authorization'] = `Bearer ${token}`;
       const res = targetCoSo
         ? await fetch(`${apiBase}/co-so/yeu-cau-dat-ho`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: conciergeHeaders,
             body: JSON.stringify({
               ma_co_so: targetCoSo.id,
               ten_khach_hang: formData.ho_ten.trim(),
               so_dien_thoai: phoneDigits,
+              email: formData.email?.trim() || undefined,
               ngay_da: conciergeTime.ngay_da,
               gio_bat_dau: conciergeTime.gio_bat_dau,
               thoi_luong_phut: conciergeTime.thoi_luong_phut,
@@ -279,9 +288,15 @@ export default function LienHePage() {
           }).then((r) => r.json())
         : await contentService.sendLienHe(formData);
       if (res?.success) {
+        const successMsg = res.message || 'Gửi liên hệ thành công! Ban quản lý Sport247 sẽ liên hệ lại với bạn trong thời gian sớm nhất.';
         setSubmitStatus({
           type: 'success',
-          message: res.message || 'Gửi liên hệ thành công! Ban quản lý Sport247 sẽ liên hệ lại với bạn trong thời gian sớm nhất.',
+          message: successMsg,
+        });
+        setSuccessModal({
+          isOpen: true,
+          title: targetCoSo ? 'Gửi Yêu Cầu Đặt Hộ Thành Công!' : 'Gửi Liên Hệ Thành Công!',
+          message: successMsg,
         });
         setUseAccountInfo(false);
         setFormData({
@@ -843,6 +858,42 @@ export default function LienHePage() {
         </section>
 
       </main>
+
+      {/* Modal Thông Báo Gửi Liên Hệ Thành Công */}
+      {successModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-fade-in">
+          <div className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl text-center space-y-4 ${
+            isDarkMode ? 'bg-slate-900 border-emerald-500/40 text-white' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
+            <div className="flex justify-end -mt-2 -mr-2">
+              <button
+                type="button"
+                onClick={() => setSuccessModal((prev) => ({ ...prev, isOpen: false }))}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                aria-label="Đóng thông báo"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center mx-auto -mt-4">
+              <CheckCircle2 className="w-9 h-9" />
+            </div>
+            <h3 className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+              {successModal.title}
+            </h3>
+            <p className={`text-xs sm:text-sm leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+              {successModal.message}
+            </p>
+            <button
+              type="button"
+              onClick={() => setSuccessModal((prev) => ({ ...prev, isOpen: false }))}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/20 cursor-pointer transition-all"
+            >
+              Đã hiểu
+            </button>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

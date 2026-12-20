@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendBookingReminderEmail = exports.sendRefundSuccessEmail = exports.sendCancelBookingEmail = exports.sendNewFacilityApprovalEmail = exports.sendOwnerAccountCredentialsEmail = exports.sendOtpEmail = exports.sendContactReplyEmail = exports.sendContactEmailToAdmin = exports.isMailServiceEnabled = void 0;
+exports.sendBookingReminderEmail = exports.sendRefundSuccessEmail = exports.sendCancelBookingEmail = exports.sendNewFacilityApprovalEmail = exports.sendConciergeApprovedEmail = exports.sendOwnerAccountCredentialsEmail = exports.sendOtpEmail = exports.sendContactReplyEmail = exports.sendContactEmailToAdmin = exports.isMailServiceEnabled = void 0;
 const nodemailer_1 = __importDefault(require("nodemailer"));
 const cacheService_1 = __importDefault(require("./cacheService"));
 const db_1 = require("../config/db");
@@ -557,6 +557,61 @@ const sendOwnerAccountCredentialsEmail = async (payload) => {
     }
 };
 exports.sendOwnerAccountCredentialsEmail = sendOwnerAccountCredentialsEmail;
+const sendConciergeApprovedEmail = async (payload) => {
+    try {
+        if (!payload.toEmail || !(await (0, exports.isMailServiceEnabled)())) {
+            return false;
+        }
+        const transporter = createTransporter();
+        const mailFrom = process.env.MAIL_FROM || process.env.MAIL_USER || 'Sport247 <no-reply@sport247.vn>';
+        const customerName = escapeEmailHtml(payload.customerName || 'Quý khách');
+        const facilityName = escapeEmailHtml(payload.facilityName);
+        const facilityAddress = escapeEmailHtml(payload.facilityAddress || '');
+        const bookingDate = escapeEmailHtml(payload.bookingDate);
+        const timeText = escapeEmailHtml(`${payload.startTime} (${payload.durationMinutes} phút)`);
+        await transporter.sendMail({
+            from: mailFrom,
+            to: payload.toEmail,
+            subject: `[Sport247] Xác nhận đặt hộ sân thành công - ${payload.facilityName}`,
+            text: [
+                `Xin chào ${payload.customerName || 'Quý khách'},`,
+                `Yêu cầu đặt hộ sân của bạn đã được xác nhận thành công:`,
+                `- Tên cơ sở: ${payload.facilityName}`,
+                payload.facilityAddress ? `- Địa chỉ: ${payload.facilityAddress}` : '',
+                `- Ngày đặt sân: ${payload.bookingDate}`,
+                `- Thời gian đặt sân: ${payload.startTime} (${payload.durationMinutes} phút)`,
+                `- Hình thức thanh toán: Quý khách vui lòng đến trực tiếp sân và thanh toán trực tiếp với chủ sân.`,
+                `Trân trọng, Sport247.`
+            ].filter(Boolean).join('\n'),
+            html: `
+        <!DOCTYPE html>
+        <html lang="vi">
+        <head><meta charset="utf-8"></head>
+        <body style="font-family:Arial,sans-serif;color:#1e293b;line-height:1.6">
+          <h2 style="color:#059669">Sport247 - Xác nhận đặt hộ sân thành công</h2>
+          <p>Xin chào <strong>${customerName}</strong>,</p>
+          <p>Yêu cầu đặt hộ sân của bạn đã được xác nhận với thông tin chi tiết:</p>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin:12px 0">
+            <p style="margin:4px 0"><strong>Tên cơ sở:</strong> ${facilityName}</p>
+            ${facilityAddress ? `<p style="margin:4px 0"><strong>Địa chỉ:</strong> ${facilityAddress}</p>` : ''}
+            <p style="margin:4px 0"><strong>Ngày đặt sân:</strong> ${bookingDate}</p>
+            <p style="margin:4px 0"><strong>Thời gian đặt sân:</strong> ${timeText}</p>
+          </div>
+          <p style="color:#0f172a"><strong>Lưu ý thanh toán:</strong> Quý khách vui lòng đến sân đúng giờ và <strong>thanh toán trực tiếp với chủ sân</strong>.</p>
+          <p style="color:#64748b;font-size:13px">Bạn cũng có thể xem lại thông tin này tại mục <strong>Lịch sử đặt sân → Yêu cầu đặt hộ</strong> trên website Sport247.</p>
+        </body>
+        </html>
+      `
+        });
+        console.log(`Đã gửi email xác nhận đặt hộ tới ${payload.toEmail}.`);
+        return true;
+    }
+    catch (error) {
+        console.error(`Lỗi gửi email xác nhận đặt hộ tới ${payload.toEmail}:`, error.message);
+        return false;
+    }
+};
+exports.sendConciergeApprovedEmail = sendConciergeApprovedEmail;
 const sendNewFacilityApprovalEmail = async (payload) => {
     try {
         if (!(await (0, exports.isMailServiceEnabled)())) {

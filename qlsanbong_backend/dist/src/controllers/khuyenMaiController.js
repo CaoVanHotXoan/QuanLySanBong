@@ -138,7 +138,7 @@ exports.layDanhSachVoucherAdmin = layDanhSachVoucherAdmin;
  */
 const themVoucher = async (req, res) => {
     try {
-        const { ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam, giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, gio_bat_dau, gio_ket_thuc, thu_trong_tuan, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so } = req.body;
+        const { ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam, giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, chi_nhap_ma, gio_bat_dau, gio_ket_thuc, thu_trong_tuan, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so } = req.body;
         if (!ma_code || !tieu_de || gia_tri_giam === undefined || gia_tri_giam === null) {
             return res.status(400).json({
                 success: false,
@@ -155,6 +155,7 @@ const themVoucher = async (req, res) => {
             .input('giam_toi_da', db_1.sql.Decimal(10, 2), giam_toi_da ? parseFloat(String(giam_toi_da)) : null)
             .input('don_toi_thieu', db_1.sql.Decimal(10, 2), don_toi_thieu ? parseFloat(String(don_toi_thieu)) : 0)
             .input('chi_danh_cho_khach_moi', db_1.sql.Bit, chi_danh_cho_khach_moi ? 1 : 0)
+            .input('chi_nhap_ma', db_1.sql.Bit, chi_nhap_ma ? 1 : 0)
             .input('gio_bat_dau', db_1.sql.VarChar(8), gio_bat_dau || null)
             .input('gio_ket_thuc', db_1.sql.VarChar(8), gio_ket_thuc || null)
             .input('thu_trong_tuan', db_1.sql.VarChar(50), thu_trong_tuan || null)
@@ -195,7 +196,7 @@ const suaVoucher = async (req, res) => {
         if (!id) {
             return res.status(400).json({ success: false, message: 'ID voucher không hợp lệ!' });
         }
-        const { ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam, giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, gio_bat_dau, gio_ket_thuc, thu_trong_tuan, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so } = req.body;
+        const { ma_code, tieu_de, mo_ta, loai_giam, gia_tri_giam, giam_toi_da, don_toi_thieu, chi_danh_cho_khach_moi, chi_nhap_ma, gio_bat_dau, gio_ket_thuc, thu_trong_tuan, so_luong, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_chu_san, ma_co_so } = req.body;
         const pool = await db_1.poolPromise;
         const reqUpd = pool.request()
             .input('id', db_1.sql.Int, id)
@@ -207,6 +208,7 @@ const suaVoucher = async (req, res) => {
             .input('giam_toi_da', db_1.sql.Decimal(10, 2), giam_toi_da ? parseFloat(String(giam_toi_da)) : null)
             .input('don_toi_thieu', db_1.sql.Decimal(10, 2), don_toi_thieu ? parseFloat(String(don_toi_thieu)) : 0)
             .input('chi_danh_cho_khach_moi', db_1.sql.Bit, chi_danh_cho_khach_moi ? 1 : 0)
+            .input('chi_nhap_ma', db_1.sql.Bit, chi_nhap_ma ? 1 : 0)
             .input('gio_bat_dau', db_1.sql.VarChar(8), gio_bat_dau || null)
             .input('gio_ket_thuc', db_1.sql.VarChar(8), gio_ket_thuc || null)
             .input('thu_trong_tuan', db_1.sql.VarChar(50), thu_trong_tuan || null)

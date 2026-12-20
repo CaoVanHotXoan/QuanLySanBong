@@ -77,6 +77,7 @@ export default function SanGanBanPage() {
   const [coSoList, setCoSoList] = useState<CoSoMapItem[]>([]);
   const [tinhList, setTinhList] = useState<TinhThanhCluster[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string>('');
 
   // Luồng 4 bước: chưa xác nhận vị trí -> hiện màn hình chào; đã xác nhận -> hiện danh sách + bản đồ bán kính
   const [hasConfirmedLocation, setHasConfirmedLocation] = useState<boolean>(false);
@@ -118,6 +119,7 @@ export default function SanGanBanPage() {
   // Tải danh sách toàn bộ cơ sở & danh sách 34 tỉnh/thành
   const loadFacilitiesAndProvinces = useCallback(() => {
     setIsLoading(true);
+    setLoadError('');
     Promise.all([
       fetch(`${API_BASE_URL}/co-so`).then((r) => r.json()).catch(() => null),
       fetch(`${API_BASE_URL}/co-so/ban-do/thong-ke`).then((r) => r.json()).catch(() => null),
@@ -125,6 +127,8 @@ export default function SanGanBanPage() {
       .then(([coSoRes, statsRes]) => {
         if (coSoRes?.success && Array.isArray(coSoRes.data)) {
           setCoSoList(coSoRes.data);
+        } else {
+          setLoadError('Không tải được dữ liệu sân từ máy chủ. Vui lòng kiểm tra Backend và thử lại.');
         }
         if (statsRes?.success && statsRes.data?.tinhThanh) {
           setTinhList(statsRes.data.tinhThanh);
@@ -798,6 +802,18 @@ export default function SanGanBanPage() {
                   <div className="p-10 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b132b] text-center text-xs font-bold text-slate-400">
                     <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-500" />
                     Đang tải danh sách sân...
+                  </div>
+                ) : loadError ? (
+                  <div className="p-8 rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-white dark:bg-[#0b132b] text-center space-y-3">
+                    <p className="text-sm font-bold text-rose-600 dark:text-rose-400">{loadError}</p>
+                    <button
+                      type="button"
+                      onClick={loadFacilitiesAndProvinces}
+                      className="px-4 py-2 rounded-xl bg-[#0e4ca1] hover:bg-[#0b3e85] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Tải lại dữ liệu sân
+                    </button>
                   </div>
                 ) : filteredFacilities.length === 0 ? (
                   <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b132b] text-center space-y-3">

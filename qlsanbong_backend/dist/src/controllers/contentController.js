@@ -15,12 +15,14 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.xoaCauHoi = exports.suaCauHoi = exports.themCauHoi = exports.layDanhSachCauHoiAdmin = exports.layDanhSachCauHoi = exports.xoaGoiDichVu = exports.capNhatGoiDichVu = exports.themGoiDichVu = exports.layDanhSachGoiDichVu = exports.xoaBanner = exports.suaBanner = exports.themBanner = exports.layDanhSachBannerAdmin = exports.layDanhSachBanner = exports.xoaLienHe = exports.traLoiLienHe = exports.capNhatTrangThaiLienHe = exports.layDanhSachLienHe = exports.guiLienHe = exports.capNhatAboutUs = exports.layThongTinAboutUs = exports.xoaTinTuc = exports.suaTinTuc = exports.themTinTuc = exports.layChiTietTinTuc = exports.layDanhSachTinTucAdmin = exports.layDanhSachTinTuc = exports.xoaLoaiTinTuc = exports.suaLoaiTinTuc = exports.themLoaiTinTuc = exports.layDanhSachLoaiTinTucAdmin = exports.layDanhSachLoaiTinTuc = void 0;
+exports.xoaCauHoi = exports.suaCauHoi = exports.themCauHoi = exports.layDanhSachCauHoiAdmin = exports.layDanhSachCauHoi = exports.xoaGoiDichVu = exports.capNhatGoiDichVu = exports.themGoiDichVu = exports.layDanhSachGoiDichVu = exports.xoaBanner = exports.suaBanner = exports.themBanner = exports.trichXuatVideoBanner = exports.layDanhSachBannerAdmin = exports.layDanhSachBanner = exports.xoaLienHe = exports.traLoiLienHe = exports.capNhatTrangThaiLienHe = exports.layDanhSachLienHe = exports.guiLienHe = exports.capNhatAboutUs = exports.layThongTinAboutUs = exports.xoaTinTuc = exports.suaTinTuc = exports.themTinTuc = exports.trichXuatTinTucTuUrl = exports.layChiTietTinTuc = exports.layDanhSachTinTucAdmin = exports.layDanhSachTinTuc = exports.xoaLoaiTinTuc = exports.suaLoaiTinTuc = exports.themLoaiTinTuc = exports.layDanhSachLoaiTinTucAdmin = exports.layDanhSachLoaiTinTuc = void 0;
 const db_1 = require("../config/db");
 const uploadService_1 = require("../services/uploadService");
 const emailService_1 = require("../services/emailService");
 const cacheService_1 = __importDefault(require("../services/cacheService"));
 const realtimeService_1 = require("../services/realtimeService");
+const newsExtractor_1 = require("../utils/newsExtractor");
+const videoExtractor_1 = require("../utils/videoExtractor");
 // =====================================================================
 // 1. NHÓM LOẠI TIN TỨC (DANH MỤC)
 // =====================================================================
@@ -229,6 +231,28 @@ const layChiTietTinTuc = async (req, res) => {
     }
 };
 exports.layChiTietTinTuc = layChiTietTinTuc;
+const trichXuatTinTucTuUrl = async (req, res) => {
+    try {
+        const { url } = req.body;
+        if (!url || typeof url !== 'string' || !url.trim()) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đường dẫn bài viết (URL)!' });
+        }
+        const extracted = await (0, newsExtractor_1.extractNewsFromUrl)(url);
+        return res.status(200).json({
+            success: true,
+            message: 'Đã trích xuất thông tin bài viết thành công!',
+            data: extracted,
+        });
+    }
+    catch (error) {
+        console.error('Lỗi trichXuatTinTucTuUrl:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể trích xuất thông tin từ đường dẫn này!',
+        });
+    }
+};
+exports.trichXuatTinTucTuUrl = trichXuatTinTucTuUrl;
 const themTinTuc = async (req, res) => {
     try {
         let { ma_loai_tin, tieu_de, tom_tat, noi_dung, hinh_anh, trang_thai } = req.body;
@@ -572,6 +596,28 @@ const layDanhSachBannerAdmin = async (req, res) => {
     }
 };
 exports.layDanhSachBannerAdmin = layDanhSachBannerAdmin;
+const trichXuatVideoBanner = async (req, res) => {
+    try {
+        const { input } = req.body;
+        if (!input || typeof input !== 'string' || !input.trim()) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đường dẫn Pinterest hoặc mã <iframe>!' });
+        }
+        const mp4Url = await (0, videoExtractor_1.extractMp4FromVideoInput)(input);
+        return res.status(200).json({
+            success: true,
+            message: 'Đã bóc tách đường dẫn file .mp4 thành công!',
+            data: { video_url: mp4Url },
+        });
+    }
+    catch (error) {
+        console.error('Lỗi trichXuatVideoBanner:', error.message);
+        return res.status(400).json({
+            success: false,
+            message: error.message || 'Không thể lấy file .mp4 từ đường dẫn/iframe này!',
+        });
+    }
+};
+exports.trichXuatVideoBanner = trichXuatVideoBanner;
 const themBanner = async (req, res) => {
     try {
         let { tieu_de, loai_banner, hinh_anh, video_url, lien_ket, link_dieu_huong, thu_tu, trang_thai } = req.body;
@@ -582,6 +628,9 @@ const themBanner = async (req, res) => {
             hinh_anh = await (0, uploadService_1.ensureCloudinaryUrl)(hinh_anh, 'IMAGE');
         }
         else if (normalizedType === 'VIDEO' && video_url) {
+            if ((0, videoExtractor_1.isPinterestOrIframeInput)(video_url)) {
+                video_url = await (0, videoExtractor_1.extractMp4FromVideoInput)(video_url);
+            }
             video_url = await (0, uploadService_1.ensureCloudinaryUrl)(video_url, 'VIDEO');
         }
         const pool = await db_1.poolPromise;
@@ -621,6 +670,9 @@ const suaBanner = async (req, res) => {
             hinh_anh = await (0, uploadService_1.ensureCloudinaryUrl)(hinh_anh, 'IMAGE');
         }
         else if (normalizedType === 'VIDEO' && video_url) {
+            if ((0, videoExtractor_1.isPinterestOrIframeInput)(video_url)) {
+                video_url = await (0, videoExtractor_1.extractMp4FromVideoInput)(video_url);
+            }
             video_url = await (0, uploadService_1.ensureCloudinaryUrl)(video_url, 'VIDEO');
         }
         // 3. Nếu file cũ trên Cloudinary khác với file mới (hoặc chuyển đổi loại banner), xóa file cũ trên Cloudinary

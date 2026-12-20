@@ -55,8 +55,7 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
     revenueAnalytics,
     topServicesAnalytics,
     recentBookingsAnalytics,
-    recentPackageRevenue,
-    courtOccupancyRate
+    recentPackageRevenue
   } = ctx;
 
   return (
@@ -138,7 +137,7 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                 )}
 
                 {/* 1. THẺ CHỈ SỐ TỔNG QUAN */}
-                <div className={`grid ${portalMode === 'ADMIN' ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4' : 'grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-4'} w-full mb-6`}>
+                <div className={`grid ${portalMode === 'ADMIN' ? 'grid-cols-1 md:grid-cols-3 gap-4' : 'grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-4'} w-full mb-6`}>
                   <div className={`${portalMode === 'CHU_SAN' ? 'col-span-2 sm:col-span-1' : ''} w-full p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
@@ -164,7 +163,7 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                       {kpiStats.totalOrders} <span className="text-sm sm:text-base font-bold">Đơn</span>
                     </h3>
                     <div className="mt-2 text-[11px] sm:text-xs font-bold text-[#1e293b] dark:text-slate-300">
-                      <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded mr-1">Đã cọc: {bookingList.filter(b => (b.tien_coc_da_tra || 0) > 0).length}</span> đang hoạt động
+                      <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded">Đã cọc: {bookingList.filter(b => (b.tien_coc_da_tra || 0) > 0).length}</span>
                     </div>
                   </div>
 
@@ -201,25 +200,6 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                       </>
                     )}
                   </div>
-
-                  {portalMode === 'ADMIN' && (
-                    <div className={`w-full p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">TỶ LỆ LẤP ĐẦY SÂN</span>
-                        <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-500/20 flex items-center justify-center text-sky-800 dark:text-sky-300">
-                          <Activity className="w-5 h-5 stroke-[2.5]" />
-                        </div>
-                      </div>
-                      <h3 className="text-2xl xl:text-3xl font-black text-sky-600 dark:text-sky-400 tracking-tight mt-3">
-                        {courtOccupancyRate === null ? '—' : `${courtOccupancyRate}%`}
-                      </h3>
-                      <div className="mt-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-                        {courtOccupancyRate === null
-                          ? 'Chỉ tính tỷ lệ thời gian thực cho ngày hôm nay'
-                          : `${kpiStats.activeCourtsCount} sân đang thi đấu / ${courtList.length} sân`}
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* =================================================================

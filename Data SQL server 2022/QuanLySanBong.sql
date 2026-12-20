@@ -181,6 +181,15 @@ CREATE TABLE Co_So (
     payos_api_key NVARCHAR(120) NULL,
     payos_checksum_key NVARCHAR(120) NULL,
     cho_phep_dat_lich_co_dinh BIT DEFAULT 1,
+    cho_phep_huy_san BIT DEFAULT 1,
+    cho_phep_doi_san BIT DEFAULT 1,
+    gio_huy_hoan_100 INT DEFAULT 5,
+    ty_le_hoan_som INT DEFAULT 100,
+    gio_huy_hoan_mot_phan INT DEFAULT 1,
+    ty_le_hoan_muon INT DEFAULT 50,
+    phut_toi_thieu_doi_san INT DEFAULT 30,
+    so_lan_doi_toi_da INT DEFAULT 1,
+    chinh_sach_huy_doi NVARCHAR(MAX) NULL,
     trang_thai BIT DEFAULT 1,
     ngay_tao DATETIME DEFAULT GETDATE(),
     FOREIGN KEY (ma_chu_san) REFERENCES Nguoi_Dung(id) ON DELETE SET NULL,
@@ -236,15 +245,18 @@ GO
 CREATE TABLE Yeu_Cau_Dat_Ho (
     id INT IDENTITY(1,1) PRIMARY KEY,
     ma_co_so INT NOT NULL,
+    ma_nguoi_dung INT NULL,
     ten_khach_hang NVARCHAR(100) NOT NULL,
     so_dien_thoai VARCHAR(20) NOT NULL,
+    email VARCHAR(150) NULL,
     ngay_da DATE NOT NULL,
     gio_bat_dau VARCHAR(5) NOT NULL,
     thoi_luong_phut INT DEFAULT 60,
     ghi_chu NVARCHAR(500) NULL,
     trang_thai VARCHAR(30) DEFAULT 'CHO_XU_LY',
     ngay_tao DATETIME DEFAULT GETDATE(),
-    FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE CASCADE
+    FOREIGN KEY (ma_co_so) REFERENCES Co_So(id) ON DELETE CASCADE,
+    FOREIGN KEY (ma_nguoi_dung) REFERENCES Nguoi_Dung(id)
 );
 GO
 
@@ -7299,12 +7311,13 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM dbo.Cau_Hoi_Thuong_Gap)
 BEGIN
-    INSERT INTO dbo.Cau_Hoi_Thuong_Gap (nhan, cau_hoi, cau_tra_loi, thu_tu, trang_thai)
+    INSERT INTO dbo.Cau_Hoi_Thuong_Gap (nhan, cau_hoi, cau_tra_loi, thu_tu, trang_thai, tieu_bieu)
     VALUES
     (
         N'Đặt sân',
         N'Làm thế nào để đổi lịch hoặc hủy sân sau khi đã thanh toán thành công?',
         N'Bạn đăng nhập tài khoản, vào mục Lịch sử đặt sân (/history), chọn đơn đặt cần thay đổi rồi bấm "Đổi sân / Đổi giờ" hoặc "Hủy đơn". Hệ thống hỗ trợ đối chiếu khung giờ trống theo thời gian thực và xử lý yêu cầu hoàn tiền theo quy định của cơ sở.',
+        1,
         1,
         1
     ),
@@ -7313,6 +7326,7 @@ BEGIN
         N'Thời gian nhận lại tiền hoàn khi hủy sân hoặc gặp sự cố là bao lâu?',
         N'Sau khi yêu cầu hủy sân và hoàn cọc được xác nhận trên hệ thống, khoản tiền hoàn sẽ được đối soát và chuyển khoản về tài khoản ngân hàng bạn đã cung cấp trong vòng 1–3 ngày làm việc.',
         2,
+        1,
         1
     ),
     (
@@ -7320,6 +7334,7 @@ BEGIN
         N'Trời mưa to hoặc thời tiết xấu không thể thi đấu thì xử lý như thế nào?',
         N'Nếu thời tiết xấu bất khả kháng khiến sân không thể tổ chức thi đấu, bạn vui lòng liên hệ trực tiếp số hotline của cơ sở hoặc gửi yêu cầu tại trang Liên hệ để được chủ sân hỗ trợ dời sang khung giờ/ngày khác hoặc hoàn tiền cọc.',
         3,
+        1,
         1
     ),
     (
@@ -7327,6 +7342,7 @@ BEGIN
         N'Làm sao để biết chủ sân đã ghi nhận lịch đặt của tôi?',
         N'Ngay khi bạn hoàn tất chuyển khoản VietQR/PayOS, webhook tự động xác nhận giao dịch trong vài giây, chuyển trạng thái đơn sang "Đã cọc" / "Đã thanh toán", đồng bộ tức thời lên màn hình POS của chủ sân và hiển thị rõ trong Lịch sử đặt sân của bạn.',
         4,
+        1,
         1
     ),
     (
@@ -7334,13 +7350,95 @@ BEGIN
         N'Sport247 có thu thêm phụ phí đặt chỗ hay chênh lệch giá sân không?',
         N'Không. Giá sân hiển thị trên Sport247 được đồng bộ trực tiếp từ bảng giá niêm yết của từng cơ sở (bao gồm hệ số khung giờ thường hoặc khung giờ vàng), khách hàng chỉ thanh toán tiền cọc 30% hoặc toàn bộ theo đúng đơn giá công khai.',
         5,
-        1
+        1,
+        0
     ),
     (
         N'Hóa đơn',
         N'Tôi có thể yêu cầu xuất hóa đơn đỏ (VAT) cho cơ quan hoặc công ty không?',
         N'Có. Bạn có thể ghi chú thông tin xuất hóa đơn (Tên công ty, Mã số thuế, Email nhận hóa đơn điện tử) ngay khi đặt sân hoặc gửi qua biểu mẫu Liên hệ bên trên để Sport247 chuyển thông tin cho đơn vị quản lý sân hỗ trợ xuất hóa đơn theo quy định.',
         6,
+        1,
+        0
+    ),
+    (
+        N'Đặt sân',
+        N'Tôi có thể đặt nhiều sân cùng lúc hoặc đặt theo thời lượng linh hoạt (90 phút, 120 phút) không?',
+        N'Có. Tại trang Đặt sân, bạn có thể chọn chế độ đặt nhiều sân cùng cơ sở trong một lần thanh toán hoặc chuyển sang chế độ đặt linh hoạt theo phút (từ 60, 90, 120 phút...) miễn là khung giờ đó còn trống.',
+        7,
+        1,
+        1
+    ),
+    (
+        N'Khuyến mãi',
+        N'Làm thế nào để áp dụng mã giảm giá (Voucher) khi thanh toán đặt sân?',
+        N'Tại modal xác nhận thanh toán, bạn có thể chọn trực tiếp các voucher công khai đang áp dụng hoặc nhập mã khuyến mãi riêng vào ô "Nhập mã voucher" rồi bấm Áp dụng để hệ thống tự động trừ vào tổng tiền sân.',
+        8,
+        1,
+        1
+    ),
+    (
+        N'Bản đồ & Đặt hộ',
+        N'Với những sân chưa liên kết thanh toán online trên bản đồ "Sân gần bạn", tôi đặt sân bằng cách nào?',
+        N'Bạn bấm vào nút "Nhờ đặt hộ" tại cơ sở đó để gửi ngày đá, giờ đá và thông tin liên hệ. Tổng đài Sport247 sẽ liên hệ chủ sân giữ lịch giúp bạn, gửi xác nhận qua Gmail và bạn chỉ cần đến sân thanh toán trực tiếp với chủ sân.',
+        9,
+        1,
+        0
+    ),
+    (
+        N'Thanh toán',
+        N'Nếu đã quét mã VietQR/PayOS nhưng mạng bị gián đoạn chưa kịp chuyển trang thì đơn có bị mất không?',
+        N'Không. Hệ thống đối soát giao dịch tự động qua webhook PayOS và đồng thời giữ chỗ trong thời gian chờ thanh toán. Bạn có thể vào lại mục Lịch sử đặt sân (/history) hoặc bấm kiểm tra trạng thái để cập nhật đơn ngay.',
+        10,
+        1,
+        0
+    ),
+    (
+        N'Dịch vụ',
+        N'Tôi có thể đặt thêm nước uống, thuê bóng hoặc áo tập ngay khi đặt sân không?',
+        N'Có. Trong quá trình đặt sân online hoặc tại quầy POS của cơ sở, bạn có thể chọn thêm các dịch vụ đi kèm như nước giải khát, thuê bóng, áo tập và thanh toán gộp trong cùng một hóa đơn.',
+        11,
+        1,
+        0
+    ),
+    (
+        N'Tài khoản',
+        N'Tôi quên mật khẩu hoặc muốn đổi mật khẩu tài khoản thì làm thế nào?',
+        N'Tại màn hình Đăng nhập, bạn chọn "Quên mật khẩu", nhập email đã đăng ký để nhận mã OTP xác thực 6 số qua Gmail và thiết lập lại mật khẩu mới một cách an toàn.',
+        12,
+        1,
+        0
+    ),
+    (
+        N'Chủ sân',
+        N'Tôi là chủ sân bóng muốn đưa cơ sở lên Sport247 và dùng phần mềm POS thì đăng ký ở đâu?',
+        N'Bạn truy cập mục "Phần mềm" trên thanh điều hướng, chọn gói dịch vụ phù hợp (hoặc dùng thử Gói 2 miễn phí 30 ngày), chọn cơ sở của mình hoặc tạo cơ sở mới và gửi yêu cầu để Admin duyệt và cấp tài khoản quản lý.',
+        13,
+        1,
+        1
+    ),
+    (
+        N'Đổi lịch',
+        N'Tôi có thể đổi sân hoặc dời giờ thi đấu trước giờ bóng lăn bao lâu và tối đa mấy lần?',
+        N'Thời gian đổi sân tối thiểu trước giờ đá và số lần đổi tối đa phụ thuộc vào chính sách riêng của từng cơ sở (thường trước 30 phút và tối đa 1–2 lần/đơn). Hệ thống sẽ hiển thị rõ quy định này ngay khi bạn mở hộp thoại Đổi sân.',
+        14,
+        1,
+        0
+    ),
+    (
+        N'Sự kiện',
+        N'Sport247 có hỗ trợ đặt nhiều khung giờ liên tiếp để tổ chức giải đấu hoặc giao lưu công ty không?',
+        N'Có. Bạn có thể đặt trực tiếp nhiều sân/khung giờ liên tiếp trên hệ thống hoặc gửi yêu cầu qua trang Liên hệ với chủ đề "Đặt sân sự kiện / Giải đấu" để ban quản lý hỗ trợ giữ lịch trọn gói và sắp xếp sân phù hợp.',
+        15,
+        1,
+        0
+    ),
+    (
+        N'Thanh toán',
+        N'Khi chọn đặt cọc 30% trước, phần tiền sân và dịch vụ phát sinh còn lại sẽ thanh toán như thế nào?',
+        N'Sau khi bạn đặt cọc 30% online để giữ sân, 70% tiền sân còn lại cùng các dịch vụ phát sinh tại sân (nước uống, thuê phụ kiện...) sẽ được nhân viên quầy POS tổng hợp và thanh toán khi bạn nhận sân hoặc kết thúc trận đấu.',
+        16,
+        1,
         1
     );
 END;

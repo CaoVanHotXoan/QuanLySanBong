@@ -56,6 +56,7 @@ router.delete('/tin-tuc/loai-tin/:id', authMiddleware_1.verifyToken, (0, authMid
 router.get('/tin-tuc', contentController.layDanhSachTinTuc);
 router.get('/tin-tuc/admin', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachTinTucAdmin);
 router.get('/tin-tuc/:id', contentController.layChiTietTinTuc);
+router.post('/tin-tuc/extract-url', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.trichXuatTinTucTuUrl);
 router.post('/tin-tuc', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.themTinTuc);
 router.put('/tin-tuc/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaTinTuc);
 router.delete('/tin-tuc/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaTinTuc);
@@ -71,6 +72,7 @@ router.delete('/lien-he/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1
 // --- BANNER ---
 router.get('/banner', contentController.layDanhSachBanner);
 router.get('/banner/admin', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.layDanhSachBannerAdmin);
+router.post('/banner/extract-video', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.trichXuatVideoBanner);
 router.post('/banner', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.themBanner);
 router.put('/banner/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.suaBanner);
 router.delete('/banner/:id', authMiddleware_1.verifyToken, (0, authMiddleware_1.authorizeRoles)('ADMIN', 'QUAN_TRI_VIEN'), contentController.xoaBanner);

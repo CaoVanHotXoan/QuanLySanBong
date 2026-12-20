@@ -44,7 +44,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.xuLyYeuCauRutTien = exports.taoYeuCauRutTien = exports.layTongQuanDoiSoat = exports.capNhatCauHinhThanhToanCoSo = exports.layCauHinhThanhToanCoSo = exports.layDanhSachCauHinhThanhToanAdmin = exports.taiAnhQRCode = exports.layDanhSachNganHang = exports.huyDonTamPayOS = exports.xoaHoanTien = exports.hoanTacHoanTien = exports.xacNhanHoanTien = exports.suaHoanTien = exports.themHoanTien = exports.layDanhSachHoanTien = exports.layDanhSachThanhToan = exports.xacNhanWebhookUrl = exports.xuLyWebhookPayOS = exports.kiemTraTrangThaiPayOS = exports.taoThanhToanPayOS = exports.thanhToanPOS = exports.thanhToanDon = exports.lamSachNoiDungChuyenKhoan = void 0;
+exports.xoaYeuCauRutTienAdmin = exports.suaYeuCauRutTienAdmin = exports.xuLyYeuCauRutTien = exports.taoYeuCauRutTien = exports.layTongQuanDoiSoat = exports.capNhatCauHinhThanhToanCoSo = exports.layCauHinhThanhToanCoSo = exports.layDanhSachCauHinhThanhToanAdmin = exports.taiAnhQRCode = exports.layDanhSachNganHang = exports.huyDonTamPayOS = exports.xoaHoanTien = exports.hoanTacHoanTien = exports.xacNhanHoanTien = exports.suaHoanTien = exports.themHoanTien = exports.layDanhSachHoanTien = exports.layDanhSachThanhToan = exports.xacNhanWebhookUrl = exports.xuLyWebhookPayOS = exports.kiemTraTrangThaiPayOS = exports.capNhatCheDoDemoChuyenKhoan = exports.layCheDoDemoChuyenKhoan = exports.taoThanhToanPayOS = exports.thanhToanPOS = exports.thanhToanDon = exports.lamSachNoiDungChuyenKhoan = void 0;
 const db_1 = require("../config/db");
 const payos_1 = __importStar(require("../config/payos"));
 const datSanController_1 = require("./datSanController");
@@ -647,6 +647,41 @@ const settlePayOSBooking = async (pool, req, params) => {
         }
     }
 };
+const layCheDoDemoChuyenKhoan = async (_req, res) => {
+    try {
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('ma_cau_hinh', db_1.sql.VarChar(50), 'DEMO_CHUYEN_KHOAN')
+            .execute('sp_LayGiaTriCauHinh');
+        const enabled = String(result.recordset?.[0]?.gia_tri || '0') === '1';
+        return res.status(200).json({ success: true, demo_chuyen_khoan: enabled });
+    }
+    catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.layCheDoDemoChuyenKhoan = layCheDoDemoChuyenKhoan;
+const capNhatCheDoDemoChuyenKhoan = async (req, res) => {
+    try {
+        const enabled = Boolean(req.body?.enabled);
+        const pool = await db_1.poolPromise;
+        await pool.request()
+            .input('ma_cau_hinh', db_1.sql.VarChar(50), 'DEMO_CHUYEN_KHOAN')
+            .input('gia_tri', db_1.sql.NVarChar(255), enabled ? '1' : '0')
+            .execute('sp_CapNhatCauHinh');
+        return res.status(200).json({
+            success: true,
+            demo_chuyen_khoan: enabled,
+            message: enabled
+                ? 'Đã bật chế độ Demo: bấm "Tôi đã chuyển khoản" sẽ xác nhận thanh toán thành công ngay.'
+                : 'Đã bật chế độ Chuyển khoản thật qua PayOS.'
+        });
+    }
+    catch (error) {
+        return res.status(400).json({ success: false, message: error.message });
+    }
+};
+exports.capNhatCheDoDemoChuyenKhoan = capNhatCheDoDemoChuyenKhoan;
 const kiemTraTrangThaiPayOS = async (req, res) => {
     try {
         const { orderCode } = req.params;
@@ -663,6 +698,74 @@ const kiemTraTrangThaiPayOS = async (req, res) => {
             maDonDat: orderMeta.donDatId,
             forcedKenhThu: orderMeta.kenhThu
         });
+        const isManualClick = String(req.query.manual || '') === '1';
+        if (isManualClick) {
+            const cfgRes = await pool.request()
+                .input('ma_cau_hinh', db_1.sql.VarChar(50), 'DEMO_CHUYEN_KHOAN')
+                .execute('sp_LayGiaTriCauHinh');
+            const isDemoEnabled = String(cfgRes.recordset?.[0]?.gia_tri || '0') === '1';
+            if (isDemoEnabled) {
+                let demoAmount = 0;
+                let demoDesc = `DS${orderMeta.donDatId || ''}`;
+                if (orderMeta.donDatId) {
+                    const donRes = await pool.request()
+                        .input('id', db_1.sql.Int, orderMeta.donDatId)
+                        .query('SELECT TOP 1 tong_tien FROM Don_Dat_San WHERE id = @id');
+                    demoAmount = Number(donRes.recordset?.[0]?.tong_tien || 0);
+                }
+                const clientToQueryDemo = payOSCtx.client || payos_1.default;
+                let demoPaymentInfo = null;
+                if (clientToQueryDemo) {
+                    try {
+                        demoPaymentInfo = await getPayOSLink(clientToQueryDemo, Number(orderCode));
+                    }
+                    catch {
+                        demoPaymentInfo = null;
+                    }
+                }
+                if (demoPaymentInfo?.amount) {
+                    demoAmount = Number(demoPaymentInfo.amount);
+                }
+                if (demoPaymentInfo?.description) {
+                    demoDesc = demoPaymentInfo.description;
+                }
+                if (orderMeta.donDatId) {
+                    await settlePayOSBooking(pool, req, {
+                        donDatId: orderMeta.donDatId,
+                        orderCode: String(orderCode),
+                        amount: demoAmount,
+                        desc: demoDesc,
+                        coSoId: orderMeta.coSoId || payOSCtx.coSoId,
+                        kenhThu: orderMeta.kenhThu || payOSCtx.kenhThu,
+                        nganHangLabel: payOSCtx.tenNganHang || 'MB Bank'
+                    });
+                }
+                else if (orderCode) {
+                    try {
+                        const pkgRes = await pool.request()
+                            .input('order_code', db_1.sql.BigInt, Number(orderCode))
+                            .input('so_tien', db_1.sql.Decimal(12, 0), Number(demoAmount || 0))
+                            .execute('dbo.sp_XacNhanThanhToanGoiPayOS');
+                        if (pkgRes.recordset?.[0]?.found) {
+                            const io = req.app.get('io');
+                            if (io)
+                                io.emit('payout_updated');
+                        }
+                    }
+                    catch (pkgErr) {
+                        console.warn('⚠️ Lỗi sp_XacNhanThanhToanGoiPayOS (demo):', pkgErr.message);
+                    }
+                }
+                return res.status(200).json({
+                    success: true,
+                    isPaid: true,
+                    status: 'PAID',
+                    demoMode: true,
+                    kenh_thu: payOSCtx.kenhThu,
+                    data: demoPaymentInfo || { orderCode: Number(orderCode), status: 'PAID', amount: demoAmount }
+                });
+            }
+        }
         const clientToQuery = payOSCtx.client || payos_1.default;
         if (!clientToQuery) {
             return res.status(500).json({
@@ -1588,3 +1691,75 @@ const xuLyYeuCauRutTien = async (req, res) => {
     }
 };
 exports.xuLyYeuCauRutTien = xuLyYeuCauRutTien;
+/**
+ * Admin sửa thông tin yêu cầu rút tiền
+ * PUT /api/thanh-toan/rut-tien/:id/sua
+ */
+const suaYeuCauRutTienAdmin = async (req, res) => {
+    try {
+        if (!isAdminUser(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin Sàn mới có quyền sửa yêu cầu rút tiền!' });
+        }
+        const id = parseInt(String(req.params.id), 10);
+        const { ten_ngan_hang, so_tai_khoan, ten_chu_tai_khoan, trang_thai, ma_giao_dich_chi, ghi_chu_admin } = req.body || {};
+        if (!id || !ten_ngan_hang || !so_tai_khoan || !ten_chu_tai_khoan || !['CHO_DUYET', 'DA_CHUYEN_KHOAN', 'TU_CHOI'].includes(trang_thai)) {
+            return res.status(400).json({ success: false, message: 'Vui lòng cung cấp đầy đủ thông tin ngân hàng và trạng thái hợp lệ!' });
+        }
+        const pool = await db_1.poolPromise;
+        const result = await pool.request()
+            .input('id', db_1.sql.Int, id)
+            .input('ten_ngan_hang', db_1.sql.NVarChar(100), String(ten_ngan_hang).trim())
+            .input('so_tai_khoan', db_1.sql.VarChar(50), String(so_tai_khoan).trim())
+            .input('ten_chu_tai_khoan', db_1.sql.NVarChar(100), String(ten_chu_tai_khoan).trim())
+            .input('trang_thai', db_1.sql.VarChar(30), trang_thai)
+            .input('ma_giao_dich_chi', db_1.sql.VarChar(100), ma_giao_dich_chi ? String(ma_giao_dich_chi).trim() : null)
+            .input('ghi_chu_admin', db_1.sql.NVarChar(255), ghi_chu_admin ? String(ghi_chu_admin).trim() : null)
+            .execute('dbo.sp_SuaYeuCauRutTienAdmin');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('payout_updated');
+            io.emit('booking_updated');
+        }
+        return res.status(200).json({
+            success: true,
+            message: 'Đã cập nhật thông tin yêu cầu rút tiền!',
+            data: result.recordset?.[0]
+        });
+    }
+    catch (error) {
+        return res.status(400).json({ success: false, message: error.message || 'Lỗi khi sửa yêu cầu rút tiền' });
+    }
+};
+exports.suaYeuCauRutTienAdmin = suaYeuCauRutTienAdmin;
+/**
+ * Admin xóa yêu cầu rút tiền
+ * DELETE /api/thanh-toan/rut-tien/:id
+ */
+const xoaYeuCauRutTienAdmin = async (req, res) => {
+    try {
+        if (!isAdminUser(req.user)) {
+            return res.status(403).json({ success: false, message: 'Chỉ Admin Sàn mới có quyền xóa yêu cầu rút tiền!' });
+        }
+        const id = parseInt(String(req.params.id), 10);
+        if (!id || isNaN(id)) {
+            return res.status(400).json({ success: false, message: 'ID yêu cầu rút tiền không hợp lệ!' });
+        }
+        const pool = await db_1.poolPromise;
+        await pool.request()
+            .input('id', db_1.sql.Int, id)
+            .execute('dbo.sp_XoaYeuCauRutTienAdmin');
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('payout_updated');
+            io.emit('booking_updated');
+        }
+        return res.status(200).json({
+            success: true,
+            message: 'Đã xóa yêu cầu rút tiền thành công!'
+        });
+    }
+    catch (error) {
+        return res.status(400).json({ success: false, message: error.message || 'Lỗi khi xóa yêu cầu rút tiền' });
+    }
+};
+exports.xoaYeuCauRutTienAdmin = xoaYeuCauRutTienAdmin;
