@@ -603,7 +603,7 @@
                   },
                   "hinh_anh": {
                     "type": "string",
-                    "example": "https://res.cloudinary.com/hpa8esqe/image/upload/v1790842122/quanlysanbong/edo8kzixwfki8iwut2tr.webp"
+                    "example": "https://res.cloudinary.com/dlzmsdoxa/image/upload/v1797899911/quanlysanbong/sport247_san_bong_5.jpg"
                   },
                   "don_gia_phut": {
                     "type": "number",

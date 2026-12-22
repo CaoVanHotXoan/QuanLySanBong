@@ -4,6 +4,7 @@ exports.capNhatTrangThaiHienThiCoSo = exports.capNhatChinhSachHuyDoiCoSo = expor
 const db_1 = require("../../config/db");
 const realtimeService_1 = require("../../services/realtimeService");
 const authService_1 = require("../../services/authService");
+const uploadService_1 = require("../../services/uploadService");
 const emailService_1 = require("../../services/emailService");
 const helpers_1 = require("./helpers");
 /**
@@ -34,6 +35,7 @@ const themCoSo = async (req, res) => {
         if (ownerId !== null && (!Number.isInteger(ownerId) || ownerId <= 0)) {
             return res.status(400).json({ success: false, message: 'Mã chủ sân không hợp lệ.' });
         }
+        const resolvedHinhAnh = hinh_anh ? await (0, uploadService_1.ensureCloudinaryUrl)(String(hinh_anh).trim(), 'IMAGE') : hinh_anh;
         const pool = await db_1.poolPromise;
         const request = pool.request()
             .input('ten_co_so', db_1.sql.NVarChar(150), String(ten_co_so).trim())
@@ -46,8 +48,8 @@ const themCoSo = async (req, res) => {
             request.input('tinh_thanh', db_1.sql.NVarChar(100), String(tinh_thanh || '').trim() || null);
         if (so_dien_thoai)
             request.input('so_dien_thoai', db_1.sql.VarChar(20), so_dien_thoai);
-        if (hinh_anh)
-            request.input('hinh_anh', db_1.sql.NVarChar(500), hinh_anh);
+        if (resolvedHinhAnh)
+            request.input('hinh_anh', db_1.sql.NVarChar(500), resolvedHinhAnh);
         if (gio_mo_cua)
             request.input('gio_mo_cua', db_1.sql.VarChar(5), gio_mo_cua);
         if (gio_dong_cua)
@@ -110,6 +112,7 @@ const suaCoSo = async (req, res) => {
         if (ownerId !== null && (!Number.isInteger(ownerId) || ownerId <= 0)) {
             return res.status(400).json({ success: false, message: 'Mã chủ sân không hợp lệ.' });
         }
+        const resolvedHinhAnh = hinh_anh ? await (0, uploadService_1.ensureCloudinaryUrl)(String(hinh_anh).trim(), 'IMAGE') : hinh_anh;
         const pool = await db_1.poolPromise;
         const request = pool.request()
             .input('id', db_1.sql.Int, facilityId)
@@ -123,8 +126,8 @@ const suaCoSo = async (req, res) => {
             request.input('tinh_thanh', db_1.sql.NVarChar(100), String(tinh_thanh || '').trim() || null);
         if (so_dien_thoai)
             request.input('so_dien_thoai', db_1.sql.VarChar(20), so_dien_thoai);
-        if (hinh_anh)
-            request.input('hinh_anh', db_1.sql.NVarChar(500), hinh_anh);
+        if (resolvedHinhAnh)
+            request.input('hinh_anh', db_1.sql.NVarChar(500), resolvedHinhAnh);
         if (gio_mo_cua)
             request.input('gio_mo_cua', db_1.sql.VarChar(5), gio_mo_cua);
         if (gio_dong_cua)

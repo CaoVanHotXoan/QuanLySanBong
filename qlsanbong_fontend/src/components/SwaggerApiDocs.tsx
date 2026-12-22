@@ -273,7 +273,7 @@ function getSampleBody(ep: EndpointFlatItem, spec?: OpenAPISpec | null): any {
       return {
         ten_san: 'Sân A5 (5 người)',
         ma_loai_san: 1,
-        hinh_anh: 'https://res.cloudinary.com/hpa8esqe/image/upload/v1790842122/quanlysanbong/edo8kzixwfki8iwut2tr.webp',
+        hinh_anh: 'https://res.cloudinary.com/dlzmsdoxa/image/upload/v1797899911/quanlysanbong/sport247_san_bong_5.jpg',
         don_gia_phut: 300,
         trang_thai: 'SAN_SANG'
       };

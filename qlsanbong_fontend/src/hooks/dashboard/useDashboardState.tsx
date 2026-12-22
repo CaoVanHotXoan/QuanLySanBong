@@ -22,6 +22,10 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
   // State Đa Chủ Sân & Quản trị Sàn
   const [ownerCoSoList, setOwnerCoSoList] = useState<any[]>([]);
   const [selectedOwnerCoSoId, setSelectedOwnerCoSoId] = useState<number | null>(1);
+  const selectedOwnerCoSoIdRef = useRef<number | null>(selectedOwnerCoSoId);
+  useEffect(() => {
+    selectedOwnerCoSoIdRef.current = selectedOwnerCoSoId;
+  }, [selectedOwnerCoSoId]);
   const [reportStartDate, setReportStartDate] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
@@ -788,6 +792,9 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
     };
   }, []);
 
+  const loadAllDataRef = useRef<(showSpinner?: boolean, overrideCoSoId?: number) => Promise<void>>(async () => {});
+  const loadPaymentDataRef = useRef<(overrideCoSoId?: number | null, overrideChuSanId?: number | null) => Promise<void>>(async () => {});
+
   // Lắng nghe Socket Real-time đồng bộ các khung giờ đang chọn và dữ liệu mới
   useEffect(() => {
     const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || (typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:5000` : 'http://localhost:5000');
@@ -798,11 +805,11 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
     });
 
     socket.on('booking_updated', () => {
-      loadAllDataFromBackend(false);
+      loadAllDataRef.current(false);
     });
 
     socket.on('payment_success', () => {
-      loadAllDataFromBackend(false);
+      loadAllDataRef.current(false);
     });
 
     socket.on('service_updated', (payload?: any) => {
@@ -816,23 +823,23 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
       } else if (payload?.id && payload.action === 'delete') {
         setServiceList((prev) => prev.filter(s => s.id !== payload.id));
       }
-      loadAllDataFromBackend(false);
+      loadAllDataRef.current(false);
     });
 
     socket.on('data_updated', () => {
-      loadAllDataFromBackend(false);
+      loadAllDataRef.current(false);
     });
 
     socket.on('pitch_updated', () => {
-      loadAllDataFromBackend(false);
+      loadAllDataRef.current(false);
     });
 
     socket.on('payout_updated', () => {
-      loadPaymentAndPayoutData();
+      loadPaymentDataRef.current();
     });
 
     socket.on('owner_claim_updated', () => {
-      if (portalMode === 'ADMIN') loadAllDataFromBackend(false);
+      if (portalMode === 'ADMIN') loadAllDataRef.current(false);
     });
 
     return () => {
@@ -956,7 +963,7 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
     if (showSpinner) setIsLoading(true);
     try {
       // Xác định cơ sở & chủ sân đang hoạt động nếu ở chế độ CHU_SAN
-      let activeCoSoId: number | null = overrideCoSoId || selectedOwnerCoSoId || null;
+      let activeCoSoId: number | null = overrideCoSoId || selectedOwnerCoSoIdRef.current || selectedOwnerCoSoId || null;
       let activeChuSanId: number | null = null;
       let isNonAdminChuSan = false;
       let savedUser: any = null;
@@ -979,11 +986,13 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
           const matched = csRes.data.find((c: any) => c.id === activeCoSoId) || csRes.data[0];
           activeCoSoId = matched.id;
           activeChuSanId = matched.ma_chu_san || activeChuSanId;
+          selectedOwnerCoSoIdRef.current = matched.id;
           setSelectedOwnerCoSoId(matched.id);
           setCoSoEditForm({ ...matched });
         } else {
           hasOwnerFacilities = false;
           activeCoSoId = null;
+          selectedOwnerCoSoIdRef.current = null;
           setOwnerCoSoList([]);
           setSelectedOwnerCoSoId(null);
           setCoSoEditForm({
@@ -1366,6 +1375,11 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
       setIsLoadingPartnerFacilities(false);
     }
   };
+
+  useEffect(() => {
+    loadAllDataRef.current = loadAllDataFromBackend;
+    loadPaymentDataRef.current = loadPaymentAndPayoutData;
+  });
 
   const handleSaveGoiDichVu = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2195,7 +2209,11 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
       return sum;
     }, 0);
 
-    const totalOrders = bookingList.length;
+    const totalOrders = todayOrders.length;
+    const todayDepositOrders = todayOrders.filter((b) => {
+      const st = String(b.trang_thai || '').toUpperCase();
+      return Number(b.tien_coc_da_tra || 0) > 0 || st === 'DA_COC';
+    }).length;
 
     // Đếm số sân đang có người đá thực tế tại thời điểm hiện tại (Đồng bộ tuyệt đối với Quản lý sân và CSDL)
     const now = new Date();
@@ -2233,7 +2251,7 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
       });
     }).length;
 
-    return { totalRevenue, totalOrders, activeCourtsCount };
+    return { totalRevenue, totalOrders, todayDepositOrders, activeCourtsCount };
   }, [bookingList, courtList, selectedDate]);
 
   // 1. Dữ liệu Biểu đồ Doanh thu (Theo Ngày / Tuần / Tháng)

@@ -222,7 +222,7 @@ export default function ServicesAndInventoryTab({ ctx }: { ctx: DashboardCtx }) 
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-[#070d1e] text-emerald-300' : 'bg-slate-100 text-[#0f172a]'}`}>
-                        <th className="p-4 w-20 text-center">HÌNH ẢNH</th>
+                        {portalMode !== 'CHU_SAN' && <th className="p-4 w-20 text-center">HÌNH ẢNH</th>}
                         <th className="p-4">TÊN DỊCH VỤ / SẢN PHẨM</th>
                         <th className="p-4">ĐƠN VỊ TÍNH</th>
                         <th className="p-4">ĐƠN GIÁ BÁN</th>
@@ -233,6 +233,7 @@ export default function ServicesAndInventoryTab({ ctx }: { ctx: DashboardCtx }) 
                     <tbody className="divide-y divide-slate-200 dark:divide-emerald-900/30">
                       {pagedData.items.map((s) => (
                         <tr key={s.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
+                          {portalMode !== 'CHU_SAN' && (
                           <td className="p-4 text-center">
                             <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 mx-auto shadow-sm flex items-center justify-center bg-slate-100 dark:bg-slate-800">
                               {s.hinh_anh ? (
@@ -250,6 +251,7 @@ export default function ServicesAndInventoryTab({ ctx }: { ctx: DashboardCtx }) 
                               )}
                             </div>
                           </td>
+                          )}
                           <td className="p-4 font-black text-sm text-slate-900 dark:text-white">{s.ten_dich_vu}</td>
                           <td className="p-4 font-bold">{s.don_vi_tinh}</td>
                           <td className="p-4 font-black text-emerald-700">{Number(s.don_gia).toLocaleString('vi-VN')} đ</td>

@@ -141,20 +141,20 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                   <div className={`${portalMode === 'CHU_SAN' ? 'col-span-2 sm:col-span-1' : ''} w-full p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
-                        {portalMode === 'ADMIN' ? 'TỔNG PHÍ SÀN ĐÃ GHI NHẬN' : 'DOANH THU HÔM NAY'}
+                        {portalMode === 'ADMIN' ? 'PHÍ SÀN HÔM NAY' : 'DOANH THU HÔM NAY'}
                       </span>
                       <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300">
                         <DollarSign className="w-5 h-5 stroke-[2.5]" />
                       </div>
                     </div>
                     <h3 className="text-2xl xl:text-3xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight mt-3">
-                      {(portalMode === 'ADMIN' ? Number(payoutOverview.summary.tong_phi_san || 0) : kpiStats.totalRevenue).toLocaleString('vi-VN')} <span className="text-base font-bold">đ</span>
+                      {(portalMode === 'ADMIN' ? Number((payoutOverview.summary as any).phi_san_hom_nay ?? 0) : kpiStats.totalRevenue).toLocaleString('vi-VN')} <span className="text-base font-bold">đ</span>
                     </h3>
                   </div>
 
                   <div className={`w-full p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">LƯỢT ĐẶT SÂN</span>
+                      <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">TỔNG ĐƠN ĐẶT SÂN HÔM NAY</span>
                       <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300 shrink-0">
                         <Flame className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                       </div>
@@ -163,7 +163,7 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                       {kpiStats.totalOrders} <span className="text-sm sm:text-base font-bold">Đơn</span>
                     </h3>
                     <div className="mt-2 text-[11px] sm:text-xs font-bold text-[#1e293b] dark:text-slate-300">
-                      <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded">Đã cọc: {bookingList.filter(b => (b.tien_coc_da_tra || 0) > 0).length}</span>
+                      <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded">Đã cọc: {kpiStats.todayDepositOrders}</span>
                     </div>
                   </div>
 

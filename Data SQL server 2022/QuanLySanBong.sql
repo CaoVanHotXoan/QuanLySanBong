@@ -952,10 +952,10 @@ GO
 IF NOT EXISTS (SELECT 1 FROM Dich_Vu)
 BEGIN
     INSERT INTO Dich_Vu (ma_co_so, ten_dich_vu, don_gia, don_vi_tinh, ton_kho, hinh_anh) VALUES
-    (1, N'Nước khoáng Aquafina 500ml', 10000.00, N'Chai', 178, 'https://res.cloudinary.com/hpa8esqe/image/upload/v1795926505/quanlysanbong/vfjbonxaf36tlwsktpxb.png'),
-    (1, N'Nước tăng lực Revive Chanh Muối', 15000.00, N'Chai', 146, 'https://res.cloudinary.com/hpa8esqe/image/upload/v1795926555/quanlysanbong/dkjggjalsenza4hknpea.jpg'),
+    (1, N'Nước khoáng Aquafina 500ml', 10000.00, N'Chai', 178, 'https://res.cloudinary.com/dlzmsdoxa/image/upload/v1797899916/quanlysanbong/sport247_dv_nuoc_khoang.jpg'),
+    (1, N'Nước tăng lực Revive Chanh Muối', 15000.00, N'Chai', 146, 'https://res.cloudinary.com/dlzmsdoxa/image/upload/v1797899921/quanlysanbong/sport247_dv_revive.jpg'),
     (1, N'Nước ngọt Coca-Cola', 10000.00, N'Chai', 100, 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=300&q=80'),
-    (1, N'Áo & Quần đá bóng', 50000.00, N'Bộ', 49, 'https://res.cloudinary.com/hpa8esqe/image/upload/v1795928031/quanlysanbong/ztxalagjsbu89pk4y8zy.jpg');
+    (1, N'Áo & Quần đá bóng', 50000.00, N'Bộ', 49, 'https://res.cloudinary.com/dlzmsdoxa/image/upload/v1797899916/quanlysanbong/sport247_dv_ao_quan.jpg');
 END;
 GO
 

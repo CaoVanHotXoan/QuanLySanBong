@@ -1,5 +1,4 @@
 import { usePosState } from './pos/usePosState';
-} from '../utils/posHelpers';
 import { createPosVoucherAndServiceActions } from './pos/posVoucherAndServiceActions';
 import { createPosPitchAndMatchActions } from './pos/posPitchAndMatchActions';
 import { createPosPaymentActions } from './pos/posPaymentActions';

@@ -203,7 +203,8 @@ export default function ServiceAndInventoryModals({ ctx }: { ctx: DashboardCtx }
                 />
               </div>
 
-              {/* HÌNH ẢNH DỊCH VỤ / SẢN PHẨM */}
+              {/* HÌNH ẢNH DỊCH VỤ / SẢN PHẨM - Ẩn trên Dashboard Chủ sân */}
+              {portalMode !== 'CHU_SAN' && (
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block font-black uppercase text-[11px]">Hình Ảnh Sản Phẩm / Dịch Vụ</label>
@@ -316,6 +317,7 @@ export default function ServiceAndInventoryModals({ ctx }: { ctx: DashboardCtx }
                   )}
                 </div>
               </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-black uppercase mb-1">Đơn Giá Bán (VNĐ) *</label>

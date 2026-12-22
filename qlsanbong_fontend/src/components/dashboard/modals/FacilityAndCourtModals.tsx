@@ -266,7 +266,8 @@ export default function FacilityAndCourtModals({ ctx }: { ctx: DashboardCtx }) {
                     </div>
                   </div>
 
-                  {/* Hàng 3: Hình Ảnh Sân Bóng (Cloudinary) */}
+                  {/* Hàng 3: Hình Ảnh Sân Bóng (Cloudinary) - Ẩn trên Dashboard Chủ sân */}
+                  {portalMode !== 'CHU_SAN' && (
                   <div className={`p-3 rounded-2xl border ${isDarkMode ? 'bg-[#070d1e]/80 border-emerald-900/40' : 'bg-slate-50 border-slate-200'}`}>
                     <label className="block font-black uppercase mb-1.5 text-slate-400 text-[11px]">Hình Ảnh Sân (Cloudinary)</label>
 
@@ -341,6 +342,7 @@ export default function FacilityAndCourtModals({ ctx }: { ctx: DashboardCtx }) {
                       </div>
                     </div>
                   </div>
+                  )}
                 </div>
 
               </div>

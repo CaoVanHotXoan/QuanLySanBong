@@ -609,10 +609,10 @@ export function useDatSanPage() {
           return prev;
         });
 
-        // Tải dịch vụ của chủ sân (hoặc chung)
-        const dvUrl = cs.ma_chu_san
-          ? `${API_BASE_URL}/dich-vu?ma_chu_san=${cs.ma_chu_san}`
-          : `${API_BASE_URL}/dich-vu`;
+        // Tải dịch vụ đúng theo cơ sở đang chọn (ma_co_so)
+        const dvUrl = cs.id
+          ? `${API_BASE_URL}/dich-vu?ma_co_so=${cs.id}`
+          : (cs.ma_chu_san ? `${API_BASE_URL}/dich-vu?ma_chu_san=${cs.ma_chu_san}` : `${API_BASE_URL}/dich-vu`);
         fetch(dvUrl)
           .then((r) => r.json())
           .then((dvJson) => {

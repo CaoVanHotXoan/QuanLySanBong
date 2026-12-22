@@ -75,6 +75,38 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
   } = ctx;
 
   const [payoutStatusFilter, setPayoutStatusFilter] = useState<'ALL' | 'CHO_DUYET' | 'DA_CHUYEN_KHOAN' | 'TU_CHOI'>('ALL');
+  const [payConfigProvinceFilter, setPayConfigProvinceFilter] = useState<string>('ALL');
+  const [payConfigPage, setPayConfigPage] = useState<number>(1);
+
+  const payConfigProvinces = useMemo(() => {
+    const set = new Set<string>();
+    adminCoSoPayConfigs.forEach((cfg) => {
+      const p = String(cfg.tinh_thanh || '').trim();
+      if (p) set.add(p);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [adminCoSoPayConfigs]);
+
+  const filteredAdminCoSoPayConfigs = useMemo(() => {
+    if (payConfigProvinceFilter === 'ALL') return adminCoSoPayConfigs;
+    return adminCoSoPayConfigs.filter(
+      (cfg) => String(cfg.tinh_thanh || '').trim() === payConfigProvinceFilter
+    );
+  }, [adminCoSoPayConfigs, payConfigProvinceFilter]);
+
+  const payConfigPageSize = 10;
+  const payConfigTotalPages = Math.max(1, Math.ceil(filteredAdminCoSoPayConfigs.length / payConfigPageSize));
+
+  useEffect(() => {
+    if (payConfigPage > payConfigTotalPages) {
+      setPayConfigPage(payConfigTotalPages);
+    }
+  }, [payConfigPage, payConfigTotalPages]);
+
+  const paginatedAdminCoSoPayConfigs = useMemo(() => {
+    const start = (payConfigPage - 1) * payConfigPageSize;
+    return filteredAdminCoSoPayConfigs.slice(start, start + payConfigPageSize);
+  }, [filteredAdminCoSoPayConfigs, payConfigPage]);
   const [editPayoutModal, setEditPayoutModal] = useState<{
     isOpen: boolean;
     id: number | null;
@@ -259,34 +291,49 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                             </div>
                           )}
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                          <label className={`px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 cursor-pointer ${isUploadingCoSoImage ? 'opacity-60 pointer-events-none' : ''}`}>
-                            {isUploadingCoSoImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                            <span>{isUploadingCoSoImage ? 'Đang tải ảnh...' : 'Tải ảnh cơ sở lên'}</span>
+                        <div className="flex-1 w-full space-y-2.5">
+                          <div>
                             <input
-                              type="file"
-                              accept="image/*"
-                              disabled={isUploadingCoSoImage}
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) void handleUploadCoSoImage(file);
-                                e.currentTarget.value = '';
-                              }}
-                              className="hidden"
+                              type="url"
+                              value={coSoEditForm.hinh_anh || ''}
+                              onChange={(e) => setCoSoEditForm({ ...coSoEditForm, hinh_anh: e.target.value })}
+                              placeholder="Dán link ảnh (https://...) hoặc tải ảnh từ máy..."
+                              className={`w-full px-3 py-2 rounded-xl border text-xs font-medium outline-none transition-all ${
+                                isDarkMode
+                                  ? 'bg-slate-950 border-slate-700 text-white focus:border-emerald-500'
+                                  : 'bg-white border-slate-300 text-slate-900 focus:border-emerald-600'
+                              }`}
                             />
-                          </label>
-                          {coSoEditForm.hinh_anh && (
-                            <button
-                              type="button"
-                              onClick={() => setCoSoEditForm({ ...coSoEditForm, hinh_anh: '' })}
-                              className="px-3 py-2 rounded-xl border border-rose-500/40 text-rose-500 hover:bg-rose-500/10 text-xs font-bold flex items-center gap-2"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                              Xóa ảnh
-                            </button>
-                          )}
-                          <p className="w-full text-[11px] text-slate-400">
-                            Ảnh được lưu riêng cho cơ sở đang chọn và cập nhật khi bạn lưu thông tin cơ sở.
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <label className={`px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 cursor-pointer ${isUploadingCoSoImage ? 'opacity-60 pointer-events-none' : ''}`}>
+                              {isUploadingCoSoImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                              <span>{isUploadingCoSoImage ? 'Đang tải ảnh...' : 'Tải ảnh cơ sở lên'}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={isUploadingCoSoImage}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) void handleUploadCoSoImage(file);
+                                  e.currentTarget.value = '';
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+                            {coSoEditForm.hinh_anh && (
+                              <button
+                                type="button"
+                                onClick={() => setCoSoEditForm({ ...coSoEditForm, hinh_anh: '' })}
+                                className="px-3 py-2 rounded-xl border border-rose-500/40 text-rose-500 hover:bg-rose-500/10 text-xs font-bold flex items-center gap-2 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                                Xóa ảnh
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400">
+                            Bạn có thể dán link ảnh trực tiếp hoặc tải ảnh từ máy; hệ thống sẽ tự lưu lên Cloudinary khi bạn cập nhật thông tin cơ sở.
                           </p>
                         </div>
                       </div>
@@ -510,7 +557,7 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                               <td className="p-3 text-slate-400">{c.email || '—'}</td>
                               <td className="p-3 text-center font-black">{c.so_don_dat}</td>
                               <td className="p-3 text-right font-black text-emerald-400">{Number(c.tong_chi_tieu || 0).toLocaleString('vi-VN')} đ</td>
-                              <td className="p-3 text-right font-mono text-slate-400">{c.lan_dat_gan_nhat ? String(c.lan_dat_gan_nhat).substring(0, 10) : '—'}</td>
+                              <td className="p-3 text-right font-mono text-slate-400">{c.lan_dat_gan_nhat ? formatVNDate(String(c.lan_dat_gan_nhat).substring(0, 10)) : '—'}</td>
                             </tr>
                           ))}
                         {chuSanCustomers.length === 0 && (
@@ -824,14 +871,36 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                 {/* BẢNG CẤU HÌNH THANH TOÁN TỪNG CƠ SỞ (CHỈ ADMIN XEM & ĐIỀU CHỈNH PHÍ SÀN) */}
                 {portalMode === 'ADMIN' && (
                   <div className={`rounded-2xl border overflow-hidden shadow-xl ${isDarkMode ? 'bg-[#0b132b] border-emerald-900/40' : 'bg-white border-slate-200'}`}>
-                    <div className="p-4 border-b border-slate-800/40">
-                      <h3 className="text-sm font-black">Cấu Hình Kênh Nhận Tiền & Ngân Hàng Các Cơ Sở Đối Tác</h3>
-                      <p className="text-xs text-slate-400">Theo dõi tài khoản ngân hàng nhận tiền và điều chỉnh % phí sàn cho từng cơ sở</p>
+                    <div className="p-4 border-b border-slate-800/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-black">Cấu Hình Kênh Nhận Tiền & Ngân Hàng Các Cơ Sở Đối Tác</h3>
+                        <p className="text-xs text-slate-400">Theo dõi tài khoản ngân hàng nhận tiền và điều chỉnh % phí sàn cho từng cơ sở</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <MapPin className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <select
+                          value={payConfigProvinceFilter}
+                          onChange={(e) => {
+                            setPayConfigProvinceFilter(e.target.value);
+                            setPayConfigPage(1);
+                          }}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold outline-none transition-all cursor-pointer ${
+                            isDarkMode
+                              ? 'bg-slate-900 border-emerald-900/50 text-white focus:border-emerald-500'
+                              : 'bg-slate-50 border-slate-300 text-slate-800 focus:border-emerald-600'
+                          }`}
+                        >
+                          <option value="ALL">Tất cả tỉnh/thành ({adminCoSoPayConfigs.length})</option>
+                          {payConfigProvinces.map((prov) => (
+                            <option key={prov} value={prov}>{prov}</option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
                       <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-slate-900/70 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
+                        <thead className="sticky top-0 z-10">
+                          <tr className={`border-b font-black uppercase ${isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
                             <th className="p-3">Cơ Sở Thể Thao</th>
                             <th className="p-3">Chủ Sân</th>
                             <th className="p-3">Chế Độ Thu Tiền</th>
@@ -840,7 +909,14 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-800/30">
-                          {adminCoSoPayConfigs.map((cfg) => (
+                          {paginatedAdminCoSoPayConfigs.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="p-6 text-center text-slate-400 italic">
+                                Không có cơ sở nào thuộc tỉnh/thành đã chọn.
+                              </td>
+                            </tr>
+                          ) : (
+                            paginatedAdminCoSoPayConfigs.map((cfg) => (
                             <tr key={cfg.ma_co_so} className="hover:bg-emerald-500/5">
                               <td className="p-3">
                                 <div className="font-bold">{cfg.ten_co_so}</div>
@@ -880,10 +956,18 @@ export default function OwnerPortalTabs({ ctx }: { ctx: DashboardCtx }) {
                                 </select>
                               </td>
                             </tr>
-                          ))}
+                          ))
+                          )}
                         </tbody>
                       </table>
                     </div>
+                    <TablePagination
+                      currentPage={payConfigPage}
+                      totalItems={filteredAdminCoSoPayConfigs.length}
+                      pageSize={payConfigPageSize}
+                      onPageChange={setPayConfigPage}
+                      isDarkMode={isDarkMode}
+                    />
                   </div>
                 )}
                 {/* MODAL SỬA YÊU CẦU RÚT TIỀN */}

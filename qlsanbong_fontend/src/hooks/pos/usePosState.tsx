@@ -760,49 +760,51 @@ export function usePosState() {
     }
   }, []);
 
-  // Tổng hợp danh sách khách hàng từ Bảng Nguoi_Dung & Lịch sử Đơn Đặt Sân CSDL
+  // Tổng hợp danh sách khách hàng đã từng đặt sân tại cơ sở đang chọn
   const allKnownCustomers = useMemo(() => {
     const map = new Map<string, { id?: number; ho_ten: string; so_dien_thoai: string; email?: string; vai_tro?: string; source: string; anh_dai_dien?: string }>();
 
-    // 1. Thêm từ CSDL Nguoi_Dung
+    const userById = new Map<number, any>();
+    const userByPhoneOrName = new Map<string, any>();
     userList.forEach((u) => {
-      if (u.ho_ten || u.so_dien_thoai) {
-        const key = (u.so_dien_thoai || u.ho_ten || '').trim().toLowerCase();
-        if (key) {
-          map.set(key, {
-            id: u.id,
-            ho_ten: u.ho_ten || 'Khách hàng',
-            so_dien_thoai: u.so_dien_thoai || '',
-            email: u.email,
-            vai_tro: u.vai_tro || 'Khách hàng',
-            source: '',
-            anh_dai_dien: u.anh_dai_dien || '',
-          });
-        }
-      }
+      if (u.id) userById.set(Number(u.id), u);
+      const k = (u.so_dien_thoai || u.ho_ten || '').trim().toLowerCase();
+      if (k) userByPhoneOrName.set(k, u);
     });
 
-    // 2. Thêm từ Lịch sử Đơn Đặt Sân POS & CSDL
     const combinedBookings = [...rawBookings, ...historyBookings];
     combinedBookings.forEach((b: any) => {
-      const ten = b.ten_khach_hang;
-      const sdt = b.so_dien_thoai;
+      if (!b) return;
+      if (selectedCoSoId !== 'ALL') {
+        const targetId = Number(selectedCoSoId);
+        const matchCoSo = (b.ma_co_so && Number(b.ma_co_so) === targetId) ||
+          (b.ma_san && sanBongList.some((s) => Number(s.id) === Number(b.ma_san) && Number(s.ma_co_so) === targetId));
+        if (!matchCoSo) return;
+      }
+
+      const matchedUser = (b.ma_nguoi_dung ? userById.get(Number(b.ma_nguoi_dung)) : null) ||
+        userByPhoneOrName.get((b.so_dien_thoai || b.ten_khach_hang || '').trim().toLowerCase());
+
+      const ten = matchedUser?.ho_ten || b.ten_khach_hang;
+      const sdt = matchedUser?.so_dien_thoai || b.so_dien_thoai || '';
       if (ten || sdt) {
         const key = (sdt || ten || '').trim().toLowerCase();
         if (key && !map.has(key)) {
           map.set(key, {
+            id: matchedUser?.id || b.ma_nguoi_dung,
             ho_ten: ten || 'Khách vãng lai',
-            so_dien_thoai: sdt || '',
-            vai_tro: 'Khách đặt sân',
+            so_dien_thoai: sdt,
+            email: matchedUser?.email || b.email,
+            vai_tro: matchedUser?.vai_tro || 'Khách đặt sân',
             source: '',
-            anh_dai_dien: b.anh_dai_dien || '',
+            anh_dai_dien: matchedUser?.anh_dai_dien || b.anh_dai_dien || '',
           });
         }
       }
     });
 
     return Array.from(map.values());
-  }, [userList, rawBookings, historyBookings]);
+  }, [userList, rawBookings, historyBookings, selectedCoSoId, sanBongList]);
 
   // Bộ lọc kết quả tìm kiếm khách hàng
   const filteredCustomers = useMemo(() => {
@@ -1184,7 +1186,7 @@ export function usePosState() {
     const allSources = [...rawBookings, ...historyBookings];
 
     const list = allSources.filter((b) => {
-      if (!b) return false;
+      if (!b || !doesBookingBelongToSelectedCoSo(b)) return false;
       // Không đưa đơn bán lẻ dịch vụ (không có sân bóng) vào danh sách ca đặt chờ vào sân
       if (!b.ma_san || b.ma_san === 0 || String(b.ghi_chu || '').toLowerCase().includes('bán lẻ') || String(b.ghi_chu || '').toLowerCase().includes('ban le') || String(b.ten_san || '').toLowerCase().includes('quầy') || String(b.ten_loai || '').toLowerCase().includes('bán lẻ')) {
         return false;
@@ -1248,7 +1250,7 @@ export function usePosState() {
       const bStart = (b.gio_bat_dau || '').substring(0, 5);
       return aStart.localeCompare(bStart);
     });
-  }, [rawBookings, historyBookings, formattedDateISO, currentlyPlayingPitches, sanBongList]);
+  }, [rawBookings, historyBookings, formattedDateISO, currentlyPlayingPitches, sanBongList, doesBookingBelongToSelectedCoSo]);
 
   // Danh sách lịch sử gộp & lọc theo điều kiện từ SQL Server & POS
   const filteredHistoryList = useMemo(() => {

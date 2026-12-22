@@ -568,7 +568,7 @@ export default function ServicePackagesTab({ ctx }: { ctx: DashboardCtx }) {
                                 </td>
                                 <td className="p-3">
                                   <div className="font-mono text-[11px]">
-                                    {cs.ngay_het_han_goi ? String(cs.ngay_het_han_goi).substring(0, 10) : 'Vĩnh viễn'}
+                                    {cs.ngay_het_han_goi ? formatVNDate(String(cs.ngay_het_han_goi).substring(0, 10)) : 'Vĩnh viễn'}
                                   </div>
                                   <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-black ${
                                     cs.trang_thai_goi === 'HET_HAN'
