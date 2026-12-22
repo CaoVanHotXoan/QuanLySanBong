@@ -13,6 +13,9 @@ const router: Router = express.Router();
 // Báo cáo Excel chỉ dành cho chủ sân, dữ liệu được kiểm tra theo cơ sở sở hữu
 router.get('/xuat-excel', verifyToken, authorizeRoles('CHU_SAN'), baoCaoController.xuatBaoCaoExcel);
 
+// Báo cáo Excel Tổng quan sàn dành cho Admin
+router.get('/admin/xuat-excel', verifyToken, authorizeRoles('ADMIN'), baoCaoController.xuatBaoCaoSanAdminExcel);
+
 // 1. Thống kê doanh thu theo khoảng thời gian
 router.get('/doanh-thu', baoCaoController.baoCaoDoanhThu);
 

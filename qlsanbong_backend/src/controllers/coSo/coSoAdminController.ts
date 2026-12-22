@@ -631,9 +631,139 @@ export const layThongKeSanAdmin = async (req: AuthRequest, res: Response) => {
     try {
         const pool = await poolPromise;
         const result = await pool.request().execute('sp_LayThongKeSanAdmin');
+        const baseStats = result.recordset?.[0] || {};
+
+        // Doanh thu sàn (Phí sàn + Gói phần mềm) theo 7 ngày / 4 tuần / 12 tháng + Cơ cấu gói đang dùng
+        const [dailyRes, weeklyRes, monthlyRes, pkgRes] = await Promise.all([
+            pool.request().query(`
+                WITH Days AS (
+                    SELECT CAST(DATEADD(DAY, -n, CAST(GETDATE() AS DATE)) AS DATE) AS d
+                    FROM (VALUES (6),(5),(4),(3),(2),(1),(0)) v(n)
+                ),
+                FeeAgg AS (
+                    SELECT CAST(tt.ngay_thanh_toan AS DATE) AS d, SUM(ISNULL(tt.so_tien_phi_san, 0)) AS phi_san
+                    FROM Thanh_Toan tt
+                    WHERE tt.trang_thai_gd = 'THANH_CONG'
+                      AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                      AND CAST(tt.ngay_thanh_toan AS DATE) >= DATEADD(DAY, -6, CAST(GETDATE() AS DATE))
+                    GROUP BY CAST(tt.ngay_thanh_toan AS DATE)
+                ),
+                PkgAgg AS (
+                    SELECT CAST(ISNULL(dtt.ngay_thanh_toan, dtt.ngay_tao) AS DATE) AS d, SUM(ISNULL(dtt.so_tien, 0)) AS doanh_thu_goi
+                    FROM Don_Thanh_Toan_Goi_Dich_Vu dtt
+                    WHERE dtt.trang_thai = 'DA_THANH_TOAN'
+                      AND CAST(ISNULL(dtt.ngay_thanh_toan, dtt.ngay_tao) AS DATE) >= DATEADD(DAY, -6, CAST(GETDATE() AS DATE))
+                    GROUP BY CAST(ISNULL(dtt.ngay_thanh_toan, dtt.ngay_tao) AS DATE)
+                )
+                SELECT
+                    FORMAT(Days.d, 'dd/MM') AS label,
+                    ISNULL(FeeAgg.phi_san, 0) AS phiSan,
+                    ISNULL(PkgAgg.doanh_thu_goi, 0) AS doanhThuGoi
+                FROM Days
+                LEFT JOIN FeeAgg ON FeeAgg.d = Days.d
+                LEFT JOIN PkgAgg ON PkgAgg.d = Days.d
+                ORDER BY Days.d ASC
+            `),
+            pool.request().query(`
+                WITH Weeks AS (
+                    SELECT
+                        n,
+                        DATEADD(DAY, -((DATEPART(WEEKDAY, GETDATE()) + @@DATEFIRST - 2) % 7) - (n * 7), CAST(GETDATE() AS DATE)) AS w_start,
+                        DATEADD(DAY, 6 - ((DATEPART(WEEKDAY, GETDATE()) + @@DATEFIRST - 2) % 7) - (n * 7), CAST(GETDATE() AS DATE)) AS w_end
+                    FROM (VALUES (3),(2),(1),(0)) v(n)
+                )
+                SELECT
+                    CASE WHEN Weeks.n = 0 THEN N'Tuần này' ELSE CONCAT(N'Tuần -', Weeks.n) END AS label,
+                    ISNULL((
+                        SELECT SUM(ISNULL(tt.so_tien_phi_san, 0))
+                        FROM Thanh_Toan tt
+                        WHERE tt.trang_thai_gd = 'THANH_CONG'
+                          AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                          AND CAST(tt.ngay_thanh_toan AS DATE) BETWEEN Weeks.w_start AND Weeks.w_end
+                    ), 0) AS phiSan,
+                    ISNULL((
+                        SELECT SUM(ISNULL(dtt.so_tien, 0))
+                        FROM Don_Thanh_Toan_Goi_Dich_Vu dtt
+                        WHERE dtt.trang_thai = 'DA_THANH_TOAN'
+                          AND CAST(ISNULL(dtt.ngay_thanh_toan, dtt.ngay_tao) AS DATE) BETWEEN Weeks.w_start AND Weeks.w_end
+                    ), 0) AS doanhThuGoi
+                FROM Weeks
+                ORDER BY Weeks.n DESC
+            `),
+            pool.request().query(`
+                WITH Months AS (
+                    SELECT n, DATEADD(MONTH, -n, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1)) AS m_start
+                    FROM (VALUES (11),(10),(9),(8),(7),(6),(5),(4),(3),(2),(1),(0)) v(n)
+                )
+                SELECT
+                    FORMAT(Months.m_start, 'MM/yy') AS label,
+                    ISNULL((
+                        SELECT SUM(ISNULL(tt.so_tien_phi_san, 0))
+                        FROM Thanh_Toan tt
+                        WHERE tt.trang_thai_gd = 'THANH_CONG'
+                          AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                          AND YEAR(tt.ngay_thanh_toan) = YEAR(Months.m_start)
+                          AND MONTH(tt.ngay_thanh_toan) = MONTH(Months.m_start)
+                    ), 0) AS phiSan,
+                    ISNULL((
+                        SELECT SUM(ISNULL(dtt.so_tien, 0))
+                        FROM Don_Thanh_Toan_Goi_Dich_Vu dtt
+                        WHERE dtt.trang_thai = 'DA_THANH_TOAN'
+                          AND YEAR(ISNULL(dtt.ngay_thanh_toan, dtt.ngay_tao)) = YEAR(Months.m_start)
+                          AND MONTH(ISNULL(dtt.ngay_thanh_toan, dtt.ngay_tao)) = MONTH(Months.m_start)
+                    ), 0) AS doanhThuGoi
+                FROM Months
+                ORDER BY Months.m_start ASC
+            `),
+            pool.request().query(`
+                SELECT
+                    CASE WHEN ISNULL(cs.la_dung_thu, 0) = 1 THEN 'DUNG_THU' ELSE ISNULL(g.ma_goi, 'KHAC') END AS ma_goi,
+                    CASE WHEN ISNULL(cs.la_dung_thu, 0) = 1 THEN N'Dùng thử (30 ngày)' ELSE ISNULL(g.ten_goi, N'Gói khác') END AS ten_goi,
+                    COUNT(*) AS so_co_so
+                FROM Co_So cs
+                LEFT JOIN Goi_Dich_Vu g ON cs.ma_goi_dich_vu = g.id
+                WHERE cs.trang_thai = 1
+                  AND cs.ma_goi_dich_vu IS NOT NULL
+                  AND (cs.ngay_het_han_goi IS NULL OR cs.ngay_het_han_goi >= GETDATE())
+                GROUP BY
+                    CASE WHEN ISNULL(cs.la_dung_thu, 0) = 1 THEN 'DUNG_THU' ELSE ISNULL(g.ma_goi, 'KHAC') END,
+                    CASE WHEN ISNULL(cs.la_dung_thu, 0) = 1 THEN N'Dùng thử (30 ngày)' ELSE ISNULL(g.ten_goi, N'Gói khác') END
+                ORDER BY COUNT(*) DESC
+            `)
+        ]);
+
+        const mapChart = (rows: any[]) =>
+            (rows || []).map((r) => {
+                const phiSan = Number(r.phiSan || 0);
+                const doanhThuGoi = Number(r.doanhThuGoi || 0);
+                return { label: String(r.label || ''), phiSan, doanhThuGoi, tongTien: phiSan + doanhThuGoi };
+            });
+
+        const pkgRows = pkgRes.recordset || [];
+        const totalPkgFacilities = pkgRows.reduce((s: number, r: any) => s + Number(r.so_co_so || 0), 0);
+        const pkgColors = ['#274F9D', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
+        const packageDistribution = pkgRows.map((r: any, idx: number) => {
+            const count = Number(r.so_co_so || 0);
+            return {
+                ma_goi: String(r.ma_goi || ''),
+                ten_goi: String(r.ten_goi || ''),
+                so_co_so: count,
+                percentage: totalPkgFacilities > 0 ? Math.round((count / totalPkgFacilities) * 100) : 0,
+                color: pkgColors[idx % pkgColors.length]
+            };
+        });
+
         return res.status(200).json({
             success: true,
-            data: result.recordset?.[0] || {}
+            data: {
+                ...baseStats,
+                platformRevenueChart: {
+                    NGAY: mapChart(dailyRes.recordset || []),
+                    TUAN: mapChart(weeklyRes.recordset || []),
+                    THANG: mapChart(monthlyRes.recordset || [])
+                },
+                packageDistribution
+            }
         });
     } catch (error: any) {
         console.error('Lỗi layThongKeSanAdmin:', error.message);

@@ -900,7 +900,8 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
   };
 
   const handleExportFacilityReport = async () => {
-    if (!reportFacilityId) {
+    const isAdminExport = portalMode === 'ADMIN';
+    if (!isAdminExport && !reportFacilityId) {
       setToastMessage({ type: 'error', message: 'Vui lòng chọn cơ sở cần xuất báo cáo.' });
       return;
     }
@@ -912,11 +913,14 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
     setIsExportingReport(true);
     try {
       const params = new URLSearchParams({
-        ma_co_so: String(reportFacilityId),
         tu_ngay: reportStartDate,
         den_ngay: reportEndDate
       });
-      const response = await fetch(`${API_BASE}/bao-cao/xuat-excel?${params.toString()}`, {
+      if (!isAdminExport && reportFacilityId) {
+        params.set('ma_co_so', String(reportFacilityId));
+      }
+      const endpoint = isAdminExport ? `${API_BASE}/bao-cao/admin/xuat-excel` : `${API_BASE}/bao-cao/xuat-excel`;
+      const response = await fetch(`${endpoint}?${params.toString()}`, {
         method: 'GET',
         headers: getAuthHeaders()
       });
@@ -937,7 +941,9 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
       const file = await response.blob();
       const disposition = response.headers.get('content-disposition') || '';
       const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1]
-        || `BaoCao_CoSo_${reportFacilityId}_${reportStartDate}_${reportEndDate}.xlsx`;
+        || (isAdminExport
+          ? `BaoCao_TongQuanSan_${reportStartDate}_${reportEndDate}.xlsx`
+          : `BaoCao_CoSo_${reportFacilityId}_${reportStartDate}_${reportEndDate}.xlsx`);
       const downloadUrl = window.URL.createObjectURL(file);
       const downloadLink = document.createElement('a');
       downloadLink.href = downloadUrl;
@@ -947,7 +953,10 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
       downloadLink.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
       setIsReportModalOpen(false);
-      setToastMessage({ type: 'success', message: 'Đã tải báo cáo Excel của cơ sở.' });
+      setToastMessage({
+        type: 'success',
+        message: isAdminExport ? 'Đã tải báo cáo Excel Tổng quan sàn.' : 'Đã tải báo cáo Excel của cơ sở.'
+      });
     } catch (error: unknown) {
       setToastMessage({
         type: 'error',
@@ -2215,6 +2224,37 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
       return Number(b.tien_coc_da_tra || 0) > 0 || st === 'DA_COC';
     }).length;
 
+    // Lọc đơn theo Tuần và Tháng dựa trên ngày đang chọn
+    const [curY, curM, curD] = curDate.split('-').map(Number);
+    const baseDateObj = new Date(curY, curM - 1, curD);
+    const dayOfWeek = baseDateObj.getDay(); // 0=CN, 1=T2..6=T7
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const weekStart = new Date(curY, curM - 1, curD + diffToMon);
+    const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 6);
+    const fmtDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const weekStartStr = fmtDate(weekStart);
+    const weekEndStr = fmtDate(weekEnd);
+    const curMonthPrefix = curDate.substring(0, 7);
+
+    const activeBookings = bookingList.filter((b) => String(b.trang_thai || '').toUpperCase() !== 'DA_HUY');
+    const weekOrderList = activeBookings.filter((b) => {
+      const bDate = b.ngay_da ? (String(b.ngay_da).includes('T') ? String(b.ngay_da).split('T')[0] : String(b.ngay_da).substring(0, 10)) : '';
+      return bDate >= weekStartStr && bDate <= weekEndStr;
+    });
+    const monthOrderList = activeBookings.filter((b) => {
+      const bDate = b.ngay_da ? (String(b.ngay_da).includes('T') ? String(b.ngay_da).split('T')[0] : String(b.ngay_da).substring(0, 10)) : '';
+      return bDate.substring(0, 7) === curMonthPrefix;
+    });
+
+    const isDepositOrder = (b: any) => {
+      const st = String(b.trang_thai || '').toUpperCase();
+      return Number(b.tien_coc_da_tra || 0) > 0 || st === 'DA_COC';
+    };
+    const weekOrders = weekOrderList.length;
+    const weekDepositOrders = weekOrderList.filter(isDepositOrder).length;
+    const monthOrders = monthOrderList.length;
+    const monthDepositOrders = monthOrderList.filter(isDepositOrder).length;
+
     // Đếm số sân đang có người đá thực tế tại thời điểm hiện tại (Đồng bộ tuyệt đối với Quản lý sân và CSDL)
     const now = new Date();
     const currentTotalMin = now.getHours() * 60 + now.getMinutes();
@@ -2251,7 +2291,16 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
       });
     }).length;
 
-    return { totalRevenue, totalOrders, todayDepositOrders, activeCourtsCount };
+    return {
+      totalRevenue,
+      totalOrders,
+      todayDepositOrders,
+      weekOrders,
+      weekDepositOrders,
+      monthOrders,
+      monthDepositOrders,
+      activeCourtsCount
+    };
   }, [bookingList, courtList, selectedDate]);
 
   // 1. Dữ liệu Biểu đồ Doanh thu (Theo Ngày / Tuần / Tháng)

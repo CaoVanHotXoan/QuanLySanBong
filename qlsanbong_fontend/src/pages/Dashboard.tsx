@@ -615,23 +615,25 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 />
               </div>
 
-              {portalMode === 'CHU_SAN' && (
+              {(portalMode === 'CHU_SAN' || (portalMode === 'ADMIN' && activeTab === 'OVERVIEW')) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setReportFacilityId(selectedOwnerCoSoId);
+                    if (portalMode === 'CHU_SAN') {
+                      setReportFacilityId(selectedOwnerCoSoId);
+                    }
                     setIsReportModalOpen(true);
                   }}
-                  disabled={ownerCoSoList.length === 0}
+                  disabled={portalMode === 'CHU_SAN' && ownerCoSoList.length === 0}
                   title="Điều chỉnh thông tin và xuất báo cáo Excel"
-                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-[11px] sm:text-xs font-black transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-[11px] sm:text-xs font-black transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     isDarkMode
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
                       : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
                   }`}
                 >
                   <Download className="w-4 h-4 shrink-0" />
-                  <span className="hidden sm:inline">Xuất báo cáo</span>
+                  <span className="hidden sm:inline">Xuất Excel</span>
                 </button>
               )}
 
@@ -735,7 +737,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
             </div>
           )}
 
-          {portalMode === 'CHU_SAN' && isReportModalOpen && (
+          {(portalMode === 'CHU_SAN' || portalMode === 'ADMIN') && isReportModalOpen && (
             <div
               className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
               onMouseDown={(event) => {
@@ -756,9 +758,13 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   isDarkMode ? 'border-emerald-900/50' : 'border-slate-200'
                 }`}>
                   <div>
-                    <h2 id="facility-report-title" className="text-lg font-black">Điều chỉnh báo cáo</h2>
+                    <h2 id="facility-report-title" className="text-lg font-black">
+                      {portalMode === 'ADMIN' ? 'Xuất báo cáo Tổng quan sàn' : 'Điều chỉnh báo cáo'}
+                    </h2>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Chọn cơ sở và khoảng thời gian muốn đưa vào file Excel.
+                      {portalMode === 'ADMIN'
+                        ? 'Chọn khoảng thời gian muốn xuất báo cáo Excel toàn sàn.'
+                        : 'Chọn cơ sở và khoảng thời gian muốn đưa vào file Excel.'}
                     </p>
                   </div>
                   <button
@@ -773,54 +779,78 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                 </div>
 
                 <div className="p-5 space-y-4">
-                  <label className="flex flex-col gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
-                    Cơ sở
-                    <select
-                      value={reportFacilityId ?? ''}
-                      onChange={(event) => setReportFacilityId(Number(event.target.value) || null)}
-                      disabled={ownerCoSoList.length === 0 || isExportingReport}
-                      className={`w-full px-3 py-2.5 rounded-xl border text-sm outline-none ${
-                        isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
-                      }`}
-                    >
-                      <option value="">Chọn cơ sở</option>
-                      {ownerCoSoList.map((facility) => (
-                        <option key={facility.id} value={facility.id}>{facility.ten_co_so}</option>
-                      ))}
-                    </select>
-                  </label>
+                  {portalMode === 'CHU_SAN' && (
+                    <label className="flex flex-col gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                      Cơ sở
+                      <select
+                        value={reportFacilityId ?? ''}
+                        onChange={(event) => setReportFacilityId(Number(event.target.value) || null)}
+                        disabled={ownerCoSoList.length === 0 || isExportingReport}
+                        className={`w-full px-3 py-2.5 rounded-xl border text-sm outline-none ${
+                          isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                        }`}
+                      >
+                        <option value="">Chọn cơ sở</option>
+                        {ownerCoSoList.map((facility) => (
+                          <option key={facility.id} value={facility.id}>{facility.ten_co_so}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="flex flex-col gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                       Từ ngày
-                      <input
-                        type="date"
-                        value={reportStartDate}
-                        max={reportEndDate || undefined}
-                        onChange={(event) => setReportStartDate(event.target.value)}
-                        disabled={isExportingReport}
-                        className={`w-full px-3 py-2.5 rounded-xl border text-sm outline-none ${
-                          isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
-                        }`}
-                      />
+                      <div className={`relative flex items-center justify-between w-full px-3 py-2.5 rounded-xl border text-sm ${
+                        isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                      }`}>
+                        <span className="font-medium">
+                          {reportStartDate ? reportStartDate.split('-').reverse().join('/') : 'dd/mm/yyyy'}
+                        </span>
+                        <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                        <input
+                          type="date"
+                          value={reportStartDate}
+                          max={reportEndDate || undefined}
+                          onChange={(event) => setReportStartDate(event.target.value)}
+                          onClick={(event) => {
+                            try { (event.currentTarget as any).showPicker?.(); } catch {}
+                          }}
+                          disabled={isExportingReport}
+                          aria-label="Từ ngày"
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                        />
+                      </div>
                     </label>
                     <label className="flex flex-col gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                       Đến ngày
-                      <input
-                        type="date"
-                        value={reportEndDate}
-                        min={reportStartDate || undefined}
-                        onChange={(event) => setReportEndDate(event.target.value)}
-                        disabled={isExportingReport}
-                        className={`w-full px-3 py-2.5 rounded-xl border text-sm outline-none ${
-                          isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
-                        }`}
-                      />
+                      <div className={`relative flex items-center justify-between w-full px-3 py-2.5 rounded-xl border text-sm ${
+                        isDarkMode ? 'bg-[#070d1e] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                      }`}>
+                        <span className="font-medium">
+                          {reportEndDate ? reportEndDate.split('-').reverse().join('/') : 'dd/mm/yyyy'}
+                        </span>
+                        <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                        <input
+                          type="date"
+                          value={reportEndDate}
+                          min={reportStartDate || undefined}
+                          onChange={(event) => setReportEndDate(event.target.value)}
+                          onClick={(event) => {
+                            try { (event.currentTarget as any).showPicker?.(); } catch {}
+                          }}
+                          disabled={isExportingReport}
+                          aria-label="Đến ngày"
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                        />
+                      </div>
                     </label>
                   </div>
 
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Báo cáo gồm tổng quan, doanh thu theo ngày, chi tiết đơn và hoàn tiền. Khoảng xuất tối đa 1 năm.
+                    {portalMode === 'ADMIN'
+                      ? 'Báo cáo gồm 4 sheet: Tổng quan sàn, Doanh thu theo ngày, Cơ cấu gói phần mềm và Giao dịch gói. Khoảng xuất tối đa 1 năm.'
+                      : 'Báo cáo gồm tổng quan, doanh thu theo ngày, chi tiết đơn và hoàn tiền. Khoảng xuất tối đa 1 năm.'}
                   </p>
                 </div>
 
@@ -838,7 +868,7 @@ export function DashboardWorkspace({ portalMode = 'ADMIN' }: { portalMode?: 'ADM
                   <button
                     type="button"
                     onClick={handleExportFacilityReport}
-                    disabled={isExportingReport || !reportFacilityId}
+                    disabled={isExportingReport || (portalMode === 'CHU_SAN' && !reportFacilityId)}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isExportingReport ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}

@@ -58,9 +58,15 @@ export const themDonDatVaThanhToan = async (req: AuthRequest, res: Response) => 
         const gio_kt_clean = cleanTimeForSql(gio_ket_thuc, '18:30:00');
 
         // Phân giải mã người dùng: Nếu có điền tên/SĐT khách -> Lưu theo khách đó. Nếu không điền -> Lưu theo tài khoản đang đăng nhập
-        const tenKhach = ten_khach_hang || (ghi_chu?.includes('Khách:') ? ghi_chu.replace('Khách:', '').split('-')[0].trim() : '');
-        const sdtKhach = so_dien_thoai || (ghi_chu?.includes('-') ? ghi_chu.split('-')[1].trim() : '');
-        const finalUserId = await resolveCustomerUserId(pool, tenKhach, sdtKhach, parseInt(ma_nguoi_dung, 10) || req.user?.id || 1);
+        const rawNote = typeof ghi_chu === 'string' ? ghi_chu : '';
+        const tenKhach = (ten_khach_hang ? String(ten_khach_hang).trim() : '')
+            || (rawNote.includes('Khách:') ? rawNote.replace('Khách:', '').split('-')[0].trim() : '');
+        const phoneFromNote = rawNote.includes('Khách:') && rawNote.includes('-')
+            ? rawNote.split('-')[1].trim().replace(/[^0-9+]/g, '')
+            : '';
+        const sdtKhach = (so_dien_thoai ? String(so_dien_thoai).trim() : phoneFromNote).slice(0, 20);
+        const tenKhachSafe = tenKhach ? tenKhach.slice(0, 100) : null;
+        const finalUserId = await resolveCustomerUserId(pool, tenKhachSafe || '', sdtKhach, parseInt(ma_nguoi_dung, 10) || req.user?.id || 1);
 
         const result = await pool.request()
             .input('ma_nguoi_dung', sql.Int, parseInt(ma_nguoi_dung, 10) || req.user?.id || 1)
@@ -76,7 +82,7 @@ export const themDonDatVaThanhToan = async (req: AuthRequest, res: Response) => 
             .input('loai_thanh_toan', sql.VarChar(20), loai_tt_val)
             .input('so_tien', sql.Decimal(10, 2), so_tien_val)
             .input('trang_thai_gd', sql.VarChar(20), (trang_thai_chuan === 'DA_THANH_TOAN' || trang_thai_chuan === 'DA_COC') ? 'THANH_CONG' : (trang_thai_gd === 'CHO_XU_LY' ? 'DANG_CHO' : (trang_thai_gd || 'DANG_CHO')))
-            .input('ten_khach_hang', sql.NVarChar(100), tenKhach || null)
+            .input('ten_khach_hang', sql.NVarChar(100), tenKhachSafe)
             .input('so_dien_thoai', sql.VarChar(20), sdtKhach || null)
             .input('ma_voucher', sql.VarChar(30), ma_voucher || null)
             .input('tien_giam_gia', sql.Decimal(10, 2), tien_giam_gia ? parseFloat(tien_giam_gia) : 0)
@@ -184,8 +190,14 @@ export const suaDonDatVaThanhToan = async (req: AuthRequest, res: Response) => {
         const gio_bd_clean = cleanTimeForSql(gio_bat_dau, '17:00:00');
         const gio_kt_clean = cleanTimeForSql(gio_ket_thuc, '18:30:00');
 
-        const tenKhach = ten_khach_hang || (ghi_chu?.includes('Khách:') ? ghi_chu.replace('Khách:', '').split('-')[0].trim() : '');
-        const sdtKhach = so_dien_thoai || (ghi_chu?.includes('-') ? ghi_chu.split('-')[1].trim() : '');
+        const rawNote = typeof ghi_chu === 'string' ? ghi_chu : '';
+        const tenKhach = (ten_khach_hang ? String(ten_khach_hang).trim() : '')
+            || (rawNote.includes('Khách:') ? rawNote.replace('Khách:', '').split('-')[0].trim() : '');
+        const phoneFromNote = rawNote.includes('Khách:') && rawNote.includes('-')
+            ? rawNote.split('-')[1].trim().replace(/[^0-9+]/g, '')
+            : '';
+        const sdtKhach = (so_dien_thoai ? String(so_dien_thoai).trim() : phoneFromNote).slice(0, 20);
+        const tenKhachSafe = tenKhach ? tenKhach.slice(0, 100) : null;
 
         const result = await pool.request()
             .input('id', sql.Int, parsedId)
@@ -202,7 +214,7 @@ export const suaDonDatVaThanhToan = async (req: AuthRequest, res: Response) => {
             .input('loai_thanh_toan', sql.VarChar(20), loai_tt_val)
             .input('so_tien', sql.Decimal(10, 2), so_tien_val)
             .input('trang_thai_gd', sql.VarChar(20), (trang_thai_chuan === 'DA_THANH_TOAN' || trang_thai_chuan === 'DA_COC') ? 'THANH_CONG' : (trang_thai_gd === 'CHO_XU_LY' ? 'DANG_CHO' : (trang_thai_gd || 'DANG_CHO')))
-            .input('ten_khach_hang', sql.NVarChar(100), tenKhach || null)
+            .input('ten_khach_hang', sql.NVarChar(100), tenKhachSafe)
             .input('so_dien_thoai', sql.VarChar(20), sdtKhach || null)
             .input('ma_voucher', sql.VarChar(30), ma_voucher || null)
             .input('tien_giam_gia', sql.Decimal(10, 2), tien_giam_gia ? parseFloat(tien_giam_gia) : 0)

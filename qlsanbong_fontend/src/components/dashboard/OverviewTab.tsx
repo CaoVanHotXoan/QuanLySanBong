@@ -55,8 +55,55 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
     revenueAnalytics,
     topServicesAnalytics,
     recentBookingsAnalytics,
-    recentPackageRevenue
+    recentPackageRevenue,
+    adminSanStats
   } = ctx;
+
+  const isAdminMode = portalMode === 'ADMIN';
+  const adminChartRows: Array<{ label: string; primary: number; secondary: number; total: number; soDon?: number }> = isAdminMode
+    ? ((adminSanStats?.platformRevenueChart?.[revenuePeriod] || []) as any[]).map((r) => ({
+        label: String(r.label || ''),
+        primary: Number(r.phiSan || 0),
+        secondary: Number(r.doanhThuGoi || 0),
+        total: Number(r.tongTien || 0)
+      }))
+    : revenueAnalytics.map((r) => ({
+        label: r.label,
+        primary: r.tienSan,
+        secondary: r.tienDichVu,
+        total: r.tongTien,
+        soDon: r.soDon
+      }));
+
+  const adminPackageDist: Array<{ ma_goi: string; ten_goi: string; so_co_so: number; percentage: number; color: string }> =
+    Array.isArray(adminSanStats?.packageDistribution) ? adminSanStats.packageDistribution : [];
+
+  const [adminFeePeriod, setAdminFeePeriod] = useState<'TODAY' | 'WEEK' | 'MONTH'>('TODAY');
+  const [adminOrderPeriod, setAdminOrderPeriod] = useState<'TODAY' | 'WEEK' | 'MONTH'>('TODAY');
+
+  const adminFeeValue =
+    adminFeePeriod === 'TODAY'
+      ? Number((payoutOverview.summary as any).phi_san_hom_nay ?? 0)
+      : adminFeePeriod === 'WEEK'
+        ? Number((payoutOverview.summary as any).phi_san_tuan_nay ?? 0)
+        : Number((payoutOverview.summary as any).phi_san_thang_nay ?? 0);
+
+  const adminOrderCount =
+    adminOrderPeriod === 'TODAY'
+      ? kpiStats.totalOrders
+      : adminOrderPeriod === 'WEEK'
+        ? Number((kpiStats as any).weekOrders ?? 0)
+        : Number((kpiStats as any).monthOrders ?? 0);
+
+  const adminDepositCount =
+    adminOrderPeriod === 'TODAY'
+      ? kpiStats.todayDepositOrders
+      : adminOrderPeriod === 'WEEK'
+        ? Number((kpiStats as any).weekDepositOrders ?? 0)
+        : Number((kpiStats as any).monthDepositOrders ?? 0);
+
+  const periodSuffix = (p: 'TODAY' | 'WEEK' | 'MONTH') =>
+    p === 'TODAY' ? 'HÔM NAY' : p === 'WEEK' ? 'TUẦN NÀY' : 'THÁNG NÀY';
 
   return (
     <>
@@ -139,31 +186,71 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                 {/* 1. THẺ CHỈ SỐ TỔNG QUAN */}
                 <div className={`grid ${portalMode === 'ADMIN' ? 'grid-cols-1 md:grid-cols-3 gap-4' : 'grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-4'} w-full mb-6`}>
                   <div className={`${portalMode === 'CHU_SAN' ? 'col-span-2 sm:col-span-1' : ''} w-full p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
-                        {portalMode === 'ADMIN' ? 'PHÍ SÀN HÔM NAY' : 'DOANH THU HÔM NAY'}
+                        {portalMode === 'ADMIN' ? `PHÍ SÀN ${periodSuffix(adminFeePeriod)}` : 'DOANH THU HÔM NAY'}
                       </span>
-                      <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300 shrink-0">
                         <DollarSign className="w-5 h-5 stroke-[2.5]" />
                       </div>
                     </div>
                     <h3 className="text-2xl xl:text-3xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight mt-3">
-                      {(portalMode === 'ADMIN' ? Number((payoutOverview.summary as any).phi_san_hom_nay ?? 0) : kpiStats.totalRevenue).toLocaleString('vi-VN')} <span className="text-base font-bold">đ</span>
+                      {(portalMode === 'ADMIN' ? adminFeeValue : kpiStats.totalRevenue).toLocaleString('vi-VN')} <span className="text-base font-bold">đ</span>
                     </h3>
+                    {portalMode === 'ADMIN' && (
+                      <div className="mt-3 inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                        {(['TODAY', 'WEEK', 'MONTH'] as const).map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => setAdminFeePeriod(p)}
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                              adminFeePeriod === p
+                                ? 'bg-[#0f295c] text-white dark:bg-emerald-500 dark:text-slate-950'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {p === 'TODAY' ? 'Hôm nay' : p === 'WEEK' ? 'Tuần' : 'Tháng'}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className={`w-full p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-xl ${isDarkMode ? 'bg-[#101c3d] border-emerald-500/30 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'}`}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">TỔNG ĐƠN ĐẶT SÂN HÔM NAY</span>
+                      <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+                        {portalMode === 'ADMIN' ? `TỔNG ĐƠN ĐẶT SÂN ${periodSuffix(adminOrderPeriod)}` : 'TỔNG ĐƠN ĐẶT SÂN HÔM NAY'}
+                      </span>
                       <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-800 dark:text-emerald-300 shrink-0">
                         <Flame className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                       </div>
                     </div>
                     <h3 className="text-xl sm:text-2xl xl:text-3xl font-black text-[#0f172a] dark:text-white tracking-tight mt-2 sm:mt-3">
-                      {kpiStats.totalOrders} <span className="text-sm sm:text-base font-bold">Đơn</span>
+                      {portalMode === 'ADMIN' ? adminOrderCount : kpiStats.totalOrders} <span className="text-sm sm:text-base font-bold">Đơn</span>
                     </h3>
-                    <div className="mt-2 text-[11px] sm:text-xs font-bold text-[#1e293b] dark:text-slate-300">
-                      <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded">Đã cọc: {kpiStats.todayDepositOrders}</span>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs font-bold text-[#1e293b] dark:text-slate-300">
+                      <span className="text-emerald-900 dark:text-emerald-300 font-black bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded">
+                        Đã cọc: {portalMode === 'ADMIN' ? adminDepositCount : kpiStats.todayDepositOrders}
+                      </span>
+                      {portalMode === 'ADMIN' && (
+                        <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                          {(['TODAY', 'WEEK', 'MONTH'] as const).map((p) => (
+                            <button
+                              key={p}
+                              type="button"
+                              onClick={() => setAdminOrderPeriod(p)}
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                                adminOrderPeriod === p
+                                  ? 'bg-[#0f295c] text-white dark:bg-emerald-500 dark:text-slate-950'
+                                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                              }`}
+                            >
+                              {p === 'TODAY' ? 'Hôm nay' : p === 'WEEK' ? 'Tuần' : 'Tháng'}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -220,7 +307,7 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                             <BarChart3 className="w-4 h-4 stroke-[2.5]" />
                           </div>
                           <h3 className="font-black text-base text-[#0f172a] dark:text-white">
-                            Biểu Đồ Doanh Thu
+                            {isAdminMode ? 'Biểu Đồ Doanh Thu Sàn' : 'Biểu Đồ Doanh Thu'}
                           </h3>
                         </div>
                       </div>
@@ -269,21 +356,31 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                     <div className="flex flex-wrap items-center justify-between gap-4 my-4 p-3 rounded-xl bg-slate-50 dark:bg-[#070d1e] border border-slate-200 dark:border-emerald-950/60">
                       <div>
                         <span className="text-[11px] font-bold text-slate-700 dark:text-slate-400 font-medium block uppercase">
-                          Tổng doanh thu ({revenuePeriod === 'NGAY' ? '7 ngày' : revenuePeriod === 'TUAN' ? '4 tuần' : '12 tháng'}):
+                          {isAdminMode ? 'Tổng doanh thu sàn' : 'Tổng doanh thu'} ({revenuePeriod === 'NGAY' ? '7 ngày' : revenuePeriod === 'TUAN' ? '4 tuần' : '12 tháng'}):
                         </span>
                         <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                          {revenueAnalytics.reduce((sum, item) => sum + item.tongTien, 0).toLocaleString('vi-VN')} đ
+                          {adminChartRows.reduce((sum, item) => sum + item.total, 0).toLocaleString('vi-VN')} đ
                         </span>
                       </div>
 
                       <div className="flex items-center gap-4 text-xs font-bold">
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block shadow-sm"></span>
-                          <span className="text-slate-700 dark:text-slate-300">Tiền sân: <strong className="font-mono text-emerald-600 dark:text-emerald-400">{revenueAnalytics.reduce((sum, item) => sum + item.tienSan, 0).toLocaleString('vi-VN')} đ</strong></span>
+                          <span className="w-3 h-3 rounded-full bg-[#274F9D] inline-block shadow-sm"></span>
+                          <span className="text-slate-700 dark:text-slate-300">
+                            {isAdminMode ? 'Phí sàn:' : 'Tiền sân:'}{' '}
+                            <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                              {adminChartRows.reduce((sum, item) => sum + item.primary, 0).toLocaleString('vi-VN')} đ
+                            </strong>
+                          </span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <span className="w-3 h-3 rounded-full bg-amber-400 inline-block shadow-sm"></span>
-                          <span className="text-slate-700 dark:text-slate-300">Dịch vụ: <strong className="font-mono text-amber-500">{revenueAnalytics.reduce((sum, item) => sum + item.tienDichVu, 0).toLocaleString('vi-VN')} đ</strong></span>
+                          <span className="text-slate-700 dark:text-slate-300">
+                            {isAdminMode ? 'Gói phần mềm:' : 'Dịch vụ:'}{' '}
+                            <strong className="font-mono text-amber-500">
+                              {adminChartRows.reduce((sum, item) => sum + item.secondary, 0).toLocaleString('vi-VN')} đ
+                            </strong>
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -291,8 +388,8 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                     {/* SVG Chart Render Area */}
                     <div className="relative w-full h-64 pt-2">
                       {(() => {
-                        const maxVal = Math.max(...revenueAnalytics.map(d => d.tongTien), 100000);
-                        const dataLen = revenueAnalytics.length;
+                        const maxVal = Math.max(...adminChartRows.map(d => d.total), 100000);
+                        const dataLen = Math.max(adminChartRows.length, 1);
                         const svgWidth = 600;
                         const svgHeight = 220;
                         const padLeft = 45;
@@ -341,17 +438,17 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                             {/* BAR CHART MODE */}
                             {revenueChartType === 'BAR' && (
                               <g>
-                                {revenueAnalytics.map((item, idx) => {
+                                {adminChartRows.map((item, idx) => {
                                   const colWidth = chartW / dataLen;
                                   const barWidth = Math.min(32, colWidth * 0.65);
                                   const x = padLeft + idx * colWidth + (colWidth - barWidth) / 2;
 
-                                  const totalHeight = (item.tongTien / maxVal) * chartH;
-                                  const pitchHeight = (item.tienSan / maxVal) * chartH;
-                                  const serviceHeight = totalHeight - pitchHeight;
+                                  const totalHeight = (item.total / maxVal) * chartH;
+                                  const primaryHeight = (item.primary / maxVal) * chartH;
+                                  const secondaryHeight = totalHeight - primaryHeight;
 
                                   const yTotal = padTop + chartH - totalHeight;
-                                  const yPitch = padTop + chartH - pitchHeight;
+                                  const yPrimary = padTop + chartH - primaryHeight;
                                   const isHovered = hoveredBarIndex === idx;
 
                                   return (
@@ -375,26 +472,26 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                                         />
                                       )}
 
-                                      {/* Service Bar (Top portion) */}
-                                      {serviceHeight > 0 && (
+                                      {/* Secondary Bar (Top portion) */}
+                                      {secondaryHeight > 0 && (
                                         <rect
                                           x={x}
                                           y={yTotal}
                                           width={barWidth}
-                                          height={serviceHeight}
+                                          height={secondaryHeight}
                                           fill="#f59e0b"
                                           rx="4"
                                         />
                                       )}
 
-                                      {/* Pitch Bar (Bottom portion) */}
+                                      {/* Primary Bar (Bottom portion) */}
                                       <rect
                                         x={x}
-                                        y={yPitch}
+                                        y={yPrimary}
                                         width={barWidth}
-                                        height={Math.max(2, pitchHeight)}
+                                        height={Math.max(2, primaryHeight)}
                                         fill="#274F9D"
-                                        rx={serviceHeight <= 0 ? 4 : 2}
+                                        rx={secondaryHeight <= 0 ? 4 : 2}
                                       />
 
                                       {/* Label on X Axis */}
@@ -415,13 +512,13 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                             )}
 
                             {/* LINE CHART MODE */}
-                            {revenueChartType === 'LINE' && (
+                            {revenueChartType === 'LINE' && adminChartRows.length > 0 && (
                               <g>
                                 {(() => {
                                   const colWidth = chartW / dataLen;
-                                  const points = revenueAnalytics.map((item, idx) => {
+                                  const points = adminChartRows.map((item, idx) => {
                                     const cx = padLeft + idx * colWidth + colWidth / 2;
-                                    const cy = padTop + chartH - (item.tongTien / maxVal) * chartH;
+                                    const cy = padTop + chartH - (item.total / maxVal) * chartH;
                                     return { cx, cy, item, idx };
                                   });
 
@@ -479,17 +576,19 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                       })()}
 
                       {/* Tooltip Overlay when Hovered */}
-                      {hoveredBarIndex !== null && revenueAnalytics[hoveredBarIndex] && (
-                        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-xl bg-slate-900/95 text-white text-xs shadow-2xl border border-emerald-500/40 backdrop-blur-md animate-fade-in pointer-events-none flex items-center gap-3 font-bold">
+                      {hoveredBarIndex !== null && adminChartRows[hoveredBarIndex] && (
+                        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-xl bg-slate-900/95 text-white text-xs shadow-2xl border border-emerald-500/40 backdrop-blur-md animate-fade-in pointer-events-none flex items-center gap-3 font-bold whitespace-nowrap">
                           <div>
-                            <span className="text-emerald-400 font-black">📅 {revenueAnalytics[hoveredBarIndex].label}</span>
-                            <span className="text-slate-400 ml-1.5 font-normal font-mono">({revenueAnalytics[hoveredBarIndex].soDon} đơn)</span>
+                            <span className="text-emerald-400 font-black">📅 {adminChartRows[hoveredBarIndex].label}</span>
+                            {!isAdminMode && adminChartRows[hoveredBarIndex].soDon !== undefined && (
+                              <span className="text-slate-400 ml-1.5 font-normal font-mono">({adminChartRows[hoveredBarIndex].soDon} đơn)</span>
+                            )}
                           </div>
                           <div className="h-4 w-px bg-slate-700"></div>
-                          <div>Sân: <strong className="text-emerald-300 font-mono">{revenueAnalytics[hoveredBarIndex].tienSan.toLocaleString('vi-VN')} đ</strong></div>
-                          <div>DV: <strong className="text-amber-400 font-mono">{revenueAnalytics[hoveredBarIndex].tienDichVu.toLocaleString('vi-VN')} đ</strong></div>
+                          <div>{isAdminMode ? 'Phí sàn:' : 'Sân:'} <strong className="text-emerald-300 font-mono">{adminChartRows[hoveredBarIndex].primary.toLocaleString('vi-VN')} đ</strong></div>
+                          <div>{isAdminMode ? 'Gói PM:' : 'DV:'} <strong className="text-amber-400 font-mono">{adminChartRows[hoveredBarIndex].secondary.toLocaleString('vi-VN')} đ</strong></div>
                           <div className="h-4 w-px bg-slate-700"></div>
-                          <div className="text-emerald-400 font-black font-mono">Tổng: {revenueAnalytics[hoveredBarIndex].tongTien.toLocaleString('vi-VN')} đ</div>
+                          <div className="text-emerald-400 font-black font-mono">Tổng: {adminChartRows[hoveredBarIndex].total.toLocaleString('vi-VN')} đ</div>
                         </div>
                       )}
                     </div>
@@ -497,7 +596,7 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
 
 
                   {/* -------------------------------------------------------------
-                      WIDGET 2: TOP DỊCH VỤ BÁN CHẠY (1 CỘT PC, 1 CỘT MOBILE)
+                      WIDGET 2: CƠ CẤU GÓI PHẦN MỀM (ADMIN) / TOP DỊCH VỤ BÁN CHẠY (CHỦ SÂN)
                       ------------------------------------------------------------- */}
                   <div className={`lg:col-span-1 w-full min-w-0 p-4 sm:p-6 rounded-2xl border transition-all shadow-xl flex flex-col justify-between ${isDarkMode ? 'bg-[#101c3d] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'
                     }`}>
@@ -506,10 +605,10 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                       <div>
                         <div className="flex items-center gap-2">
                           <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-500">
-                            <Coffee className="w-4 h-4 stroke-[2.5]" />
+                            {isAdminMode ? <Crown className="w-4 h-4 stroke-[2.5]" /> : <Coffee className="w-4 h-4 stroke-[2.5]" />}
                           </div>
                           <h3 className="font-black text-base text-[#0f172a] dark:text-white">
-                            Top Dịch Vụ Bán Chạy
+                            {isAdminMode ? 'Cơ Cấu Gói Phần Mềm' : 'Top Dịch Vụ Bán Chạy'}
                           </h3>
                         </div>
                       </div>
@@ -535,202 +634,186 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                       </div>
                     </div>
 
-                    {/* Content Widget 2: LIST MODE */}
-                    {serviceViewMode === 'LIST' ? (
-                      <div className="space-y-3.5 my-auto py-2">
-                        {topServicesAnalytics.map((item, idx) => (
-                          <div key={item.id} className="space-y-1.5">
-                            <div className="flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2 font-black truncate max-w-[180px]">
-                                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-mono ${idx === 0 ? 'bg-amber-500 text-white shadow-sm' : idx === 1 ? 'bg-slate-300 text-slate-800' : idx === 2 ? 'bg-amber-700 text-white' : 'bg-slate-100 dark:bg-emerald-950 text-slate-600 dark:text-slate-400'
-                                  }`}>
-                                  #{idx + 1}
-                                </span>
-                                <span className="truncate">{item.name}</span>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">{item.revenue.toLocaleString('vi-VN')} đ</span>
-                                <span className="text-[10px] text-slate-400 ml-1.5 font-bold">({item.quantity} {item.unit})</span>
-                              </div>
-                            </div>
-                            {/* Progress bar */}
-                            <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-[#070d1e] overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all duration-500"
-                                style={{ width: `${item.percentage}%`, backgroundColor: item.color }}
-                              />
-                            </div>
+                    {isAdminMode ? (
+                      <>
+                        {adminPackageDist.length === 0 ? (
+                          <div className="py-10 text-center text-xs text-slate-400 my-auto">
+                            Chưa có dữ liệu cơ sở đang dùng gói phần mềm.
                           </div>
-                        ))}
-                      </div>
-                    ) : (
-                      /* Content Widget 2: DONUT CHART SVG MODE */
-                      <div className="flex flex-col items-center justify-center py-2 my-auto">
-                        <div className="relative w-40 h-40 flex items-center justify-center">
-                          <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                            {(() => {
-                              let accumulated = 0;
-                              return topServicesAnalytics.map((item, idx) => {
-                                const strokeDasharray = `${item.percentage} ${100 - item.percentage}`;
-                                const strokeDashoffset = -accumulated;
-                                accumulated += item.percentage;
-
-                                return (
-                                  <circle
-                                    key={idx}
-                                    cx="50"
-                                    cy="50"
-                                    r="38"
-                                    fill="transparent"
-                                    stroke={item.color}
-                                    strokeWidth="14"
-                                    strokeDasharray={strokeDasharray}
-                                    strokeDashoffset={strokeDashoffset}
-                                    pathLength="100"
-                                    className="transition-all duration-300 hover:opacity-80"
-                                  />
-                                );
-                              });
-                            })()}
-                          </svg>
-                          <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                            <span className="text-[10px] uppercase font-bold text-slate-400">Dịch Vụ</span>
-                            <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                              {topServicesAnalytics.reduce((s, i) => s + i.quantity, 0)} Món
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Donut Legend */}
-                        <div className="flex flex-wrap justify-center gap-2.5 mt-3 text-[11px] font-bold">
-                          {topServicesAnalytics.map((item, idx) => (
-                            <div key={idx} className="flex items-center gap-1.5">
-                              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
-                              <span className="truncate max-w-[100px] text-slate-600 dark:text-slate-300">{item.name}</span>
-                              <span className="text-slate-400 font-mono text-[10px]">({item.percentage}%)</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Footer Widget 2 */}
-                    <div className="pt-3 border-t border-slate-200 dark:border-emerald-900/30 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 font-bold">Tổng doanh thu dịch vụ:</span>
-                      <span className="font-black text-amber-500 font-mono">
-                        {topServicesAnalytics.reduce((s, i) => s + i.revenue, 0).toLocaleString('vi-VN')} đ
-                      </span>
-                    </div>
-                  </div>
-
-                </div>
-
-                {/* =================================================================
-                    3. WIDGET 3: BẢNG ĐƠN ĐẶT SÂN MỚI NHẤT (FULL WIDTH VỚI OVERFLOW-X-AUTO)
-                    ================================================================= */}
-                <div className={`w-full min-w-0 p-4 sm:p-6 rounded-2xl border transition-all shadow-xl flex flex-col justify-between ${isDarkMode ? 'bg-[#101c3d] border-emerald-900/40 text-white' : 'bg-white border-slate-300 shadow-md text-[#0f172a]'
-                  }`}>
-                  {/* Header Widget 3 */}
-                  <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-emerald-900/30">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                          <Receipt className="w-4 h-4 stroke-[2.5]" />
-                        </div>
-                        <h3 className="font-black text-base text-[#0f172a] dark:text-white">
-                          Bảng Đơn Đặt Sân Mới Nhất
-                        </h3>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => setActiveTab('DON_DAT_THANH_TOAN')}
-                      className="px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 transition-all cursor-pointer"
-                    >
-                      <span>Xem Tất Cả</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Table Widget 3 bọc trong thẻ div hỗ trợ cuộn ngang */}
-                  <div className="w-full overflow-x-auto min-w-0 rounded-xl my-2">
-                    <table className="w-full text-left text-xs sm:text-sm min-w-[650px] border-collapse">
-                      <thead>
-                        <tr className={`border-b font-black uppercase text-xs tracking-wider ${isDarkMode ? 'text-emerald-300/80 border-emerald-900/30' : 'text-slate-800 font-black border-slate-300'}`}>
-                          <th className="pb-2.5 pt-1 whitespace-nowrap">Khách Hàng</th>
-                          <th className="pb-2.5 pt-1 whitespace-nowrap">Sân Bóng</th>
-                          <th className="pb-2.5 pt-1 whitespace-nowrap">Ngày & Giờ</th>
-                          <th className="pb-2.5 pt-1 whitespace-nowrap">Tổng Tiền</th>
-                          <th className="pb-2.5 pt-1 whitespace-nowrap">Trạng Thái</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-emerald-900/20 text-xs sm:text-sm">
-                        {recentBookingsAnalytics.map((b) => (
-                          <tr key={b.id} className={isDarkMode ? 'hover:bg-emerald-950/20' : 'hover:bg-slate-50'}>
-                            <td className="py-2.5 whitespace-nowrap">
-                              <div className="font-bold text-[#0f172a] dark:text-white flex items-center gap-1.5">
-                                <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-black text-[10px] flex items-center justify-center shrink-0">
-                                  {(b.ten_khach_hang || 'K').charAt(0).toUpperCase()}
+                        ) : serviceViewMode === 'LIST' ? (
+                          <div className="space-y-3.5 my-auto py-2">
+                            {adminPackageDist.map((item, idx) => (
+                              <div key={item.ma_goi || idx} className="space-y-1.5">
+                                <div className="flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-2 font-black truncate max-w-[180px]">
+                                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-mono ${idx === 0 ? 'bg-amber-500 text-white shadow-sm' : idx === 1 ? 'bg-slate-300 text-slate-800' : idx === 2 ? 'bg-amber-700 text-white' : 'bg-slate-100 dark:bg-emerald-950 text-slate-600 dark:text-slate-400'
+                                      }`}>
+                                      #{idx + 1}
+                                    </span>
+                                    <span className="truncate">{item.ten_goi}</span>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">{item.so_co_so} cơ sở</span>
+                                    <span className="text-[10px] text-slate-400 ml-1.5 font-bold">({item.percentage}%)</span>
+                                  </div>
                                 </div>
-                                <span className="truncate max-w-[120px]">{b.ten_khach_hang || 'Khách Đặt'}</span>
+                                <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-[#070d1e] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-500"
+                                    style={{ width: `${item.percentage}%`, backgroundColor: item.color }}
+                                  />
+                                </div>
                               </div>
-                              <div className="text-[10px] text-slate-400 font-mono pl-7.5">{b.so_dien_thoai}</div>
-                            </td>
-                            <td className="py-2.5 whitespace-nowrap font-bold text-[#0f172a] dark:text-slate-200">
-                              {b.ten_san}
-                            </td>
-                            <td className="py-2.5 whitespace-nowrap">
-                              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{formatVNDate(b.ngay_da)}</div>
-                              <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">{b.gio_bat_dau} - {b.gio_ket_thuc}</div>
-                            </td>
-                            <td className="py-2.5 whitespace-nowrap font-black font-mono text-emerald-600 dark:text-emerald-400">
-                              {Number(b.tong_tien || b.tien_san || 0).toLocaleString('vi-VN')} đ
-                            </td>
-                            <td className="py-2.5 whitespace-nowrap">
-                              {(() => {
-                                const soTienDaTra = Number(b.so_tien_da_tra || b.tien_coc_da_tra || 0);
-                                const tongTien = Number(b.tong_tien || b.tien_san || 0);
-                                const raw = String(b.trang_thai || '').toUpperCase();
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center justify-center py-2 my-auto">
+                            <div className="relative w-40 h-40 flex items-center justify-center">
+                              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                                {(() => {
+                                  let accumulated = 0;
+                                  return adminPackageDist.map((item, idx) => {
+                                    const strokeDasharray = `${item.percentage} ${100 - item.percentage}`;
+                                    const strokeDashoffset = -accumulated;
+                                    accumulated += item.percentage;
 
-                                const isCancelled = raw === 'DA_HUY' || raw.includes('HUY') || raw.includes('HỦY');
-                                if (isCancelled) {
-                                  return <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">Đã hủy</span>;
-                                }
+                                    return (
+                                      <circle
+                                        key={idx}
+                                        cx="50"
+                                        cy="50"
+                                        r="38"
+                                        fill="transparent"
+                                        stroke={item.color}
+                                        strokeWidth="14"
+                                        strokeDasharray={strokeDasharray}
+                                        strokeDashoffset={strokeDashoffset}
+                                        pathLength="100"
+                                        className="transition-all duration-300 hover:opacity-80"
+                                      />
+                                    );
+                                  });
+                                })()}
+                              </svg>
+                              <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                                <span className="text-[10px] uppercase font-bold text-slate-400">Đang dùng</span>
+                                <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                                  {adminPackageDist.reduce((s, i) => s + i.so_co_so, 0)} Cơ sở
+                                </span>
+                              </div>
+                            </div>
 
-                                const isFullyPaid = (tongTien > 0 && soTienDaTra >= tongTien) ||
-                                  raw === 'DA_THANH_TOAN' ||
-                                  raw === 'HOAN_THANH' ||
-                                  raw.includes('DA_THANH_TOAN') ||
-                                  raw.includes('ĐÃ THANH TOÁN') ||
-                                  raw.includes('ĐÃ_THANH_TOÁN');
+                            <div className="flex flex-wrap justify-center gap-2.5 mt-3 text-[11px] font-bold">
+                              {adminPackageDist.map((item, idx) => (
+                                <div key={idx} className="flex items-center gap-1.5">
+                                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
+                                  <span className="truncate max-w-[110px] text-slate-600 dark:text-slate-300">{item.ten_goi}</span>
+                                  <span className="text-slate-400 font-mono text-[10px]">({item.percentage}%)</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
-                                const isDeposit = !isFullyPaid && (
-                                  (soTienDaTra > 0 && soTienDaTra < tongTien) ||
-                                  raw === 'DA_COC' ||
-                                  raw.includes('COC') ||
-                                  raw.includes('CỌC')
-                                );
+                        <div className="pt-3 border-t border-slate-200 dark:border-emerald-900/30 flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-bold">Tổng cơ sở đang dùng gói:</span>
+                          <span className="font-black text-amber-500 font-mono">
+                            {adminPackageDist.reduce((s, i) => s + i.so_co_so, 0)} cơ sở
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {/* Content Widget 2: LIST MODE */}
+                        {serviceViewMode === 'LIST' ? (
+                          <div className="space-y-3.5 my-auto py-2">
+                            {topServicesAnalytics.map((item, idx) => (
+                              <div key={item.id} className="space-y-1.5">
+                                <div className="flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-2 font-black truncate max-w-[180px]">
+                                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-mono ${idx === 0 ? 'bg-amber-500 text-white shadow-sm' : idx === 1 ? 'bg-slate-300 text-slate-800' : idx === 2 ? 'bg-amber-700 text-white' : 'bg-slate-100 dark:bg-emerald-950 text-slate-600 dark:text-slate-400'
+                                      }`}>
+                                      #{idx + 1}
+                                    </span>
+                                    <span className="truncate">{item.name}</span>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">{item.revenue.toLocaleString('vi-VN')} đ</span>
+                                    <span className="text-[10px] text-slate-400 ml-1.5 font-bold">({item.quantity} {item.unit})</span>
+                                  </div>
+                                </div>
+                                {/* Progress bar */}
+                                <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-[#070d1e] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-500"
+                                    style={{ width: `${item.percentage}%`, backgroundColor: item.color }}
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          /* Content Widget 2: DONUT CHART SVG MODE */
+                          <div className="flex flex-col items-center justify-center py-2 my-auto">
+                            <div className="relative w-40 h-40 flex items-center justify-center">
+                              <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                                {(() => {
+                                  let accumulated = 0;
+                                  return topServicesAnalytics.map((item, idx) => {
+                                    const strokeDasharray = `${item.percentage} ${100 - item.percentage}`;
+                                    const strokeDashoffset = -accumulated;
+                                    accumulated += item.percentage;
 
-                                if (isFullyPaid) {
-                                  return <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Đã thanh toán</span>;
-                                }
-                                if (isDeposit) {
-                                  return <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30">Đã cọc</span>;
-                                }
-                                return <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">Chưa thanh toán</span>;
-                              })()}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                                    return (
+                                      <circle
+                                        key={idx}
+                                        cx="50"
+                                        cy="50"
+                                        r="38"
+                                        fill="transparent"
+                                        stroke={item.color}
+                                        strokeWidth="14"
+                                        strokeDasharray={strokeDasharray}
+                                        strokeDashoffset={strokeDashoffset}
+                                        pathLength="100"
+                                        className="transition-all duration-300 hover:opacity-80"
+                                      />
+                                    );
+                                  });
+                                })()}
+                              </svg>
+                              <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                                <span className="text-[10px] uppercase font-bold text-slate-400">Dịch Vụ</span>
+                                <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                                  {topServicesAnalytics.reduce((s, i) => s + i.quantity, 0)} Món
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Donut Legend */}
+                            <div className="flex flex-wrap justify-center gap-2.5 mt-3 text-[11px] font-bold">
+                              {topServicesAnalytics.map((item, idx) => (
+                                <div key={idx} className="flex items-center gap-1.5">
+                                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
+                                  <span className="truncate max-w-[100px] text-slate-600 dark:text-slate-300">{item.name}</span>
+                                  <span className="text-slate-400 font-mono text-[10px]">({item.percentage}%)</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Footer Widget 2 */}
+                        <div className="pt-3 border-t border-slate-200 dark:border-emerald-900/30 flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-bold">Tổng doanh thu dịch vụ:</span>
+                          <span className="font-black text-amber-500 font-mono">
+                            {topServicesAnalytics.reduce((s, i) => s + i.revenue, 0).toLocaleString('vi-VN')} đ
+                          </span>
+                        </div>
+                      </>
+                    )}
                   </div>
 
-                  {/* Footer Widget 3 */}
-                  <div className="pt-2 text-[11px] text-slate-400 flex items-center justify-between">
-                    <span>Hiển thị 5 đơn mới nhất</span>
-                    <span className="font-bold">Tổng đơn hệ thống: <strong className="text-emerald-500 font-mono">{bookingList.length}</strong></span>
-                  </div>
                 </div>
 
               </div>

@@ -1690,11 +1690,49 @@ export const layTongQuanDoiSoat = async (req: AuthRequest, res: Response) => {
             doanh_thu_truc_tiep: 0,
             tong_san_thu_ho: 0,
             tong_phi_san: 0,
+            phi_san_hom_nay: 0,
+            phi_san_tuan_nay: 0,
+            phi_san_thang_nay: 0,
             so_du_kha_dung: 0,
             dang_cho_chi_tra: 0,
             da_chi_tra: 0,
             so_giao_dich_chua_rut: 0
         };
+        if (summary.phi_san_tuan_nay === undefined || summary.phi_san_thang_nay === undefined) {
+            try {
+                const feeRes = await pool.request()
+                    .input('ma_chu_san', sql.Int, maChuSan || null)
+                    .input('ma_co_so', sql.Int, maCoSo || null)
+                    .query(`
+                        SELECT
+                            ISNULL(SUM(CASE
+                                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                                 AND CAST(tt.ngay_thanh_toan AS DATE) >= DATEADD(DAY, -((DATEPART(WEEKDAY, GETDATE()) + @@DATEFIRST - 2) % 7), CAST(GETDATE() AS DATE))
+                                 AND CAST(tt.ngay_thanh_toan AS DATE) <= CAST(GETDATE() AS DATE)
+                                THEN ISNULL(tt.so_tien_phi_san, 0) ELSE 0 END), 0) AS phi_san_tuan_nay,
+                            ISNULL(SUM(CASE
+                                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                                 AND YEAR(tt.ngay_thanh_toan) = YEAR(GETDATE())
+                                 AND MONTH(tt.ngay_thanh_toan) = MONTH(GETDATE())
+                                THEN ISNULL(tt.so_tien_phi_san, 0) ELSE 0 END), 0) AS phi_san_thang_nay
+                        FROM Thanh_Toan tt
+                        LEFT JOIN Don_Dat_San d ON tt.ma_don_dat = d.id
+                        LEFT JOIN San s ON d.ma_san = s.id
+                        LEFT JOIN Co_So cs ON ISNULL(tt.ma_co_so, s.ma_co_so) = cs.id
+                        WHERE (@ma_chu_san IS NULL OR @ma_chu_san = 0 OR cs.ma_chu_san = @ma_chu_san)
+                          AND (@ma_co_so IS NULL OR @ma_co_so = 0 OR ISNULL(tt.ma_co_so, s.ma_co_so) = @ma_co_so)
+                    `);
+                const feeRow = feeRes.recordset?.[0];
+                if (feeRow) {
+                    summary.phi_san_tuan_nay = Number(feeRow.phi_san_tuan_nay ?? 0);
+                    summary.phi_san_thang_nay = Number(feeRow.phi_san_thang_nay ?? 0);
+                }
+            } catch {
+                // Giữ mặc định 0 nếu truy vấn bổ sung lỗi
+            }
+        }
         const requests = recordsets?.[1] || [];
 
         return res.status(200).json({

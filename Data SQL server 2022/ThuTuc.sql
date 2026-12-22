@@ -12004,6 +12004,18 @@ BEGIN
                  AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
                  AND CAST(tt.ngay_thanh_toan AS DATE) = CAST(GETDATE() AS DATE)
                 THEN ISNULL(tt.so_tien_phi_san, 0) ELSE 0 END), 0) AS phi_san_hom_nay,
+            ISNULL(SUM(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                 AND CAST(tt.ngay_thanh_toan AS DATE) >= DATEADD(DAY, -((DATEPART(WEEKDAY, GETDATE()) + @@DATEFIRST - 2) % 7), CAST(GETDATE() AS DATE))
+                 AND CAST(tt.ngay_thanh_toan AS DATE) <= CAST(GETDATE() AS DATE)
+                THEN ISNULL(tt.so_tien_phi_san, 0) ELSE 0 END), 0) AS phi_san_tuan_nay,
+            ISNULL(SUM(CASE
+                WHEN tt.trang_thai_gd = 'THANH_CONG'
+                 AND ISNULL(tt.kenh_thu, 'SAN_THU_HO') = 'SAN_THU_HO'
+                 AND YEAR(tt.ngay_thanh_toan) = YEAR(GETDATE())
+                 AND MONTH(tt.ngay_thanh_toan) = MONTH(GETDATE())
+                THEN ISNULL(tt.so_tien_phi_san, 0) ELSE 0 END), 0) AS phi_san_thang_nay,
             CASE
                 WHEN ISNULL(SUM(CASE
                     WHEN tt.trang_thai_gd = 'THANH_CONG'

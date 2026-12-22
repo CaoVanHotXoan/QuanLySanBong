@@ -566,7 +566,7 @@ export const ADMIN_SIDEBAR_GROUPS: SidebarGroup[] = [
     groupTitle: 'TỔNG QUAN',
     groupIcon: BarChart3,
     items: [
-      { id: 'OVERVIEW', label: 'Dashboard Tổng Quan Sàn', icon: LayoutDashboard, badge: 'KPI' }
+      { id: 'OVERVIEW', label: 'Tổng quan sàn', icon: LayoutDashboard, badge: 'KPI' }
     ]
   },
   {
