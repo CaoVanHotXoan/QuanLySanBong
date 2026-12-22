@@ -14,6 +14,9 @@ import {
 } from '../../types/dashboard';
 
 
+const toLocalIsoDate = (d: Date = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
   const router = useRouter();
   const { isDarkMode, setIsDarkMode, toggleTheme } = useAppTheme(true);
@@ -472,7 +475,7 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState<string>(() => toLocalIsoDate());
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
   const [isUploadingCoSoImage, setIsUploadingCoSoImage] = useState<boolean>(false);
@@ -2112,7 +2115,7 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
     cong_thuc: string;
   }>({
     ma_san: 1,
-    ngay_da: new Date().toISOString().split('T')[0],
+    ngay_da: toLocalIsoDate(),
     gio_bat_dau: '17:15',
     gio_ket_thuc: '18:40',
     ten_khach_hang: 'Khách Vãng Lai (Đá Linh Hoạt)',
@@ -2307,12 +2310,12 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
   const revenueAnalytics = useMemo(() => {
     if (revenuePeriod === 'NGAY') {
       // 7 ngày gần nhất tính từ ngày được chọn
-      const baseDate = selectedDate ? new Date(selectedDate) : new Date();
+      const baseDate = selectedDate ? new Date(`${String(selectedDate).substring(0, 10)}T00:00:00`) : new Date();
       const days = [];
       for (let i = 6; i >= 0; i--) {
         const d = new Date(baseDate);
         d.setDate(baseDate.getDate() - i);
-        const dateStr = d.toISOString().split('T')[0];
+        const dateStr = toLocalIsoDate(d);
         const dayLabel = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 
         const ordersOnDay = bookingList.filter(b => {
@@ -2338,15 +2341,15 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
     } else if (revenuePeriod === 'TUAN') {
       // 4 tuần gần nhất
       const weeks = [];
-      const baseDate = selectedDate ? new Date(selectedDate) : new Date();
+      const baseDate = selectedDate ? new Date(`${String(selectedDate).substring(0, 10)}T00:00:00`) : new Date();
       for (let w = 3; w >= 0; w--) {
         const startWeek = new Date(baseDate);
         startWeek.setDate(baseDate.getDate() - w * 7 - 6);
         const endWeek = new Date(baseDate);
         endWeek.setDate(baseDate.getDate() - w * 7);
 
-        const startStr = startWeek.toISOString().split('T')[0];
-        const endStr = endWeek.toISOString().split('T')[0];
+        const startStr = toLocalIsoDate(startWeek);
+        const endStr = toLocalIsoDate(endWeek);
 
         const ordersInWeek = bookingList.filter(b => {
           const bDate = b.ngay_da ? String(b.ngay_da).split('T')[0] : '';
@@ -2469,7 +2472,7 @@ export function useDashboardState(portalMode: 'ADMIN' | 'CHU_SAN' = 'ADMIN') {
 
   // 4. Trạng Thái Sân Trực Quan (Live Pitch Status Matrix)
   const livePitchStatusAnalytics = useMemo(() => {
-    const curDateStr = selectedDate ? String(selectedDate).split('T')[0] : new Date().toISOString().split('T')[0];
+    const curDateStr = selectedDate ? String(selectedDate).split('T')[0] : toLocalIsoDate();
     const now = new Date();
     const currentTotalMin = now.getHours() * 60 + now.getMinutes();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;

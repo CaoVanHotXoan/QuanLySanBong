@@ -10828,3 +10828,119 @@ BEGIN
     VALUES ('CHU_KY_DONG_BO_DIA_GIOI_NGAY', N'Chu kỳ đồng bộ địa giới định kỳ (ngày)', N'7', N'Số ngày giữa các lần tự động đồng bộ từ API mở');
 END;
 GO
+
+
+-- =====================================================================
+-- DỮ LIỆU GIAO DỊCH THU HỘ HÔM NAY CHO CÁC CƠ SỞ ĐỐI TÁC (KHÔNG CHỨA PROCEDURE)
+-- =====================================================================
+IF NOT EXISTS (
+    SELECT 1
+    FROM dbo.Don_Dat_San
+    WHERE CAST(ngay_da AS DATE) = CAST(GETDATE() AS DATE)
+      AND ghi_chu = N'Đơn mẫu thu hộ hôm nay qua sàn'
+)
+BEGIN
+    DECLARE @ngay_hom_nay_seed DATE = CAST(GETDATE() AS DATE);
+    DECLARE @cs_id INT, @cs_chu_san INT, @cs_san INT, @cs_ty_le DECIMAL(5, 2);
+
+    DECLARE @SeedSlots TABLE (
+        stt INT IDENTITY(1,1),
+        gio_bat_dau TIME,
+        gio_ket_thuc TIME
+    );
+    INSERT INTO @SeedSlots (gio_bat_dau, gio_ket_thuc)
+    VALUES
+        ('05:30:00', '07:00:00'),
+        ('07:30:00', '09:00:00'),
+        ('09:00:00', '10:30:00'),
+        ('11:30:00', '13:00:00'),
+        ('13:00:00', '14:30:00'),
+        ('16:00:00', '17:30:00'),
+        ('20:00:00', '21:30:00'),
+        ('21:30:00', '23:00:00');
+
+    DECLARE cur_seed_cs CURSOR LOCAL FAST_FORWARD FOR
+        SELECT DISTINCT cs.id, ISNULL(cs.ma_chu_san, 1), ISNULL(NULLIF(cs.ty_le_phi_san, 0), 10.00)
+        FROM dbo.Co_So cs
+        WHERE cs.trang_thai = 1
+          AND ISNULL(cs.da_lien_ket, 0) = 1
+          AND EXISTS (
+              SELECT 1
+              FROM dbo.Don_Dat_San d
+              INNER JOIN dbo.San s ON d.ma_san = s.id
+              WHERE s.ma_co_so = cs.id
+                AND d.ghi_chu LIKE N'Đơn mẫu thu hộ qua%'
+          );
+
+    OPEN cur_seed_cs;
+    FETCH NEXT FROM cur_seed_cs INTO @cs_id, @cs_chu_san, @cs_ty_le;
+
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        SELECT TOP 1 @cs_san = s.id
+        FROM dbo.San s
+        WHERE s.ma_co_so = @cs_id
+          AND ISNULL(s.trang_thai, 'SAN_SANG') <> 'BAO_TRI'
+        ORDER BY s.id ASC;
+
+        IF @cs_san IS NOT NULL
+        BEGIN
+            DECLARE @slot_gb TIME = NULL, @slot_gk TIME = NULL;
+            SELECT TOP 1 @slot_gb = sl.gio_bat_dau, @slot_gk = sl.gio_ket_thuc
+            FROM @SeedSlots sl
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM dbo.Don_Dat_San d
+                WHERE d.ma_san = @cs_san
+                  AND CAST(d.ngay_da AS DATE) = @ngay_hom_nay_seed
+                  AND ISNULL(d.trang_thai, '') <> 'DA_HUY'
+                  AND d.gio_bat_dau < sl.gio_ket_thuc
+                  AND d.gio_ket_thuc > sl.gio_bat_dau
+            )
+            ORDER BY sl.stt ASC;
+
+            IF @slot_gb IS NOT NULL
+            BEGIN
+                DECLARE @seed_tien DECIMAL(18, 2) = 135000.00;
+                DECLARE @seed_phi DECIMAL(18, 2) = ROUND(@seed_tien * @cs_ty_le / 100.0, 0);
+                DECLARE @seed_chu_san DECIMAL(18, 2) = @seed_tien - @seed_phi;
+                DECLARE @seed_don_id INT;
+
+                INSERT INTO dbo.Don_Dat_San (
+                    ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc,
+                    tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai,
+                    da_vao_san, tien_giam_gia, ngay_tao
+                )
+                VALUES (
+                    @cs_chu_san, @cs_san, @ngay_hom_nay_seed, @slot_gb, @slot_gk,
+                    @seed_tien, @seed_tien, 'CHUYEN_KHOAN', N'Đơn mẫu thu hộ hôm nay qua sàn', 'DA_THANH_TOAN',
+                    0, 0, GETDATE()
+                );
+
+                SET @seed_don_id = SCOPE_IDENTITY();
+
+                INSERT INTO dbo.Thanh_Toan (
+                    ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien,
+                    ma_giao_dich, noi_dung_chuyen_khoan, trang_thai_gd,
+                    ma_co_so, kenh_thu, so_tien_phi_san, so_tien_chu_san,
+                    trang_thai_doi_soat, ngay_thanh_toan
+                )
+                VALUES (
+                    @seed_don_id, 'CHUYEN_KHOAN', 'TRA_HET', @seed_tien,
+                    CONCAT('THUHO_', @cs_id, '_', @seed_don_id),
+                    CONCAT(N'Thu hộ đặt sân #', @seed_don_id, N' qua sàn'),
+                    'THANH_CONG',
+                    @cs_id, 'SAN_THU_HO', @seed_phi, @seed_chu_san,
+                    'CHUA_DOI_SOAT', GETDATE()
+                );
+            END;
+        END;
+
+        SET @cs_san = NULL;
+        FETCH NEXT FROM cur_seed_cs INTO @cs_id, @cs_chu_san, @cs_ty_le;
+    END;
+
+    CLOSE cur_seed_cs;
+    DEALLOCATE cur_seed_cs;
+END;
+GO

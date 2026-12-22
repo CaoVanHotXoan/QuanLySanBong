@@ -14929,3 +14929,151 @@ BEGIN
     END CATCH;
 END;
 GO
+
+
+-- =====================================================================
+-- THỦ TỤC TẠO DỮ LIỆU GIAO DỊCH THU HỘ HÔM NAY CHO CÁC CƠ SỞ ĐỐI TÁC
+-- =====================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_TaoDuLieuMauHomNayChoCacCoSoDoiTac
+    @so_don_moi_co_so INT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @so_don_moi_co_so IS NULL OR @so_don_moi_co_so < 1
+        SET @so_don_moi_co_so = 1;
+
+    DECLARE @ngay_hom_nay DATE = CAST(GETDATE() AS DATE);
+    DECLARE @so_don_da_tao INT = 0;
+    DECLARE @tong_phi_san DECIMAL(18, 2) = 0;
+
+    DECLARE @Slots TABLE (
+        stt INT IDENTITY(1,1),
+        gio_bat_dau TIME,
+        gio_ket_thuc TIME
+    );
+    INSERT INTO @Slots (gio_bat_dau, gio_ket_thuc)
+    VALUES
+        ('05:30:00', '07:00:00'),
+        ('07:30:00', '09:00:00'),
+        ('09:00:00', '10:30:00'),
+        ('11:30:00', '13:00:00'),
+        ('13:00:00', '14:30:00'),
+        ('16:00:00', '17:30:00'),
+        ('20:00:00', '21:30:00'),
+        ('21:30:00', '23:00:00');
+
+    DECLARE @ma_co_so INT, @ma_chu_san INT, @ma_san INT, @ty_le_phi DECIMAL(5, 2);
+
+    DECLARE cur_cs CURSOR LOCAL FAST_FORWARD FOR
+        SELECT DISTINCT cs.id, ISNULL(cs.ma_chu_san, 1), ISNULL(NULLIF(cs.ty_le_phi_san, 0), 10.00)
+        FROM dbo.Co_So cs
+        WHERE cs.trang_thai = 1
+          AND ISNULL(cs.da_lien_ket, 0) = 1
+          AND EXISTS (
+              SELECT 1
+              FROM dbo.Don_Dat_San d
+              INNER JOIN dbo.San s ON d.ma_san = s.id
+              WHERE s.ma_co_so = cs.id
+                AND d.ghi_chu LIKE N'Đơn mẫu thu hộ qua%'
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM dbo.Don_Dat_San d2
+              INNER JOIN dbo.San s2 ON d2.ma_san = s2.id
+              WHERE s2.ma_co_so = cs.id
+                AND CAST(d2.ngay_da AS DATE) = @ngay_hom_nay
+                AND d2.ghi_chu = N'Đơn mẫu thu hộ hôm nay qua sàn'
+          );
+
+    OPEN cur_cs;
+    FETCH NEXT FROM cur_cs INTO @ma_co_so, @ma_chu_san, @ty_le_phi;
+
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        SELECT TOP 1 @ma_san = s.id
+        FROM dbo.San s
+        WHERE s.ma_co_so = @ma_co_so
+          AND ISNULL(s.trang_thai, 'SAN_SANG') <> 'BAO_TRI'
+        ORDER BY s.id ASC;
+
+        IF @ma_san IS NOT NULL
+        BEGIN
+            DECLARE @dem INT = 0;
+            DECLARE @gb TIME, @gk TIME;
+
+            DECLARE cur_slot CURSOR LOCAL FAST_FORWARD FOR
+                SELECT sl.gio_bat_dau, sl.gio_ket_thuc
+                FROM @Slots sl
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM dbo.Don_Dat_San d
+                    WHERE d.ma_san = @ma_san
+                      AND CAST(d.ngay_da AS DATE) = @ngay_hom_nay
+                      AND ISNULL(d.trang_thai, '') <> 'DA_HUY'
+                      AND d.gio_bat_dau < sl.gio_ket_thuc
+                      AND d.gio_ket_thuc > sl.gio_bat_dau
+                )
+                ORDER BY sl.stt ASC;
+
+            OPEN cur_slot;
+            FETCH NEXT FROM cur_slot INTO @gb, @gk;
+
+            WHILE @@FETCH_STATUS = 0 AND @dem < @so_don_moi_co_so
+            BEGIN
+                DECLARE @tien DECIMAL(18, 2) = 135000.00;
+                DECLARE @phi DECIMAL(18, 2) = ROUND(@tien * @ty_le_phi / 100.0, 0);
+                DECLARE @chu_san_nhan DECIMAL(18, 2) = @tien - @phi;
+                DECLARE @new_don_id INT;
+
+                INSERT INTO dbo.Don_Dat_San (
+                    ma_nguoi_dung, ma_san, ngay_da, gio_bat_dau, gio_ket_thuc,
+                    tien_san, tong_tien, phuong_thuc, ghi_chu, trang_thai,
+                    da_vao_san, tien_giam_gia, ngay_tao
+                )
+                VALUES (
+                    @ma_chu_san, @ma_san, @ngay_hom_nay, @gb, @gk,
+                    @tien, @tien, 'CHUYEN_KHOAN', N'Đơn mẫu thu hộ hôm nay qua sàn', 'DA_THANH_TOAN',
+                    0, 0, GETDATE()
+                );
+
+                SET @new_don_id = SCOPE_IDENTITY();
+
+                INSERT INTO dbo.Thanh_Toan (
+                    ma_don_dat, phuong_thuc, loai_thanh_toan, so_tien,
+                    ma_giao_dich, noi_dung_chuyen_khoan, trang_thai_gd,
+                    ma_co_so, kenh_thu, so_tien_phi_san, so_tien_chu_san,
+                    trang_thai_doi_soat, ngay_thanh_toan
+                )
+                VALUES (
+                    @new_don_id, 'CHUYEN_KHOAN', 'TRA_HET', @tien,
+                    CONCAT('THUHO_', @ma_co_so, '_', @new_don_id),
+                    CONCAT(N'Thu hộ đặt sân #', @new_don_id, N' qua sàn'),
+                    'THANH_CONG',
+                    @ma_co_so, 'SAN_THU_HO', @phi, @chu_san_nhan,
+                    'CHUA_DOI_SOAT', GETDATE()
+                );
+
+                SET @so_don_da_tao = @so_don_da_tao + 1;
+                SET @tong_phi_san = @tong_phi_san + @phi;
+                SET @dem = @dem + 1;
+
+                FETCH NEXT FROM cur_slot INTO @gb, @gk;
+            END;
+
+            CLOSE cur_slot;
+            DEALLOCATE cur_slot;
+        END;
+
+        SET @ma_san = NULL;
+        FETCH NEXT FROM cur_cs INTO @ma_co_so, @ma_chu_san, @ty_le_phi;
+    END;
+
+    CLOSE cur_cs;
+    DEALLOCATE cur_cs;
+
+    SELECT
+        @so_don_da_tao AS so_don_da_tao,
+        @tong_phi_san AS tong_phi_san_hom_nay;
+END;
+GO

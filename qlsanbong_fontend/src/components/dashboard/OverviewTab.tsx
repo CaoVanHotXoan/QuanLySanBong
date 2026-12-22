@@ -725,7 +725,11 @@ export default function OverviewTab({ ctx }: { ctx: DashboardCtx }) {
                     ) : (
                       <>
                         {/* Content Widget 2: LIST MODE */}
-                        {serviceViewMode === 'LIST' ? (
+                        {topServicesAnalytics.length === 0 ? (
+                          <div className="py-10 text-center text-xs text-slate-400 my-auto">
+                            Cơ sở chưa có dịch vụ hoặc giao dịch bán dịch vụ nào.
+                          </div>
+                        ) : serviceViewMode === 'LIST' ? (
                           <div className="space-y-3.5 my-auto py-2">
                             {topServicesAnalytics.map((item, idx) => (
                               <div key={item.id} className="space-y-1.5">
