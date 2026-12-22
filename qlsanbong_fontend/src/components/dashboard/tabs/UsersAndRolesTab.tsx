@@ -367,7 +367,7 @@ export default function UsersAndRolesTab({ ctx }: { ctx: DashboardCtx }) {
                               })()}
                             </td>
                             <td className="p-4 text-right whitespace-nowrap">
-                              <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                              <AdminActionMenu isDarkMode={isDarkMode}>
                               <button
                                 onClick={() => setUserModal({ isOpen: true, mode: 'EDIT', data: { ...u, mat_khau: '' } })}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-[#101c3d] dark:hover:bg-emerald-900/50 dark:text-emerald-200 border border-slate-200 dark:border-emerald-900/40 cursor-pointer shadow-sm transition-all"
@@ -435,7 +435,7 @@ export default function UsersAndRolesTab({ ctx }: { ctx: DashboardCtx }) {
                           <td className="p-4 font-black text-sm text-purple-700 dark:text-purple-300">🛡️ {r.TenVaiTro}</td>
                           <td className="p-4 text-slate-600 dark:text-slate-300">{r.MoTa}</td>
                           <td className="p-4 text-right">
-                            <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                            <AdminActionMenu isDarkMode={isDarkMode}>
                             <button onClick={() => setRoleModal({ isOpen: true, mode: 'EDIT', data: r })} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer font-bold inline-flex items-center gap-1"><Edit2 className="w-3.5 h-3.5" /> Sửa</button>
                             <button onClick={() => handleDeleteRole(r.MaVaiTro)} className="p-2 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 cursor-pointer font-bold inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> Xóa</button>
                             </AdminActionMenu>

@@ -598,7 +598,7 @@ export default function CourtsAndSlotsTab({ ctx }: { ctx: DashboardCtx }) {
                             )}
                           </td>
                           <td className="p-4 text-right whitespace-nowrap">
-                            <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                            <AdminActionMenu isDarkMode={isDarkMode}>
                             <button
                               type="button"
                               onClick={() => handleToggleCourtLock(c)}
@@ -692,7 +692,7 @@ export default function CourtsAndSlotsTab({ ctx }: { ctx: DashboardCtx }) {
                               </td>
                               <td className={`p-4 font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-700'}`}>{l.mo_ta || <span className="italic text-slate-400">Chưa có mô tả</span>}</td>
                               <td className="p-4 text-right">
-                                <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                                <AdminActionMenu isDarkMode={isDarkMode}>
                                 <button onClick={() => setLoaiSanModal({ isOpen: true, mode: 'EDIT', data: l })} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200 cursor-pointer font-bold inline-flex items-center gap-1" title="Sửa loại sân"><Edit2 className="w-3.5 h-3.5" /> Sửa</button>
                                 <button onClick={() => handleDeleteLoaiSan(l.id, l.ten_loai)} className="p-2 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 cursor-pointer font-bold inline-flex items-center gap-1" title="Xóa loại sân"><Trash2 className="w-3.5 h-3.5" /> Xóa</button>
                                 </AdminActionMenu>
@@ -785,7 +785,7 @@ export default function CourtsAndSlotsTab({ ctx }: { ctx: DashboardCtx }) {
                             </span>
                           </td>
                           <td className="p-4 text-right whitespace-nowrap">
-                            <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                            <AdminActionMenu isDarkMode={isDarkMode}>
                             <button
                               onClick={() => setKhungGioModal({ isOpen: true, mode: 'EDIT', data: k })}
                               className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 cursor-pointer font-bold inline-flex items-center gap-1"

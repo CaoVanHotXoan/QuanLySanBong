@@ -102,7 +102,7 @@ export default function AdminActionMenu({
               right: pos.right,
               zIndex: 9999,
             }}
-            className={`min-w-[116px] max-w-[185px] rounded-lg border p-1 shadow-xl flex flex-col gap-0.5 text-left [&_button]:text-[11px] [&_button]:leading-tight [&_button]:px-2 [&_button]:py-1 [&_button]:rounded-md [&>button]:w-full [&>button]:justify-start [&>button]:text-left [&>a]:w-full [&>a]:justify-start [&>a]:text-left [&>a]:rounded-md [&>a]:px-2 [&>a]:py-1 [&>a]:text-[11px] [&>a]:leading-tight ${
+            className={`min-w-[132px] max-w-[200px] rounded-xl border p-1.5 shadow-2xl flex flex-col gap-1 text-left [&_button]:text-xs [&_button]:leading-tight [&_button]:px-2.5 [&_button]:py-1.5 [&_button]:rounded-lg [&_button_span]:!inline [&>button]:w-full [&>button]:justify-start [&>button]:text-left [&>a]:w-full [&>a]:justify-start [&>a]:text-left [&>a]:rounded-lg [&>a]:px-2.5 [&>a]:py-1.5 [&>a]:text-xs [&>a]:leading-tight ${
               isDarkMode
                 ? 'bg-[#0b132b] border-emerald-800/60 text-slate-100'
                 : 'bg-white border-slate-200 text-slate-800'

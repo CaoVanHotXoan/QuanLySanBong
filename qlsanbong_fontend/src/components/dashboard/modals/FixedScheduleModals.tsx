@@ -552,42 +552,54 @@ export default function FixedScheduleModals({ ctx }: { ctx: DashboardCtx }) {
                   <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
                     Từ Ngày <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="date"
-                    value={fixedScheduleModal.data.tu_ngay}
-                    onChange={(e) =>
-                      setFixedScheduleModal((prev) => ({
-                        ...prev,
-                        data: { ...prev.data, tu_ngay: e.target.value },
-                        checkResult: { checked: false, loading: false }
-                      }))
-                    }
-                    required
-                    className={`w-full p-2.5 rounded-xl border font-bold outline-none ${
-                      isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300'
-                    }`}
-                  />
+                  <div className={`relative w-full p-2.5 rounded-xl border font-bold flex items-center justify-between cursor-pointer ${
+                    isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
+                  }`}>
+                    <span className="font-mono text-sm">
+                      {fixedScheduleModal.data.tu_ngay ? formatVNDate(fixedScheduleModal.data.tu_ngay) : 'dd/mm/yyyy'}
+                    </span>
+                    <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                    <input
+                      type="date"
+                      value={fixedScheduleModal.data.tu_ngay}
+                      onChange={(e) =>
+                        setFixedScheduleModal((prev) => ({
+                          ...prev,
+                          data: { ...prev.data, tu_ngay: e.target.value },
+                          checkResult: { checked: false, loading: false }
+                        }))
+                      }
+                      required
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
                     Đến Ngày <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="date"
-                    value={fixedScheduleModal.data.den_ngay}
-                    onChange={(e) =>
-                      setFixedScheduleModal((prev) => ({
-                        ...prev,
-                        data: { ...prev.data, den_ngay: e.target.value },
-                        checkResult: { checked: false, loading: false }
-                      }))
-                    }
-                    required
-                    className={`w-full p-2.5 rounded-xl border font-bold outline-none ${
-                      isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300'
-                    }`}
-                  />
+                  <div className={`relative w-full p-2.5 rounded-xl border font-bold flex items-center justify-between cursor-pointer ${
+                    isDarkMode ? 'bg-[#070d1e] border-emerald-900/60 text-white' : 'bg-white border-slate-300 text-[#0f172a]'
+                  }`}>
+                    <span className="font-mono text-sm">
+                      {fixedScheduleModal.data.den_ngay ? formatVNDate(fixedScheduleModal.data.den_ngay) : 'dd/mm/yyyy'}
+                    </span>
+                    <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                    <input
+                      type="date"
+                      value={fixedScheduleModal.data.den_ngay}
+                      onChange={(e) =>
+                        setFixedScheduleModal((prev) => ({
+                          ...prev,
+                          data: { ...prev.data, den_ngay: e.target.value },
+                          checkResult: { checked: false, loading: false }
+                        }))
+                      }
+                      required
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                    />
+                  </div>
                 </div>
               </div>
 

@@ -694,7 +694,7 @@ export default function BookingsAndRefundsTab({ ctx }: { ctx: DashboardCtx }) {
                                 {b.ghi_chu || '—'}
                               </td>
                               <td className="p-4 text-right whitespace-nowrap">
-                                <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                                <AdminActionMenu isDarkMode={isDarkMode}>
                                 <button
                                   onClick={() => openEditBooking(b)}
                                   className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 cursor-pointer font-bold inline-flex items-center gap-1"
@@ -1110,7 +1110,7 @@ export default function BookingsAndRefundsTab({ ctx }: { ctx: DashboardCtx }) {
                                   <td className={`p-3 md:p-4 text-center space-x-1.5 whitespace-nowrap sticky right-0 z-10 ${
                                     isDarkMode ? 'bg-[#0b132b]/95' : 'bg-white/95'
                                   } backdrop-blur-xs shadow-[-6px_0_12px_-4px_rgba(0,0,0,0.15)]`}>
-                                    <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                                    <AdminActionMenu isDarkMode={isDarkMode}>
                                     {/* Xem danh sách buổi đá */}
                                     <button
                                       type="button"
@@ -1427,7 +1427,7 @@ export default function BookingsAndRefundsTab({ ctx }: { ctx: DashboardCtx }) {
                                 <td className="p-4 text-slate-600 dark:text-slate-300">{h.ly_do_huy}</td>
                                 <td className="p-4 font-mono text-slate-600 dark:text-slate-300 font-bold">{formatVNDate(h.ngay_hoan)}</td>
                                 <td className="p-4 text-right whitespace-nowrap">
-                                  <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                                  <AdminActionMenu isDarkMode={isDarkMode}>
                                   {h.trang_thai_hoan !== 'DA_HOAN' && Number(h.so_tien_hoan) > 0 && h.so_tai_khoan && h.so_tai_khoan !== 'TIEN_MAT' && (
                                     <button
                                       onClick={() => setAdminRefundQRModal(h)}
@@ -1642,7 +1642,7 @@ export default function BookingsAndRefundsTab({ ctx }: { ctx: DashboardCtx }) {
                                     </div>
                                   </td>
                                   <td className="p-4 text-right whitespace-nowrap">
-                                    <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                                    <AdminActionMenu isDarkMode={isDarkMode}>
                                     <button
                                       onClick={() => setExchangeModal({ isOpen: true, mode: 'EDIT', data: ex })}
                                       className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 cursor-pointer font-bold inline-flex items-center gap-1"

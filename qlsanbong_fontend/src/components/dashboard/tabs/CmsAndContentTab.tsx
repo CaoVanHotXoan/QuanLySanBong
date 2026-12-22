@@ -454,7 +454,7 @@ export default function CmsAndContentTab({ ctx }: { ctx: DashboardCtx }) {
                               })()}
                             </td>
                             <td className="p-4 text-right">
-                              <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                              <AdminActionMenu isDarkMode={isDarkMode}>
                               <button
                                 onClick={() => setBannerModal({
                                   isOpen: true,
@@ -573,7 +573,7 @@ export default function CmsAndContentTab({ ctx }: { ctx: DashboardCtx }) {
                               </span>
                             </td>
                             <td className="p-3 md:p-4 text-right whitespace-nowrap">
-                              <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                              <AdminActionMenu isDarkMode={isDarkMode}>
                               {!(lh.trang_thai_xu_ly === 'DA_XU_LY' || lh.trang_thai === 'DA_XU_LY' || lh.noi_dung_tra_loi) && (
                                 <button
                                   onClick={() => setReplyLienHeModal({
@@ -873,7 +873,7 @@ export default function CmsAndContentTab({ ctx }: { ctx: DashboardCtx }) {
 
                               {/* Cột 6: Thao tác */}
                               <td className="p-3 md:p-4 text-right whitespace-nowrap">
-                                <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                                <AdminActionMenu isDarkMode={isDarkMode}>
                                 <button
                                   onClick={() => setVoucherModal({
                                     isOpen: true,
@@ -990,7 +990,7 @@ export default function CmsAndContentTab({ ctx }: { ctx: DashboardCtx }) {
                               })()}
                             </td>
                             <td className="p-4 text-right">
-                              <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                              <AdminActionMenu isDarkMode={isDarkMode}>
                               <button onClick={() => setLoaiTinModal({
                                 isOpen: true,
                                 mode: 'EDIT',
@@ -1160,7 +1160,7 @@ export default function CmsAndContentTab({ ctx }: { ctx: DashboardCtx }) {
                                 </button>
                               </td>
                               <td className="p-4 text-right whitespace-nowrap">
-                                <AdminActionMenu isDarkMode={isDarkMode} enabled={portalMode === 'ADMIN'}>
+                                <AdminActionMenu isDarkMode={isDarkMode}>
                                 <button
                                   onClick={() => setFaqModal({
                                     isOpen: true,

@@ -6985,6 +6985,10 @@ END;
 GO
 
 
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
 CREATE OR ALTER PROCEDURE sp_ThemLichCoDinh
     @ma_nguoi_dung INT = NULL,
     @ma_san INT,
@@ -7134,7 +7138,7 @@ BEGIN
             @clean_gkt,
             @don_gia_moi_buoi,
             @don_gia_moi_buoi,
-            CASE WHEN ISNULL(@tien_coc, 0) > 0 THEN 'PAYOS' ELSE 'TIEN_MAT' END,
+            CASE WHEN ISNULL(@tien_coc, 0) > 0 THEN 'CHUYEN_KHOAN' ELSE 'TIEN_MAT' END,
             CONCAT(N'Lịch cố định: ', @ten_doi_bong, N' (HĐ #', @newId, N')'),
             CASE WHEN ISNULL(@tien_coc, 0) >= @tong_tien_thuc_te AND @tong_tien_thuc_te > 0 THEN 'DA_THANH_TOAN' ELSE 'DA_CHOT' END,
             GETDATE()
@@ -14934,6 +14938,10 @@ GO
 -- =====================================================================
 -- THỦ TỤC TẠO DỮ LIỆU GIAO DỊCH THU HỘ HÔM NAY CHO CÁC CƠ SỞ ĐỐI TÁC
 -- =====================================================================
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
 CREATE OR ALTER PROCEDURE dbo.sp_TaoDuLieuMauHomNayChoCacCoSoDoiTac
     @so_don_moi_co_so INT = 1
 AS
